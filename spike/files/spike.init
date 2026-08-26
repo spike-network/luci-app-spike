@@ -1,0 +1,371 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+USE_PROCD=1
+
+PROG="/usr/bin/spike"
+CONF="spike"
+
+SPIKE_ETC="/etc/spike"
+PROFILE_DIR="$SPIKE_ETC/profiles"
+CACHE_DIR="/var/cache/spike"
+STATE_DIR="/var/lib/spike"
+RUNTIME_DIR="/run/spike"
+LOG_DIR="/var/log/spike"
+LOG_FILE="$LOG_DIR/spike.log"
+
+extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
+extra_command "update_subscription" "Download a subscription by UCI section id"
+extra_command "check" "Validate the selected profile without starting"
+
+bool_true() {
+	case "$1" in
+	1|on|true|yes|enabled) return 0 ;;
+	esac
+	return 1
+}
+
+log() {
+	logger -t spike "$*"
+	mkdir -p "$LOG_DIR"
+	echo "$(date '+%Y-%m-%d %H:%M:%S') [service] $*" >> "$LOG_FILE"
+}
+
+prepare_dirs() {
+	mkdir -p "$PROFILE_DIR" "$CACHE_DIR" "$STATE_DIR" "$RUNTIME_DIR" "$LOG_DIR"
+	chmod 0750 "$SPIKE_ETC" 2>/dev/null || true
+	chmod 0750 "$PROFILE_DIR" 2>/dev/null || true
+	chmod 0700 "$CACHE_DIR" "$STATE_DIR" "$RUNTIME_DIR" 2>/dev/null || true
+}
+
+safe_profile_name() {
+	basename "$1" | tr -d '\n\r\t'
+}
+
+profile_path() {
+	local name
+	name="$(safe_profile_name "$1")"
+	[ -n "$name" ] || return 1
+	echo "$PROFILE_DIR/$name"
+}
+
+# Runtime copy. The user's uploaded profile is not modified.
+# Always strip colliding HTTP/SOCKS binds. Inject LAN restriction unless
+# proxy-auth is set. Inject hijack-dns for TUN/TPROXY so DOMAIN rules match.
+prepare_run_profile() {
+	local src="$1" dest="/etc/spike/effective.conf" auth="$2" capture="$3"
+	local strip_re inject_lan=1 inject_dns=0
+
+	prepare_dirs
+	rm -f "$RUNTIME_DIR/profile.conf"
+
+	[ -n "$auth" ] && inject_lan=0
+	case "$capture" in
+	tun|tproxy) inject_dns=1 ;;
+	esac
+
+	strip_re='^[[:space:]]*(http-listen|http-listen-port|socks5-listen|socks-port|socks5-port'
+	[ "$inject_lan" = 1 ] && strip_re="${strip_re}|proxy-restricted-to-lan|allow-wifi-access"
+	[ "$inject_dns" = 1 ] && strip_re="${strip_re}|hijack-dns"
+	strip_re="${strip_re})[[:space:]]*="
+
+	grep -viE "$strip_re" "$src" 2>/dev/null |
+		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" '
+			BEGIN { inserted = 0 }
+			tolower($0) ~ /^\[general\]/ && inserted == 0 {
+				print
+				if (inject_lan == 1) {
+					print "proxy-restricted-to-lan = true"
+					print "allow-wifi-access = false"
+				}
+				if (inject_dns == 1) {
+					print "hijack-dns = *:53,5353"
+				}
+				inserted = 1
+				next
+			}
+			{ print }
+			END {
+				if (inserted == 0) {
+					print ""
+					print "[General]"
+					if (inject_lan == 1) {
+						print "proxy-restricted-to-lan = true"
+						print "allow-wifi-access = false"
+					}
+					if (inject_dns == 1) {
+						print "hijack-dns = *:53,5353"
+					}
+				}
+			}
+		' > "$dest"
+	chmod 0600 "$dest"
+	echo "$dest"
+}
+
+append_if_set() {
+	local value="$1"
+	shift
+	[ -n "$value" ] || return 0
+	procd_append_param command "$@"
+}
+
+ensure_forwarding() {
+	local v6="$1"
+	sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+	if bool_true "$v6"; then
+		sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
+	fi
+	# SOCK_DGRAM ICMP used by TUN echo forwarding. OpenWrt often has "1 0" (none).
+	echo 0 2147483647 > /proc/sys/net/ipv4/ping_group_range 2>/dev/null || true
+}
+
+run_check() {
+	local file="$1" compat_strict="$2"
+	local args="-f $file"
+	if bool_true "$compat_strict"; then
+		"$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
+			check -f "$file" --compat-strict --compat-partial warn >> "$LOG_FILE" 2>&1
+	else
+		"$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
+			check -f "$file" >> "$LOG_FILE" 2>&1
+	fi
+}
+
+boot() {
+	prepare_dirs
+	config_load "$CONF"
+	local enabled
+	config_get_bool enabled "main" "enabled" 0
+	if [ "$enabled" != 1 ]; then
+		log "disabled at boot"
+		return 0
+	fi
+	start
+}
+
+start_service() {
+	prepare_dirs
+	config_load "$CONF"
+
+	if [ ! -x "$PROG" ]; then
+		log "missing executable $PROG"
+		return 1
+	fi
+
+	local profile listen mixed_port http_port socks_port api_port
+	local wifi_access wifi_http_port proxy_auth
+	local log_format log_level capture tun_name tun_mtu tun_auto_route
+	local tproxy_port tproxy_mode gateway_enabled gateway_interface
+	local ensure_fwd disable_skip_proxy check_profile compat_strict no_profile_watch
+
+	config_get profile "main" "profile" "example.conf"
+	config_get listen "main" "listen"
+	config_get mixed_port "main" "mixed_port"
+	config_get http_port "main" "http_port"
+	config_get socks_port "main" "socks_port"
+	config_get api_port "main" "api_port" "6153"
+	config_get_bool wifi_access "main" "wifi_access" 0
+	config_get wifi_http_port "main" "wifi_http_port"
+	config_get proxy_auth "main" "proxy_auth"
+	config_get log_format "main" "log_format" "text"
+	config_get log_level "main" "log_level"
+	config_get capture "main" "capture" "none"
+	config_get tun_name "main" "tun_name" "spike0"
+	config_get tun_mtu "main" "tun_mtu" "1500"
+	config_get_bool tun_auto_route "main" "tun_auto_route" 1
+	config_get tproxy_port "main" "tproxy_port" "6154"
+	config_get tproxy_mode "main" "tproxy_mode" "managed"
+	config_get_bool gateway_enabled "main" "gateway_enabled" 0
+	config_get gateway_interface "main" "gateway_interface" "br-lan"
+	config_get_bool ensure_fwd "main" "ensure_forwarding" 1
+	config_get_bool disable_skip_proxy "main" "disable_skip_proxy" 1
+	config_get_bool check_profile "main" "check_profile" 1
+	config_get_bool compat_strict "main" "compat_strict" 0
+	config_get_bool no_profile_watch "main" "no_profile_watch" 0
+	config_get_bool api_tcp "main" "api_tcp" 0
+
+	local profile_file run_file
+	profile_file="$(profile_path "$profile")" || {
+		log "invalid profile name"
+		return 1
+	}
+	if [ ! -f "$profile_file" ]; then
+		log "profile not found: $profile_file"
+		return 1
+	fi
+	run_file="$(prepare_run_profile "$profile_file" "$proxy_auth" "$capture")" || {
+		log "failed to prepare runtime profile"
+		return 1
+	}
+
+	if [ "$check_profile" = 1 ]; then
+		log "checking $profile_file"
+		if ! run_check "$profile_file" "$compat_strict"; then
+			log "profile check failed; see $LOG_FILE"
+			return 1
+		fi
+	fi
+
+	if [ "$capture" != "none" ] && [ "$gateway_enabled" = 1 ] && [ "$ensure_fwd" = 1 ]; then
+		ensure_forwarding 1
+	fi
+
+	procd_open_instance spike
+	procd_set_param command "$PROG"
+	procd_append_param command --cache-dir "$CACHE_DIR"
+	procd_append_param command --state-dir "$STATE_DIR"
+	procd_append_param command --runtime-dir "$RUNTIME_DIR"
+	procd_append_param command run
+	procd_append_param command --file "$run_file"
+	procd_append_param command --api-socket
+	append_if_set "$listen" --listen "$listen"
+	append_if_set "$mixed_port" --mixed-port "$mixed_port"
+	append_if_set "$http_port" --http-port "$http_port"
+	append_if_set "$socks_port" --socks-port "$socks_port"
+	if [ "$api_tcp" = 1 ]; then
+		append_if_set "$api_port" --api-port "$api_port"
+	fi
+	if [ "$wifi_access" = 1 ]; then
+		procd_append_param command --wifi-access=true
+		append_if_set "$wifi_http_port" --wifi-http-port "$wifi_http_port"
+	fi
+	# proxy_auth is never written to the service log.
+	append_if_set "$proxy_auth" --proxy-auth "$proxy_auth"
+	append_if_set "$log_format" --log-format "$log_format"
+	append_if_set "$log_level" --log-level "$log_level"
+	if [ "$no_profile_watch" = 1 ]; then
+		procd_append_param command --no-profile-watch
+	fi
+
+	case "$capture" in
+	tun)
+		procd_append_param command --tun
+		append_if_set "$tun_name" --tun-name "$tun_name"
+		append_if_set "$tun_mtu" --tun-mtu "$tun_mtu"
+		if [ "$tun_auto_route" = 1 ]; then
+			procd_append_param command --tun-auto-route
+		fi
+		;;
+	tproxy)
+		append_if_set "$tproxy_port" --tproxy-port "$tproxy_port"
+		append_if_set "$tproxy_mode" --tproxy-mode "$tproxy_mode"
+		;;
+	none|"")
+		;;
+	*)
+		log "unknown capture mode: $capture"
+		procd_close_instance
+		return 1
+		;;
+	esac
+
+	if [ "$capture" != "none" ] && [ "$disable_skip_proxy" = 1 ]; then
+		procd_append_param command --disable-skip-proxy
+	fi
+
+	if [ "$gateway_enabled" = 1 ] && [ "$capture" != "none" ]; then
+		local iface cidr
+		for iface in $gateway_interface; do
+			[ -n "$iface" ] || continue
+			procd_append_param command --gateway-interface "$iface"
+		done
+		config_list_foreach "main" "gateway_client_cidr" append_gateway_cidr
+	fi
+
+	procd_set_param file "$profile_file" "$run_file" "/etc/config/spike"
+	procd_set_param reload_signal HUP
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param limits nofile="1048576 1048576"
+	procd_set_param term_timeout 20
+	procd_close_instance
+
+	"$SPIKE_ETC/scripts/firewall.include" apply || log "firewall include failed"
+	sync_subscription_cron
+	log "started profile=$(basename "$profile_file") capture=$capture"
+}
+
+append_gateway_cidr() {
+	[ -n "$1" ] || return 0
+	procd_append_param command --gateway-client-cidr "$1"
+}
+
+stop_service() {
+	"$SPIKE_ETC/scripts/firewall.include" clear || true
+	sync_subscription_cron stop
+	log "stopped"
+}
+
+reload_service() {
+	# UCI listen/capture changes need a full restart. Profile-only
+	# updates can use reload_profile (SIGHUP) from the LuCI status page.
+	restart
+}
+
+reload_profile() {
+	if pidof spike >/dev/null 2>&1; then
+		kill -HUP "$(pidof spike)" 2>/dev/null && log "sent SIGHUP" && return 0
+	fi
+	log "not running; restarting"
+	restart
+}
+
+check() {
+	prepare_dirs
+	config_load "$CONF"
+	local profile compat_strict profile_file
+	config_get profile "main" "profile" "example.conf"
+	config_get_bool compat_strict "main" "compat_strict" 0
+	profile_file="$(profile_path "$profile")" || exit 1
+	run_check "$profile_file" "$compat_strict"
+}
+
+update_subscription() {
+	local section="$1"
+	[ -n "$section" ] || {
+		echo "usage: $initscript update_subscription <section>" >&2
+		return 1
+	}
+	"$SPIKE_ETC/scripts/update-subscription.sh" "$section"
+}
+
+sync_subscription_cron() {
+	local mode="$1"
+	local stamp="#spike-subscription"
+	sed -i "/${stamp}/d" /etc/crontabs/root 2>/dev/null || true
+	[ "$mode" = "stop" ] && {
+		/etc/init.d/cron restart >/dev/null 2>&1 || true
+		return 0
+	}
+
+	local enabled
+	config_get_bool enabled "main" "enabled" 0
+	[ "$enabled" = 1 ] || {
+		/etc/init.d/cron restart >/dev/null 2>&1 || true
+		return 0
+	}
+
+	mkdir -p /etc/crontabs
+	touch /etc/crontabs/root
+	config_foreach add_subscription_cron subscription
+	/etc/init.d/cron restart >/dev/null 2>&1 || true
+}
+
+add_subscription_cron() {
+	local section="$1"
+	local sub_enabled auto_update hour name
+	config_get_bool sub_enabled "$section" "enabled" 0
+	config_get_bool auto_update "$section" "auto_update" 0
+	config_get hour "$section" "auto_update_hour" "4"
+	config_get name "$section" "name"
+	[ "$sub_enabled" = 1 ] && [ "$auto_update" = 1 ] || return 0
+	echo "0 $hour * * * /etc/init.d/spike update_subscription $section #spike-subscription $name" >> /etc/crontabs/root
+}
+
+service_triggers() {
+	procd_add_reload_trigger "$CONF"
+	procd_add_reload_interface_trigger "lan"
+}

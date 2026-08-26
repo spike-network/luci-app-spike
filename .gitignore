@@ -1,0 +1,11 @@
+*.ipk
+*.o
+*.swp
+*~
+.DS_Store
+spike/files/bin/spike
+dl/
+tmp/
+bin/
+build_dir/
+staging_dir/

@@ -1,0 +1,92 @@
+#!/bin/sh
+# Call Spike's native Control API.
+# Usage: spike-api METHOD PATH [BODY]
+# PATH must start with /spike/. BODY is optional JSON.
+
+set -eu
+
+METHOD="${1:-}"
+PATH_INFO="${2:-}"
+BODY="${3-}"
+
+SOCK="${SPIKE_SOCKET:-/run/spike/control.sock}"
+TCP_URL="${SPIKE_API_URL:-http://127.0.0.1:6153}"
+TIMEOUT="${SPIKE_API_TIMEOUT:-15}"
+
+case "$METHOD" in
+GET|POST|PUT|DELETE) ;;
+*)
+	echo '{"ok":false,"error":"unsupported method"}' >&2
+	exit 2
+	;;
+esac
+
+case "$PATH_INFO" in
+/spike|/spike/*) ;;
+*)
+	echo '{"ok":false,"error":"path must be under /spike"}' >&2
+	exit 2
+	;;
+esac
+
+if ! command -v curl >/dev/null 2>&1; then
+	echo '{"ok":false,"error":"curl is required"}' >&2
+	exit 127
+fi
+
+CURL_ARGS="-sS --max-time $TIMEOUT -X $METHOD -H Accept:application/json"
+if [ -z "${SPIKE_API_BEARER:-}" ] && [ -f /etc/spike/effective.conf ]; then
+	SPIKE_API_BEARER="$(awk -F= '
+		BEGIN { IGNORECASE = 1 }
+		$1 ~ /^[ \t]*http-api[ \t]*$/ {
+			val = $2
+			sub(/^[ \t]+/, "", val)
+			sub(/[ \t]+$/, "", val)
+			n = index(val, "@")
+			if (n > 1) {
+				http_api = substr(val, 1, n - 1)
+			}
+		}
+		$1 ~ /^[ \t]*external-controller-access[ \t]*$/ {
+			val = $2
+			sub(/^[ \t]+/, "", val)
+			sub(/[ \t]+$/, "", val)
+			n = index(val, "@")
+			if (n > 1) {
+				ext = substr(val, 1, n - 1)
+			}
+		}
+		END {
+			if (http_api != "")
+				print http_api
+			else if (ext != "")
+				print ext
+		}
+	' /etc/spike/effective.conf || true)"
+fi
+if [ -n "$BODY" ]; then
+	CURL_ARGS="$CURL_ARGS -H Content-Type:application/json --data-binary @-"
+fi
+
+run_curl() {
+	# shellcheck disable=SC2086
+	if [ -n "${SPIKE_API_BEARER:-}" ]; then
+		if [ -n "$BODY" ]; then
+			printf '%s' "$BODY" | curl $CURL_ARGS -H "Authorization: Bearer ${SPIKE_API_BEARER}" "$@"
+		else
+			curl $CURL_ARGS -H "Authorization: Bearer ${SPIKE_API_BEARER}" "$@"
+		fi
+	elif [ -n "$BODY" ]; then
+		printf '%s' "$BODY" | curl $CURL_ARGS "$@"
+	else
+		curl $CURL_ARGS "$@"
+	fi
+}
+
+if [ -S "$SOCK" ]; then
+	if run_curl --unix-socket "$SOCK" "http://localhost$PATH_INFO"; then
+		exit 0
+	fi
+fi
+
+run_curl "$TCP_URL$PATH_INFO"

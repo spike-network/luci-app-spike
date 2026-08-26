@@ -1,0 +1,89 @@
+#!/bin/sh
+# fw4 zone for TUN forwarding plus LAN DNS redirect onto Spike hijack-dns.
+# Spike owns TUN routes; this only opens FORWARD and dstnat 53 -> 5353.
+
+set -e
+
+CONF="spike"
+TABLE="inet spike_fw"
+DNS_HIJACK_PORT="5353"
+
+is_true() {
+	case "$1" in
+	1|on|true|yes|enabled) return 0 ;;
+	esac
+	return 1
+}
+
+clear_rules() {
+	nft delete table $TABLE 2>/dev/null || true
+}
+
+ensure_fw4_zone() {
+	local tun_name="$1"
+	local changed=0
+
+	if [ "$(uci -q get firewall.spike_tun)" != "zone" ]; then
+		uci set firewall.spike_tun=zone
+		changed=1
+	fi
+	uci set firewall.spike_tun.name='spike'
+	uci set firewall.spike_tun.input='ACCEPT'
+	uci set firewall.spike_tun.output='ACCEPT'
+	uci set firewall.spike_tun.forward='ACCEPT'
+	uci -q delete firewall.spike_tun.device || true
+	uci add_list firewall.spike_tun.device="$tun_name"
+
+	if [ "$(uci -q get firewall.spike_lan_to_tun)" != "forwarding" ]; then
+		uci set firewall.spike_lan_to_tun=forwarding
+		changed=1
+	fi
+	uci set firewall.spike_lan_to_tun.src='lan'
+	uci set firewall.spike_lan_to_tun.dest='spike'
+
+	if [ "$(uci -q get firewall.spike_tun_to_lan)" != "forwarding" ]; then
+		uci set firewall.spike_tun_to_lan=forwarding
+		changed=1
+	fi
+	uci set firewall.spike_tun_to_lan.src='spike'
+	uci set firewall.spike_tun_to_lan.dest='lan'
+
+	uci commit firewall
+	if [ "$changed" = 1 ]; then
+		fw4 reload >/dev/null 2>&1 || /etc/init.d/firewall reload >/dev/null 2>&1 || true
+	fi
+}
+
+apply_rules() {
+	local enabled capture gateway tun_name lan_if iface
+
+	enabled="$(uci -q get $CONF.main.enabled || echo 0)"
+	capture="$(uci -q get $CONF.main.capture || echo none)"
+	gateway="$(uci -q get $CONF.main.gateway_enabled || echo 0)"
+	tun_name="$(uci -q get $CONF.main.tun_name || echo spike0)"
+	lan_if="$(uci -q get $CONF.main.gateway_interface || echo br-lan)"
+
+	clear_rules
+	is_true "$enabled" || return 0
+	is_true "$gateway" || return 0
+	[ "$capture" = "tun" ] || return 0
+
+	ensure_fw4_zone "$tun_name"
+
+	nft add table $TABLE
+	nft add chain $TABLE dstnat '{ type nat hook prerouting priority dstnat; policy accept; }'
+	for iface in $lan_if; do
+		[ -n "$iface" ] || continue
+		nft add rule $TABLE dstnat iifname "$iface" udp dport 53 redirect to :"$DNS_HIJACK_PORT"
+		nft add rule $TABLE dstnat iifname "$iface" tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+	done
+}
+
+case "${1:-apply}" in
+apply) apply_rules ;;
+clear) clear_rules ;;
+*)
+	echo "usage: firewall.include [apply|clear]" >&2
+	exit 2
+	;;
+esac

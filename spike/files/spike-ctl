@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run spike CLI against the OpenWrt-managed directories.
+# Example: spike-ctl status --socket --json
+
+PROG="${SPIKE_BIN:-/usr/bin/spike}"
+CACHE_DIR="${SPIKE_CACHE_DIR:-/var/cache/spike}"
+STATE_DIR="${SPIKE_STATE_DIR:-/var/lib/spike}"
+RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
+
+if [ ! -x "$PROG" ]; then
+	echo "spike: executable not found at $PROG" >&2
+	exit 127
+fi
+
+exec "$PROG" \
+	--cache-dir "$CACHE_DIR" \
+	--state-dir "$STATE_DIR" \
+	--runtime-dir "$RUNTIME_DIR" \
+	"$@"

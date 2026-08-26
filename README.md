@@ -1,0 +1,133 @@
+# luci-app-spike
+
+OpenWrt 上的 [Spike](https://github.com/spike-network/spike) 服务与 LuCI 界面。
+
+Spike 是 Linux 优先的无头 Surge Profile 运行时。这份 feed 不另做一套节点/规则格式：策略仍是 Surge `.conf`，UCI 只保存进程、监听、capture 和网关这些运维参数。
+
+## 包
+
+| 包 | 作用 |
+|----|------|
+| `spike` | 二进制、procd、UCI、目录、Control API 包装 |
+| `luci-app-spike` | LuCI：状态、服务、Profile、组、连接、诊断、日志 |
+
+架构限制：上游正式发布物是 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 静态包。MIPS / armv7 需要自行交叉编译。
+
+## 加入 feeds
+
+```text
+src-git spike https://github.com/<you>/luci-app-spike.git
+```
+
+```sh
+./scripts/feeds update spike
+./scripts/feeds install luci-app-spike
+make menuconfig   # LuCI -> Applications -> luci-app-spike
+```
+
+`luci-app-spike` 依赖 `spike`。
+
+## 二进制只在开发机交叉编译
+
+**禁止在 OpenWrt 上编译 Spike。** 路由器没有 Rust/Node 工具链，也不该放源码。流程永远是：本机 `aarch64-unknown-linux-musl`（或 x86_64 musl）静态交叉编译 → 再上传。
+
+针对 NanoPi R4S 这类设备：
+
+```sh
+# 1. 本机交叉编译，产物写入 spike/files/bin/spike
+./scripts/cross-build.sh
+
+# 2. 本机 rsync 到路由器（走同一 HTTP 代理；Dropbear 无 SFTP，rsync 走 ssh exec）
+SPIKE_HOST=root@10.0.0.2 SPIKE_PROXY=127.0.0.1:2080 ./scripts/upload.sh
+```
+
+路由器已装 `rsync` 时，后续改 LuCI / init 只传差量即可。不会 `--delete` 整个根目录，用户的 `Default.conf` 不会被清掉。
+
+`cross-build.sh` 若检测到 `/etc/openwrt_release` 会直接退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
+
+OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 buildroot 里编 Rust。
+
+编译 `spike` 包时必须能找到可执行文件，按优先级：
+
+1. `SPIKE_LOCAL_BIN=/abs/path/to/spike make package/spike/compile`
+2. `spike/files/bin/spike`（不入库，本机放置）
+3. GitHub Release：`spike-v0.1.0-beta.1-<arch>-unknown-linux-musl.tar.gz`
+
+从本机 Spike 仓库打包 musl 静态文件：
+
+```sh
+# 在 ~/Projects/spike 构建对应架构后：
+mkdir -p spike/files/bin
+cp /path/to/spike spike/files/bin/spike
+```
+
+OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进去。
+
+## 使用
+
+1. 安装后打开 **服务 → Spike**。
+2. 在 **Profile** 上传或粘贴 Surge `.conf`，或添加 HTTPS 订阅。
+3. 在 **服务** 选择活动 Profile、混合端口、capture 模式。
+4. 启用并保存。显式代理默认 `0.0.0.0:6152`；Profile 示例已打开 `proxy-restricted-to-lan`。
+
+### Capture
+
+| 模式 | Spike 参数 | 说明 |
+|------|------------|------|
+| 仅显式代理 | mixed/HTTP/SOCKS | 局域网客户端填网关 `6152` |
+| TUN | `--tun --tun-auto-route` | Spike 管 TUN 和策略路由 |
+| TPROXY | `--tproxy-port --tproxy-mode managed` | Spike 管 nft/route |
+| LAN 网关 | `--gateway-interface br-lan` | 接纳 LAN 转发源；可另开 IP forwarding |
+
+Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0`。TPROXY managed 由 Spike 自己的 table 负责。
+
+公开 listener 必须带 `--proxy-auth` 或 Profile 里的 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
+
+## LuCI 页面
+
+| 页面 | 对应能力 |
+|------|----------|
+| 状态 | 启停、版本、listener、指标、outbound mode |
+| 服务 | UCI：端口、TUN/TPROXY、网关 |
+| Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |
+| 组 | `group select/auto`、异步 group test |
+| 连接 | 连接表、kill |
+| 诊断 | `rules/explain`、DNS query/flush、doctor、reload preview |
+| 日志 | `/var/log/spike/spike.log` 与 Control API logs |
+
+界面只消费 Spike CLI / Control API 的结构化结果，不在前端复制路由或 DNS 语义。
+
+## 设备路径
+
+```text
+/usr/bin/spike
+/etc/config/spike
+/etc/spike/profiles/*.conf
+/etc/init.d/spike
+/usr/libexec/spike-ctl
+/usr/libexec/spike-api
+/var/lib/spike
+/var/cache/spike
+/run/spike/control.sock
+/var/log/spike/spike.log
+```
+
+手动控制：
+
+```sh
+/etc/init.d/spike start
+/usr/libexec/spike-ctl status --socket --json
+/usr/libexec/spike-ctl reload --socket --json
+/etc/init.d/spike reload_profile
+```
+
+## 安全
+
+- 不要把真实节点、订阅 URL、密码写进 git。
+- UCI `proxy_auth` 和订阅 URL 在设备上是敏感配置。
+- LuCI 已按管理员会话鉴权；rpcd 只把 Control API 暴露给 `luci-app-spike` ACL。
+
+## 许可
+
+- `spike` 包装脚本：MIT
+- `luci-app-spike`：GPL-2.0-only（LuCI 惯例）

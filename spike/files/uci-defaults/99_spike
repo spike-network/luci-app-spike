@@ -1,0 +1,7 @@
+#!/bin/sh
+
+mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike
+chmod 0750 /etc/spike /etc/spike/profiles 2>/dev/null || true
+chmod 0700 /var/lib/spike /var/cache/spike /run/spike 2>/dev/null || true
+
+exit 0

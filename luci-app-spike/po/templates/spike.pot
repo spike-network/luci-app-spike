@@ -1,0 +1,26 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "Spike"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Service"
+msgstr ""
+
+msgid "Profile"
+msgstr ""
+
+msgid "Groups"
+msgstr ""
+
+msgid "Connections"
+msgstr ""
+
+msgid "Diagnostics"
+msgstr ""
+
+msgid "Log"
+msgstr ""

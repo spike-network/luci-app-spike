@@ -1,0 +1,98 @@
+'use strict';
+'require view';
+'require ui';
+'require tools.spike as spike';
+
+function duration(ms) {
+	if (ms == null)
+		return _('live');
+	if (ms < 1000)
+		return '%d ms'.format(ms);
+	if (ms < 60000)
+		return '%.1f s'.format(ms / 1000);
+	return '%dm %ds'.format(Math.floor(ms / 60000), Math.round((ms % 60000) / 1000));
+}
+
+function renderTable(title, rows, killable) {
+	const table = E('table', { 'class': 'table' });
+	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
+		E('th', { 'class': 'th' }, _('ID')),
+		E('th', { 'class': 'th' }, _('Peer')),
+		E('th', { 'class': 'th' }, _('Host')),
+		E('th', { 'class': 'th' }, _('Policy')),
+		E('th', { 'class': 'th' }, _('Kind')),
+		E('th', { 'class': 'th' }, _('Duration')),
+		E('th', { 'class': 'th' }, _('Status')),
+		killable ? E('th', { 'class': 'th' }, _('Action')) : E('th', { 'class': 'th' }, '')
+	]));
+
+	if (!rows.length) {
+		table.appendChild(E('tr', { 'class': 'tr' }, [
+			E('td', { 'class': 'td', 'colspan': 8 }, _('None'))
+		]));
+	}
+
+	rows.forEach((row, index) => {
+		table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
+			E('td', { 'class': 'td' }, String(row.id)),
+			E('td', { 'class': 'td' }, row.peer || '—'),
+			E('td', { 'class': 'td' }, '%s:%s'.format(row.host || '', row.port || '')),
+			E('td', { 'class': 'td' }, row.policy || '—'),
+			E('td', { 'class': 'td' }, row.kind || '—'),
+			E('td', { 'class': 'td' }, duration(row.duration_ms)),
+			E('td', { 'class': 'td' }, row.ok === false ? (row.error || _('failed')) : _('ok')),
+			killable ? E('td', { 'class': 'td' }, [
+				E('button', {
+					'class': 'btn cbi-button-negative',
+					'click': ui.createHandlerFn(this, 'handleKill', row.id)
+				}, _('Kill'))
+			]) : E('td', { 'class': 'td' }, '')
+		]));
+	});
+
+	return E('div', { 'class': 'cbi-section' }, [
+		E('h3', title),
+		table
+	]);
+}
+
+return view.extend({
+	load: function () {
+		return spike.connections().catch(() => ({ live: [], recent: [] }));
+	},
+
+	render: function (data) {
+		const live = data?.live || [];
+		const recent = data?.recent || [];
+		const box = E('div', { 'class': 'cbi-map' }, [
+			E('h2', _('Connections')),
+			E('div', { 'class': 'cbi-map-descr' },
+				_('Live and recently finished connections from the Spike Control API.'))
+		]);
+		if (data?.error) {
+			box.appendChild(E('p', data.error));
+			return box;
+		}
+		box.appendChild(E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left;margin:0 0 1em 0' }, [
+			E('button', {
+				'class': 'btn cbi-button-action',
+				'click': ui.createHandlerFn(this, function () { window.location.reload(); })
+			}, _('Refresh'))
+		]));
+		box.appendChild(renderTable.call(this, _('Live (%d)').format(live.length), live, true));
+		box.appendChild(renderTable.call(this, _('Recent (%d)').format(recent.length), recent, false));
+		return box;
+	},
+
+	handleKill: function (id) {
+		return spike.connectionKill(id).then((result) => {
+			const err = spike.errorText(result);
+			if (err)
+				ui.addNotification(null, E('p', err), 'danger');
+		});
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
+});

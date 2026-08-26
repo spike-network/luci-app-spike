@@ -1,0 +1,124 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=spike
+PKG_VERSION:=0.1.0-beta.1
+PKG_RELEASE:=1
+
+PKG_LICENSE:=MIT
+PKG_MAINTAINER:=Spike OpenWrt packaging <spike@local>
+
+ifeq ($(ARCH),x86_64)
+  SPIKE_RUST_TARGET:=x86_64-unknown-linux-musl
+else ifeq ($(ARCH),aarch64)
+  SPIKE_RUST_TARGET:=aarch64-unknown-linux-musl
+else
+  SPIKE_RUST_TARGET:=
+endif
+
+# Prefer a locally supplied binary so the package can be built without a
+# GitHub Release. Set SPIKE_LOCAL_BIN or place spike/files/bin/spike.
+SPIKE_LOCAL_FILE:=$(if $(SPIKE_LOCAL_BIN),$(SPIKE_LOCAL_BIN),$(wildcard $(CURDIR)/files/bin/spike))
+
+ifeq ($(SPIKE_LOCAL_FILE),)
+  PKG_SOURCE:=spike-v$(PKG_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
+  PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(PKG_VERSION)
+  PKG_HASH:=skip
+endif
+
+PKG_BUILD_PARALLEL:=1
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/spike
+  SECTION:=net
+  CATEGORY:=Network
+  SUBMENU:=Web Servers/Proxies
+  TITLE:=Linux headless runtime for Surge profiles
+  URL:=https://github.com/spike-network/spike
+  DEPENDS:=@(aarch64||x86_64) +ca-bundle +curl +ip-full +kmod-tun +kmod-nft-tproxy +firewall4
+  USERID:=spike=455:spike=455
+endef
+
+define Package/spike/description
+  Spike runs an existing Surge profile as a Linux proxy engine. This package
+  installs the OpenWrt service, directories, and (when available) a static
+  musl binary for aarch64 or x86_64.
+endef
+
+define Package/spike/conffiles
+/etc/config/spike
+/etc/spike/profiles/
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	if [ -n "$(SPIKE_LOCAL_BIN)" ] && [ -f "$(SPIKE_LOCAL_BIN)" ]; then \
+		$(CP) "$(SPIKE_LOCAL_BIN)" $(PKG_BUILD_DIR)/spike; \
+	elif [ -f "$(CURDIR)/files/bin/spike" ]; then \
+		$(CP) "$(CURDIR)/files/bin/spike" $(PKG_BUILD_DIR)/spike; \
+	elif [ -f "$(DL_DIR)/$(PKG_SOURCE)" ]; then \
+		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" spike-v$(PKG_VERSION)-$(SPIKE_RUST_TARGET)/spike 2>/dev/null \
+			|| $(TAR) -C $(PKG_BUILD_DIR) -xzf "$(DL_DIR)/$(PKG_SOURCE)"; \
+		if [ ! -f "$(PKG_BUILD_DIR)/spike" ]; then \
+			found=$$(find $(PKG_BUILD_DIR) -type f -name spike | head -n1); \
+			[ -n "$$found" ] && mv "$$found" $(PKG_BUILD_DIR)/spike; \
+		fi; \
+	else \
+		echo "error: no spike binary. Set SPIKE_LOCAL_BIN, place files/bin/spike, or provide a GitHub release archive." >&2; \
+		exit 1; \
+	fi
+	chmod 0755 $(PKG_BUILD_DIR)/spike
+endef
+
+# Never compile Spike on the router or inside this package. Ship a
+# host-cross-built musl binary via SPIKE_LOCAL_BIN or files/bin/spike.
+define Build/Compile
+endef
+
+define Package/spike/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/spike $(1)/usr/bin/spike
+
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) ./files/spike-ctl $(1)/usr/libexec/spike-ctl
+	$(INSTALL_BIN) ./files/spike-api $(1)/usr/libexec/spike-api
+
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/spike.init $(1)/etc/init.d/spike
+
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/spike.config $(1)/etc/config/spike
+
+	$(INSTALL_DIR) $(1)/etc/spike/profiles
+	$(INSTALL_DATA) ./files/profiles/example.conf $(1)/etc/spike/profiles/example.conf
+
+	$(INSTALL_DIR) $(1)/etc/spike/scripts
+	$(INSTALL_BIN) ./files/scripts/firewall.include $(1)/etc/spike/scripts/firewall.include
+	$(INSTALL_BIN) ./files/scripts/update-subscription.sh $(1)/etc/spike/scripts/update-subscription.sh
+
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/uci-defaults/99_spike $(1)/etc/uci-defaults/99_spike
+
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) ./files/spike.upgrade $(1)/lib/upgrade/keep.d/spike
+endef
+
+define Package/spike/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || {
+	mkdir -p /var/lib/spike /var/cache/spike /var/log/spike /run/spike
+	chmod 0700 /var/lib/spike /var/cache/spike /run/spike 2>/dev/null || true
+	/etc/init.d/spike enabled || /etc/init.d/spike enable
+}
+exit 0
+endef
+
+define Package/spike/postrm
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT}" ]; then
+	nft delete table inet spike_fw 2>/dev/null || true
+fi
+exit 0
+endef
+
+$(eval $(call BuildPackage,spike))

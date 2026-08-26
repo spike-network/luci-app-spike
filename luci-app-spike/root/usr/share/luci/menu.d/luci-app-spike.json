@@ -1,0 +1,69 @@
+{
+	"admin/services/spike": {
+		"title": "Spike",
+		"order": 60,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-spike" ],
+			"uci": { "spike": true }
+		}
+	},
+	"admin/services/spike/status": {
+		"title": "Status",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "spike/status"
+		}
+	},
+	"admin/services/spike/config": {
+		"title": "Service",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "spike/config"
+		}
+	},
+	"admin/services/spike/profile": {
+		"title": "Profile",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "spike/profile"
+		}
+	},
+	"admin/services/spike/groups": {
+		"title": "Groups",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "spike/groups"
+		}
+	},
+	"admin/services/spike/connections": {
+		"title": "Connections",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "spike/connections"
+		}
+	},
+	"admin/services/spike/diagnostics": {
+		"title": "Diagnostics",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "spike/diagnostics"
+		}
+	},
+	"admin/services/spike/log": {
+		"title": "Log",
+		"order": 70,
+		"action": {
+			"type": "view",
+			"path": "spike/log"
+		}
+	}
+}

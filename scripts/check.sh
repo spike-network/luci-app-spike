@@ -1,0 +1,67 @@
+#!/bin/sh
+# Lightweight sanity checks that do not need an OpenWrt buildroot.
+
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+fail=0
+
+check_sh() {
+	if ! sh -n "$1"; then
+		echo "FAIL sh -n $1" >&2
+		fail=1
+	else
+		echo "ok  sh -n $1"
+	fi
+}
+
+check_sh "$ROOT/spike/files/spike.init"
+check_sh "$ROOT/spike/files/spike-ctl"
+check_sh "$ROOT/spike/files/spike-api"
+check_sh "$ROOT/spike/files/scripts/firewall.include"
+check_sh "$ROOT/spike/files/scripts/update-subscription.sh"
+check_sh "$ROOT/spike/files/uci-defaults/99_spike"
+check_sh "$ROOT/luci-app-spike/root/etc/uci-defaults/80_luci-spike"
+check_sh "$ROOT/scripts/cross-build.sh"
+check_sh "$ROOT/scripts/upload.sh"
+
+if command -v ucode >/dev/null 2>&1; then
+	if ucode -c "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" >/dev/null; then
+		echo "ok  ucode -c luci.spike"
+	else
+		echo "FAIL ucode -c luci.spike" >&2
+		fail=1
+	fi
+else
+	echo "skip ucode (not installed)"
+fi
+
+required="
+README.md
+spike/Makefile
+spike/files/spike.init
+spike/files/spike.config
+spike/files/profiles/example.conf
+luci-app-spike/Makefile
+luci-app-spike/htdocs/luci-static/resources/tools/spike.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/status.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/config.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/profile.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/groups.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/diagnostics.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/log.js
+luci-app-spike/root/usr/share/luci/menu.d/luci-app-spike.json
+luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json
+luci-app-spike/root/usr/share/rpcd/ucode/luci.spike
+"
+for rel in $required; do
+	if [ ! -e "$ROOT/$rel" ]; then
+		echo "FAIL missing $rel" >&2
+		fail=1
+	fi
+done
+
+if [ "$fail" -ne 0 ]; then
+	exit 1
+fi
+echo "all checks passed"
