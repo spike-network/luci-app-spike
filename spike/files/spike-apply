@@ -557,6 +557,7 @@ rollback() {
 	write_state "rolling_back" "running" "Restoring the last known good configuration" "$runtime_change_kind"
 	restore_active_files || return 1
 	restore_profile_target || return 1
+	"$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
 	case "$runtime_change_kind" in
 	restart|start|stop)
 		if [ "$was_running" -eq 1 ]; then
@@ -953,6 +954,13 @@ run_operation() {
 			fail_operation "Candidate validation failed"
 			return
 		}
+	fi
+	if [ ! -f "$ACTIVE_UCI" ] || ! cmp -s "$SPIKE_CONFIG" "$ACTIVE_UCI"; then
+		write_state "syncing_subscriptions" "running" "Synchronizing subscription schedules"
+		if ! "$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1; then
+			fail_operation "Subscription schedule validation failed"
+			return
+		fi
 	fi
 	candidate_fingerprint="$(startup_fingerprint)"
 	action="$(choose_action "$requested" "$candidate" "$desired_enabled" "$candidate_fingerprint")"

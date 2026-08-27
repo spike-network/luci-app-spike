@@ -19,6 +19,7 @@ extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
 extra_command "update_subscription" "Download a subscription by UCI section id"
 extra_command "check" "Validate the selected profile without starting"
 extra_command "render_candidate" "Render the selected profile and runtime overrides"
+extra_command "sync_subscriptions" "Synchronize subscription update schedules"
 
 bool_true() {
 	case "$1" in
@@ -434,36 +435,61 @@ update_subscription() {
 }
 
 sync_subscription_cron() {
-	local mode="$1"
-	local stamp="#spike-subscription"
-	sed -i "/${stamp}/d" /etc/crontabs/root 2>/dev/null || true
-	[ "$mode" = "stop" ] && {
-		/etc/init.d/cron restart >/dev/null 2>&1 || true
-		return 0
+	local mode="$1" stamp="#spike-subscription" crontab="/etc/crontabs/root"
+	local tmp="/etc/crontabs/.root.spike.$$"
+	mkdir -p /etc/crontabs
+	touch "$crontab"
+	sed "/${stamp}/d" "$crontab" > "$tmp" || {
+		rm -f "$tmp"
+		return 1
 	}
+	chmod 0600 "$tmp"
+	SUBSCRIPTION_CRON_FILE="$tmp"
+	SUBSCRIPTION_SCHEDULE_INVALID=0
+	if [ "$mode" = "stop" ]; then
+		mv "$tmp" "$crontab"
+		/etc/init.d/cron restart >/dev/null 2>&1
+		return
+	fi
 
 	local enabled
 	config_get_bool enabled "main" "enabled" 0
 	[ "$enabled" = 1 ] || {
-		/etc/init.d/cron restart >/dev/null 2>&1 || true
-		return 0
+		mv "$tmp" "$crontab"
+		/etc/init.d/cron restart >/dev/null 2>&1
+		return
 	}
 
-	mkdir -p /etc/crontabs
-	touch /etc/crontabs/root
 	config_foreach add_subscription_cron subscription
-	/etc/init.d/cron restart >/dev/null 2>&1 || true
+	if [ "$SUBSCRIPTION_SCHEDULE_INVALID" -ne 0 ]; then
+		rm -f "$tmp"
+		return 1
+	fi
+	mv "$tmp" "$crontab"
+	/etc/init.d/cron restart >/dev/null 2>&1
 }
 
 add_subscription_cron() {
 	local section="$1"
-	local sub_enabled auto_update hour name
+	local sub_enabled auto_update hour
 	config_get_bool sub_enabled "$section" "enabled" 0
 	config_get_bool auto_update "$section" "auto_update" 0
 	config_get hour "$section" "auto_update_hour" "4"
-	config_get name "$section" "name"
 	[ "$sub_enabled" = 1 ] && [ "$auto_update" = 1 ] || return 0
-	echo "0 $hour * * * /etc/init.d/spike update_subscription $section #spike-subscription $name" >> /etc/crontabs/root
+	case "$section" in *[!A-Za-z0-9_]*|"") SUBSCRIPTION_SCHEDULE_INVALID=1; log "subscription schedule rejected: invalid section"; return 0 ;; esac
+	case "$hour" in *[!0-9]*|"") SUBSCRIPTION_SCHEDULE_INVALID=1; log "subscription schedule rejected: invalid hour"; return 0 ;; esac
+	if [ "$hour" -gt 23 ]; then
+		SUBSCRIPTION_SCHEDULE_INVALID=1
+		log "subscription schedule rejected: invalid hour"
+		return 0
+	fi
+	printf '0 %s * * * /etc/init.d/spike update_subscription %s #spike-subscription\n' "$hour" "$section" >> "$SUBSCRIPTION_CRON_FILE"
+}
+
+sync_subscriptions() {
+	prepare_dirs
+	config_load "$CONF"
+	sync_subscription_cron
 }
 
 service_triggers() {
