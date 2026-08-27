@@ -374,7 +374,10 @@ start_service() {
 	procd_set_param term_timeout 20
 	procd_close_instance
 
-	"$SPIKE_ETC/scripts/firewall.include" apply || log "firewall include failed"
+	"$SPIKE_ETC/scripts/firewall.include" apply || {
+		log "firewall include failed"
+		return 1
+	}
 	sync_subscription_cron
 	log "started profile=$(basename "$profile_file") capture=$capture"
 }

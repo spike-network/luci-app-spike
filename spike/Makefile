@@ -122,6 +122,19 @@ define Package/spike/postrm
 #!/bin/sh
 if [ -z "$${IPKG_INSTROOT}" ]; then
 	nft delete table inet spike_fw 2>/dev/null || true
+	if [ -z "$$(uci -q changes firewall 2>/dev/null)" ]; then
+		changed=0
+		for section in spike_lan_to_tun spike_tun_to_lan spike_tun; do
+			if uci -q get "firewall.$$section" >/dev/null; then
+				uci -q delete "firewall.$$section" || true
+				changed=1
+			fi
+		done
+		if [ "$$changed" -eq 1 ]; then
+			uci commit firewall
+			fw4 reload >/dev/null 2>&1 || /etc/init.d/firewall reload >/dev/null 2>&1 || true
+		fi
+	fi
 fi
 exit 0
 endef
