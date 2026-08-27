@@ -116,6 +116,7 @@ worker_cleanup() {
 		core_cleanup_download
 		write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
 	fi
+	scrub_operation_artifacts
 	release_lock
 	return "$code"
 }
@@ -123,6 +124,44 @@ worker_cleanup() {
 core_cleanup_download() {
 	[ -n "$operation_dir" ] || return 0
 	rm -rf "$operation_dir/core"
+}
+
+scrub_operation_artifacts() {
+	local dir="${1:-$operation_dir}" bytes tmp
+	[ -n "$dir" ] && [ -d "$dir" ] || return 0
+	rm -f \
+		"$dir/candidate.conf" \
+		"$dir/core-candidate.conf" \
+		"$dir/core-previous" \
+		"$dir/input.conf" \
+		"$dir/input.ready" \
+		"$dir/input.error" \
+		"$dir/profile.backup" \
+		"$dir/ready.json.tmp" \
+		"$dir/procd.json.tmp"
+	if [ -f "$dir/detail.log" ]; then
+		bytes="$(wc -c < "$dir/detail.log")"
+		if [ "$bytes" -gt 131072 ]; then
+			tmp="$dir/detail.log.tmp.$$"
+			tail -c 131072 "$dir/detail.log" > "$tmp"
+			chmod 0600 "$tmp"
+			mv "$tmp" "$dir/detail.log"
+		fi
+	fi
+}
+
+prune_operations() {
+	local keep_id="$1" kept=0 dir id
+	for dir in $(printf '%s\n' "$OPERATIONS_DIR"/[0-9]* | sort -r); do
+		[ -d "$dir" ] || continue
+		id="${dir##*/}"
+		[ "$id" = "$keep_id" ] && continue
+		scrub_operation_artifacts "$dir"
+		kept=$((kept + 1))
+		if [ "$kept" -gt 19 ]; then
+			rm -rf "$dir"
+		fi
+	done
 }
 
 lock_is_live() {
@@ -1111,6 +1150,7 @@ submit_operation() {
 	write_state "queued" "running" "Operation queued"
 	printf '%s\n' "$id" > "$CURRENT_FILE.tmp.$$"
 	mv "$CURRENT_FILE.tmp.$$" "$CURRENT_FILE"
+	prune_operations "$id"
 	"$0" _run "$id" "$action" "$argument" </dev/null >> "$operation_dir/detail.log" 2>&1 &
 	pid=$!
 	printf '%s\n' "$pid" > "$LOCK_DIR/pid"
