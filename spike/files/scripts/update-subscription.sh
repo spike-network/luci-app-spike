@@ -7,6 +7,8 @@ SECTION="${1:-}"
 CONF="spike"
 PROFILE_DIR="/etc/spike/profiles"
 LOG_FILE="/var/log/spike/spike.log"
+SPIKE_CTL="/usr/libexec/spike-ctl"
+SPIKE_APPLY="/usr/libexec/spike-apply"
 
 log() {
 	logger -t spike "$*"
@@ -17,6 +19,17 @@ log() {
 if [ -z "$SECTION" ]; then
 	echo "usage: update-subscription.sh <uci-section>" >&2
 	exit 2
+fi
+
+case "$SECTION" in
+*[!A-Za-z0-9_]*|"")
+	echo "invalid subscription section" >&2
+	exit 2
+	;;
+esac
+
+if [ "${SPIKE_APPLY_MANAGED:-0}" != 1 ]; then
+	exec "$SPIKE_APPLY" submit subscription "$SECTION"
 fi
 
 enabled="$(uci -q get "$CONF.$SECTION.enabled" || echo 0)"
@@ -37,9 +50,9 @@ if [ -z "$url" ]; then
 fi
 
 case "$url" in
-https://*|http://*) ;;
+https://*) ;;
 *)
-	log "subscription $SECTION rejected: url must be http(s)"
+	log "subscription $SECTION rejected: url must use https"
 	exit 1
 	;;
 esac
@@ -50,7 +63,7 @@ dest="$PROFILE_DIR/${safe_name}.conf"
 tmp="$dest.tmp.$$"
 
 mkdir -p "$PROFILE_DIR"
-if ! curl -fsSL --max-time 60 --proto-redir =https "$url" -o "$tmp"; then
+if ! curl -fsSL --max-time 60 --proto =https --proto-redir =https "$url" -o "$tmp"; then
 	rm -f "$tmp"
 	log "subscription $SECTION download failed"
 	exit 1
@@ -62,10 +75,12 @@ if [ ! -s "$tmp" ]; then
 	exit 1
 fi
 
+if ! "$SPIKE_CTL" check -f "$tmp" >/dev/null 2>&1; then
+	rm -f "$tmp"
+	log "subscription $SECTION rejected: profile validation failed"
+	exit 1
+fi
+
 mv "$tmp" "$dest"
 chmod 0640 "$dest"
 log "subscription $SECTION saved as $(basename "$dest")"
-
-if [ "$(uci -q get "$CONF.main.enabled" || echo 0)" = 1 ]; then
-	/etc/init.d/spike reload_profile >/dev/null 2>&1 || true
-fi

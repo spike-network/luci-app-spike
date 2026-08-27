@@ -2,6 +2,7 @@
 'require view';
 'require ui';
 'require uci';
+'require poll';
 'require tools.spike as spike';
 
 function badge(ok, okText, failText) {
@@ -24,11 +25,12 @@ function kvTable(rows) {
 	return table;
 }
 
-function actionButton(id, label, handler, style) {
+function actionButton(id, label, handler, style, disabled) {
 	return E('button', {
 		'class': 'btn ' + (style || 'cbi-button-apply'),
 		'click': ui.createHandlerFn(this, handler),
-		'id': id
+		'id': id,
+		'disabled': disabled ? '' : null
 	}, [ label ]);
 }
 
@@ -40,7 +42,8 @@ return view.extend({
 			spike.status(),
 			spike.runtimeStatus().catch(() => null),
 			spike.metrics().catch(() => null),
-			spike.outbound().catch(() => null)
+			spike.outbound().catch(() => null),
+			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' }))
 		]);
 	},
 
@@ -50,6 +53,8 @@ return view.extend({
 		const status = data[3] && !data[3].error ? data[3] : null;
 		const metrics = data[4] && !data[4].error ? data[4] : null;
 		const outbound = data[5] && !data[5].error ? data[5] : null;
+		const operation = data[6] || { phase: 'idle', result: 'idle' };
+		const transitioning = operation.result === 'running';
 		const enabled = uci.get('spike', 'main', 'enabled') === '1';
 		const profile = uci.get('spike', 'main', 'profile') || 'example.conf';
 		const capture = uci.get('spike', 'main', 'capture') || 'none';
@@ -69,6 +74,13 @@ return view.extend({
 					: '—' ],
 				[ _('GeoIP'), status ? (status.geoip_loaded ? _('Loaded') : _('Not loaded')) : '—' ],
 				[ _('Outbound mode'), outbound?.mode || '—' ]
+				,[ _('Configuration operation'), operation.phase === 'idle'
+					? _('Idle')
+					: '%s · %s · %s'.format(
+						operation.action || 'apply',
+						operation.phase || '—',
+						operation.action_taken || 'none'
+					) ]
 			])
 		]);
 
@@ -102,13 +114,13 @@ return view.extend({
 		const controls = E('div', { 'class': 'cbi-section' }, [
 			E('h3', _('Control')),
 			E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left;margin:0' }, [
-				actionButton.call(this, 'btn-start', _('Start'), this.handleStart, 'cbi-button-save'),
+				actionButton.call(this, 'btn-start', _('Start'), this.handleStart, 'cbi-button-save', transitioning),
 				' ',
-				actionButton.call(this, 'btn-stop', _('Stop'), this.handleStop, 'cbi-button-reset'),
+				actionButton.call(this, 'btn-stop', _('Stop'), this.handleStop, 'cbi-button-reset', transitioning),
 				' ',
-				actionButton.call(this, 'btn-restart', _('Restart'), this.handleRestart, 'cbi-button-action'),
+				actionButton.call(this, 'btn-restart', _('Restart'), this.handleRestart, 'cbi-button-action', transitioning),
 				' ',
-				actionButton.call(this, 'btn-reload', _('Reload profile'), this.handleReload, 'cbi-button-apply'),
+				actionButton.call(this, 'btn-reload', _('Reload profile'), this.handleReload, 'cbi-button-apply', transitioning),
 				' ',
 				actionButton.call(this, 'btn-refresh', _('Refresh'), this.handleRefresh, 'cbi-button-action')
 			]),
@@ -134,61 +146,44 @@ return view.extend({
 		body.appendChild(controls);
 		body.appendChild(listeners);
 		body.appendChild(traffic);
+		if (transitioning) {
+			poll.add(L.bind(function () {
+				return spike.applyStatus(operation.operation_id || '').then((next) => {
+					if (next.result !== 'running')
+						location.reload();
+				});
+			}, this), 1);
+		}
 		return body;
 	},
 
-	handleStart: function () {
-		ui.addNotification(null, E('p', _('Starting Spike…')), 'info');
-		return spike.startNow().then((result) => {
-			if (!result || result.ok === false || result.running !== true) {
-				ui.addNotification(null, E('pre', {
-					'style': 'white-space:pre-wrap'
-				}, result && result.error ? result.error : _('Start failed')), 'danger');
+	runTransition: function (action) {
+		ui.addNotification(null, E('p', _('Submitting Spike configuration operation…')), 'info');
+		return spike.applySubmit(action).then((result) => {
+			if ((!result || result.ok === false) && !result?.busy) {
+				ui.addNotification(null, E('p', result?.error || _('Operation submission failed')), 'danger');
 				return;
 			}
-			ui.addNotification(null, E('p', _('Spike is running.')), 'info');
 			location.reload();
 		}).catch((err) => {
-			ui.addNotification(null, E('p', err && err.message ? err.message : String(err)), 'danger');
+			ui.addNotification(null, E('p', err?.message || String(err)), 'danger');
 		});
+	},
+
+	handleStart: function () {
+		return this.runTransition('start');
 	},
 
 	handleStop: function () {
-		return spike.stopNow().then((result) => {
-			if (result && result.ok === false) {
-				ui.addNotification(null, E('p', result.error || _('Stop failed')), 'danger');
-				return;
-			}
-			location.reload();
-		}).catch((err) => {
-			ui.addNotification(null, E('p', err && err.message ? err.message : String(err)), 'danger');
-		});
+		return this.runTransition('stop');
 	},
 
 	handleRestart: function () {
-		return spike.stopNow().then((stopResult) => {
-			if (stopResult && stopResult.ok === false)
-				return stopResult;
-			return spike.startNow();
-		}).then((result) => {
-			if (result && (result.ok === false || result.running === false)) {
-				ui.addNotification(null, E('pre', {
-					'style': 'white-space:pre-wrap'
-				}, result.error || _('Restart failed')), 'danger');
-				return;
-			}
-			location.reload();
-		});
+		return this.runTransition('restart');
 	},
 
 	handleReload: function () {
-		return spike.runtimeReload().then((result) => {
-			const err = spike.errorText(result);
-			if (err)
-				ui.addNotification(null, E('p', err), 'danger');
-			else
-				ui.addNotification(null, E('p', _('Profile reloaded (revision %s).').format(result.revision ?? '—')), 'info');
-		});
+		return this.runTransition('reload');
 	},
 
 	handleRefresh: function () {

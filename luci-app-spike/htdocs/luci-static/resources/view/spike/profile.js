@@ -13,6 +13,10 @@ function notifyError(result, fallback) {
 }
 
 return view.extend({
+	handleSaveApply: function (ev, mode) {
+		return spike.handleSaveApply(this, ev, mode);
+	},
+
 	load: function () {
 		return Promise.all([
 			uci.load('spike'),
@@ -52,9 +56,17 @@ return view.extend({
 		update.inputstyle = 'action';
 		update.onclick = function () {
 			return spike.updateSubscription(this.section.section).then((result) => {
-				if (notifyError(result, _('Download failed')))
+				if ((!result || result.ok === false) && !result?.busy) {
+					notifyError(result, _('Unable to queue subscription update'));
 					return;
-				ui.addNotification(null, E('p', _('Subscription downloaded.')), 'info');
+				}
+				ui.addNotification(null, E('p', _('Subscription update is running…')), 'info');
+				return spike.waitApply(result.operation_id).then((operation) => {
+					if (operation?.result === 'succeeded')
+						ui.addNotification(null, E('p', _('Subscription downloaded and applied.')), 'info');
+					else
+						ui.addNotification(null, E('p', operation?.message || _('Subscription update failed')), 'danger');
+				});
 			});
 		};
 
@@ -133,9 +145,17 @@ return view.extend({
 		const select = document.getElementById('spike-profile-select');
 		const textarea = document.getElementById('spike-profile-text');
 		return spike.writeProfile(select.value, textarea.value).then((result) => {
-			if (notifyError(result, _('Unable to save profile')))
+			if ((!result || result.ok === false) && !result?.busy) {
+				notifyError(result, _('Unable to queue Profile save'));
 				return;
-			ui.addNotification(null, E('p', _('Profile saved. Reload Spike to apply.')), 'info');
+			}
+			ui.addNotification(null, E('p', _('Profile save is running…')), 'info');
+			return spike.waitApply(result.operation_id).then((operation) => {
+				if (operation?.result === 'succeeded')
+					ui.addNotification(null, E('p', _('Profile saved and applied.')), 'info');
+				else
+					ui.addNotification(null, E('p', operation?.message || _('Profile save failed')), 'danger');
+			});
 		});
 	},
 
@@ -145,9 +165,16 @@ return view.extend({
 		if (!name)
 			return ui.addNotification(null, E('p', _('Enter a file name.')), 'danger');
 		return spike.writeProfile(name, textarea.value || '').then((result) => {
-			if (notifyError(result, _('Unable to save profile')))
+			if ((!result || result.ok === false) && !result?.busy) {
+				notifyError(result, _('Unable to queue Profile creation'));
 				return;
-			window.location.reload();
+			}
+			return spike.waitApply(result.operation_id).then((operation) => {
+				if (operation?.result === 'succeeded')
+					window.location.reload();
+				else
+					ui.addNotification(null, E('p', operation?.message || _('Profile creation failed')), 'danger');
+			});
 		});
 	},
 
@@ -162,10 +189,18 @@ return view.extend({
 					'class': 'btn cbi-button-negative',
 					'click': ui.createHandlerFn(this, function () {
 						return spike.deleteProfile(select.value).then((result) => {
-							ui.hideModal();
-							if (notifyError(result, _('Unable to delete profile')))
+							if ((!result || result.ok === false) && !result?.busy) {
+								ui.hideModal();
+								notifyError(result, _('Unable to queue Profile deletion'));
 								return;
-							window.location.reload();
+							}
+							return spike.waitApply(result.operation_id).then((operation) => {
+								ui.hideModal();
+								if (operation?.result === 'succeeded')
+									window.location.reload();
+								else
+									ui.addNotification(null, E('p', operation?.message || _('Profile deletion failed')), 'danger');
+							});
 						});
 					})
 				}, _('Delete'))

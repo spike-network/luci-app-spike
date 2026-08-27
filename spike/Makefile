@@ -35,7 +35,7 @@ define Package/spike
   SUBMENU:=Web Servers/Proxies
   TITLE:=Linux headless runtime for Surge profiles
   URL:=https://github.com/spike-network/spike
-  DEPENDS:=@(aarch64||x86_64) +ca-bundle +curl +ip-full +kmod-tun +kmod-nft-tproxy +firewall4
+  DEPENDS:=@(aarch64||x86_64) +ca-bundle +curl +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
   USERID:=spike=455:spike=455
 endef
 
@@ -82,6 +82,7 @@ define Package/spike/install
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/spike-ctl $(1)/usr/libexec/spike-ctl
 	$(INSTALL_BIN) ./files/spike-api $(1)/usr/libexec/spike-api
+	$(INSTALL_BIN) ./files/spike-apply $(1)/usr/libexec/spike-apply
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/spike.init $(1)/etc/init.d/spike
@@ -106,8 +107,12 @@ endef
 define Package/spike/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
-	mkdir -p /var/lib/spike /var/cache/spike /var/log/spike /run/spike
-	chmod 0700 /var/lib/spike /var/cache/spike /run/spike 2>/dev/null || true
+	mkdir -p /var/lib/spike/control /var/cache/spike /var/log/spike /run/spike/apply
+	chmod 0700 /var/lib/spike /var/lib/spike/control /var/cache/spike /run/spike /run/spike/apply 2>/dev/null || true
+	if [ ! -f /var/lib/spike/control/active.uci ] && [ -f /etc/config/spike ]; then
+		cp /etc/config/spike /var/lib/spike/control/active.uci
+		chmod 0600 /var/lib/spike/control/active.uci
+	fi
 	/etc/init.d/spike enabled || /etc/init.d/spike enable
 }
 exit 0

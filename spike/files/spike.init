@@ -18,6 +18,7 @@ LOG_FILE="$LOG_DIR/spike.log"
 extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
 extra_command "update_subscription" "Download a subscription by UCI section id"
 extra_command "check" "Validate the selected profile without starting"
+extra_command "render_candidate" "Render the selected profile and runtime overrides"
 
 bool_true() {
 	case "$1" in
@@ -52,9 +53,9 @@ profile_path() {
 
 # Runtime copy. The user's uploaded profile is not modified.
 # Always strip colliding HTTP/SOCKS binds. Inject LAN restriction unless
-# proxy-auth is set. Inject hijack-dns for TUN/TPROXY so DOMAIN rules match.
+# proxy-auth is set. Inject the dedicated redirected DNS listener for capture.
 prepare_run_profile() {
-	local src="$1" dest="/etc/spike/effective.conf" auth="$2" capture="$3"
+	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
 	local strip_re inject_lan=1 inject_dns=0
 
 	prepare_dirs
@@ -80,7 +81,7 @@ prepare_run_profile() {
 					print "allow-wifi-access = false"
 				}
 				if (inject_dns == 1) {
-					print "hijack-dns = *:53,5353"
+					print "hijack-dns = *:5353"
 				}
 				inserted = 1
 				next
@@ -95,7 +96,7 @@ prepare_run_profile() {
 						print "allow-wifi-access = false"
 					}
 					if (inject_dns == 1) {
-						print "hijack-dns = *:53,5353"
+						print "hijack-dns = *:5353"
 					}
 				}
 			}
@@ -300,17 +301,28 @@ stop_service() {
 }
 
 reload_service() {
-	# UCI listen/capture changes need a full restart. Profile-only
-	# updates can use reload_profile (SIGHUP) from the LuCI status page.
-	restart
+	/usr/libexec/spike-apply submit apply >/dev/null
 }
 
 reload_profile() {
-	if pidof spike >/dev/null 2>&1; then
-		kill -HUP "$(pidof spike)" 2>/dev/null && log "sent SIGHUP" && return 0
-	fi
-	log "not running; restarting"
-	restart
+	/usr/libexec/spike-apply submit reload
+}
+
+render_candidate() {
+	local dest="${1:-}"
+	[ -n "$dest" ] || {
+		echo "usage: $initscript render_candidate <destination>" >&2
+		return 2
+	}
+	prepare_dirs
+	config_load "$CONF"
+	local profile proxy_auth capture profile_file
+	config_get profile "main" "profile" "example.conf"
+	config_get proxy_auth "main" "proxy_auth"
+	config_get capture "main" "capture" "none"
+	profile_file="$(profile_path "$profile")" || return 1
+	[ -f "$profile_file" ] || return 1
+	prepare_run_profile "$profile_file" "$proxy_auth" "$capture" "$dest" >/dev/null
 }
 
 check() {

@@ -17,6 +17,7 @@ check_sh() {
 check_sh "$ROOT/spike/files/spike.init"
 check_sh "$ROOT/spike/files/spike-ctl"
 check_sh "$ROOT/spike/files/spike-api"
+check_sh "$ROOT/spike/files/spike-apply"
 check_sh "$ROOT/spike/files/scripts/firewall.include"
 check_sh "$ROOT/spike/files/scripts/update-subscription.sh"
 check_sh "$ROOT/spike/files/uci-defaults/99_spike"

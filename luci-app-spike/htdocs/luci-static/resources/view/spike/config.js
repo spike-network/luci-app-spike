@@ -1,11 +1,16 @@
 'use strict';
 'require view';
 'require form';
+'require tools.spike as spike';
 'require uci';
 'require network';
 'require tools.spike as spike';
 
 return view.extend({
+	handleSaveApply: function (ev, mode) {
+		return spike.handleSaveApply(this, ev, mode);
+	},
+
 	load: function () {
 		return Promise.all([
 			uci.load('spike'),
@@ -107,6 +112,10 @@ return view.extend({
 		s.option(form.Flag, 'compat_strict', _('Strict compatibility'),
 			_('Fail startup on parse-only or unsupported profile capabilities.'));
 		s.option(form.Flag, 'no_profile_watch', _('Disable profile file watch'));
+		const applyTimeout = s.option(form.Value, 'apply_ready_timeout', _('Apply readiness timeout'),
+			_('Maximum seconds to wait for a new Spike process before restoring the last known good configuration.'));
+		applyTimeout.datatype = 'range(10,600)';
+		applyTimeout.default = '120';
 
 		return m.render();
 	}

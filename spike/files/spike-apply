@@ -1,0 +1,859 @@
+#!/bin/sh
+# Transactional single-instance Spike lifecycle controller for OpenWrt.
+
+set -eu
+
+SPIKE_CTL="${SPIKE_CTL:-/usr/libexec/spike-ctl}"
+SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
+SPIKE_INIT="${SPIKE_INIT:-/etc/init.d/spike}"
+SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
+SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
+SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
+SPIKE_RUN="${SPIKE_RUN:-/run/spike/apply}"
+LOCK_DIR="$SPIKE_RUN/lock"
+OPERATIONS_DIR="$SPIKE_RUN/operations"
+CURRENT_FILE="$SPIKE_RUN/current"
+ACTIVE_UCI="$SPIKE_STATE/active.uci"
+ACTIVE_EFFECTIVE="$SPIKE_STATE/active.effective.conf"
+ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
+EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
+
+operation_id=""
+operation_dir=""
+operation_action=""
+operation_started=""
+operation_finished=0
+runtime_change_kind="none"
+was_running=0
+profile_target=""
+profile_existed=0
+profile_changed=0
+wait_ready_error="Spike did not become ready before the deadline"
+
+bool_true() {
+	case "$1" in
+	1|on|true|yes|enabled) return 0 ;;
+	esac
+	return 1
+}
+
+prepare_dirs() {
+	mkdir -p "$SPIKE_STATE" "$OPERATIONS_DIR"
+	chmod 0700 "$SPIKE_STATE" "$SPIKE_RUN" "$OPERATIONS_DIR" 2>/dev/null || true
+}
+
+is_running() {
+	pidof spike >/dev/null 2>&1
+}
+
+current_epoch() {
+	date +%s
+}
+
+ready_timeout() {
+	local value
+	value="$(uci -q get spike.main.apply_ready_timeout || echo 120)"
+	case "$value" in
+	*[!0-9]*|"") value=120 ;;
+	esac
+	if [ "$value" -lt 10 ] || [ "$value" -gt 600 ]; then
+		value=120
+	fi
+	printf '%s\n' "$value"
+}
+
+uci_apply_timeout() {
+	local rollback holdoff value
+	rollback="$(uci -q get luci.apply.rollback || echo 90)"
+	holdoff="$(uci -q get luci.apply.holdoff || echo 4)"
+	case "$rollback" in
+	*[!0-9]*|"") rollback=90 ;;
+	esac
+	case "$holdoff" in
+	*[!0-9]*|"") holdoff=4 ;;
+	esac
+	value=$((rollback + holdoff + 15))
+	if [ "$value" -lt 30 ] || [ "$value" -gt 300 ]; then
+		value=120
+	fi
+	printf '%s\n' "$value"
+}
+
+uci_fingerprint() {
+	sha256sum "$SPIKE_CONFIG" | awk '{ print $1 }'
+}
+
+write_state() {
+	local phase="$1" result="$2" message="$3" action_taken="${4:-none}"
+	local tmp="$operation_dir/state.json.tmp.$$"
+	cat > "$tmp" <<-EOF
+	{"operation_id":"$operation_id","action":"$operation_action","phase":"$phase","result":"$result","message":"$message","action_taken":"$action_taken","started_at":$operation_started,"updated_at":$(current_epoch)}
+	EOF
+	chmod 0600 "$tmp"
+	mv "$tmp" "$operation_dir/state.json"
+}
+
+release_lock() {
+	[ -n "$operation_id" ] || return 0
+	if [ -f "$LOCK_DIR/operation_id" ] && [ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)" = "$operation_id" ]; then
+		rm -rf "$LOCK_DIR"
+	fi
+}
+
+worker_cleanup() {
+	local code=$?
+	if [ "$operation_finished" -ne 1 ]; then
+		write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
+	fi
+	release_lock
+	return "$code"
+}
+
+lock_is_live() {
+	local pid
+	[ -d "$LOCK_DIR" ] || return 1
+	pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+acquire_lock() {
+	local id="$1"
+	if mkdir "$LOCK_DIR" 2>/dev/null; then
+		printf '%s\n' "$id" > "$LOCK_DIR/operation_id"
+		printf '%s\n' "$$" > "$LOCK_DIR/pid"
+		return 0
+	fi
+	if lock_is_live; then
+		return 1
+	fi
+	rm -rf "$LOCK_DIR"
+	mkdir "$LOCK_DIR"
+	printf '%s\n' "$id" > "$LOCK_DIR/operation_id"
+	printf '%s\n' "$$" > "$LOCK_DIR/pid"
+}
+
+startup_fingerprint() {
+	local key
+	for key in \
+		listen mixed_port http_port socks_port api_port api_tcp \
+		wifi_access wifi_http_port proxy_auth log_format log_level \
+		capture tun_name tun_mtu tun_auto_route tproxy_port tproxy_mode \
+		gateway_enabled gateway_interface gateway_client_cidr ensure_forwarding \
+		disable_skip_proxy no_profile_watch; do
+		printf '%s=%s\n' "$key" "$(uci -q get "spike.main.$key" || true)"
+	done | sha256sum | awk '{ print $1 }'
+}
+
+read_api_bearer() {
+	local file="$1"
+	[ -f "$file" ] || return 0
+	awk -F= '
+		BEGIN { IGNORECASE = 1 }
+		$1 ~ /^[ \t]*http-api[ \t]*$/ {
+			value = $2
+			sub(/^[ \t]+/, "", value)
+			sub(/[ \t]+$/, "", value)
+			at = index(value, "@")
+			if (at > 1) http_api = substr(value, 1, at - 1)
+		}
+		$1 ~ /^[ \t]*external-controller-access[ \t]*$/ {
+			value = $2
+			sub(/^[ \t]+/, "", value)
+			sub(/[ \t]+$/, "", value)
+			at = index(value, "@")
+			if (at > 1) external = substr(value, 1, at - 1)
+		}
+		END {
+			if (http_api != "") print http_api
+			else if (external != "") print external
+		}
+	' "$file"
+}
+
+wait_ready() {
+	local attempts="${1:-30}" elapsed=0 status ok exit_code running
+	wait_ready_error="Spike did not become ready before the deadline"
+	while [ "$attempts" -gt 0 ]; do
+		if "$SPIKE_API" GET /spike/ready > "$operation_dir/ready.json.tmp" 2>/dev/null; then
+			status="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.status' 2>/dev/null || true)"
+			ok="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.ok' 2>/dev/null || true)"
+			if [ "$ok" = "true" ] && { [ "$status" = "ready" ] || [ "$status" = "degraded" ]; }; then
+				mv "$operation_dir/ready.json.tmp" "$operation_dir/ready.json"
+				return 0
+			fi
+		fi
+		if [ "$elapsed" -ge 3 ]; then
+			if ubus call service list '{"name":"spike"}' > "$operation_dir/procd.json.tmp" 2>/dev/null; then
+				running="$(jsonfilter -i "$operation_dir/procd.json.tmp" -e '@.spike.instances.spike.running' 2>/dev/null || true)"
+				exit_code="$(jsonfilter -i "$operation_dir/procd.json.tmp" -e '@.spike.instances.spike.exit_code' 2>/dev/null || true)"
+				if [ "$running" != "true" ] && [ -n "$exit_code" ]; then
+					mv "$operation_dir/procd.json.tmp" "$operation_dir/procd.json"
+					wait_ready_error="Spike exited before readiness (exit code $exit_code)"
+					return 1
+				fi
+			fi
+		fi
+		attempts=$((attempts - 1))
+		elapsed=$((elapsed + 1))
+		sleep 1
+	done
+	return 1
+}
+
+wait_stopped() {
+	local attempts="${1:-20}"
+	while [ "$attempts" -gt 0 ]; do
+		is_running || return 0
+		attempts=$((attempts - 1))
+		sleep 1
+	done
+	return 1
+}
+
+render_candidate() {
+	local candidate="$1"
+	"$SPIKE_INIT" render_candidate "$candidate" >> "$operation_dir/detail.log" 2>&1
+}
+
+check_candidate() {
+	local candidate="$1" strict
+	strict="$(uci -q get spike.main.compat_strict || echo 0)"
+	if bool_true "$strict"; then
+		"$SPIKE_CTL" check -f "$candidate" --compat-strict --compat-partial warn \
+			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
+	else
+		"$SPIKE_CTL" check -f "$candidate" \
+			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
+	fi
+}
+
+doctor_candidate() {
+	local candidate="$1" gateway
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	set -- doctor -f "$candidate" --json
+	if bool_true "$gateway"; then
+		set -- "$@" --gateway
+	fi
+	"$SPIKE_CTL" "$@" > "$operation_dir/doctor.json" 2>> "$operation_dir/detail.log"
+}
+
+capture_plan_candidate() {
+	local candidate="$1" capture gateway iface cidr port
+	capture="$(uci -q get spike.main.capture || echo none)"
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	case "$capture" in
+	tun)
+		"$SPIKE_CTL" capture-plan -f "$candidate" --json \
+			> "$operation_dir/capture-plan.json" 2>> "$operation_dir/detail.log"
+		;;
+	tproxy)
+		port="$(uci -q get spike.main.tproxy_port || echo 6154)"
+		set -- tproxy-plan -f "$candidate" --port "$port" --json
+		if bool_true "$gateway"; then
+			for iface in $(uci -q get spike.main.gateway_interface || true); do
+				set -- "$@" --gateway-interface "$iface"
+			done
+			for cidr in $(uci -q get spike.main.gateway_client_cidr || true); do
+				set -- "$@" --gateway-client-cidr "$cidr"
+			done
+		fi
+		"$SPIKE_CTL" "$@" > "$operation_dir/tproxy-plan.json" 2>> "$operation_dir/detail.log"
+		;;
+	none|"") ;;
+	*) return 1 ;;
+	esac
+}
+
+validate_candidate() {
+	local candidate="$1"
+	write_state "validating" "running" "Validating the candidate configuration"
+	render_candidate "$candidate" || return 1
+	check_candidate "$candidate" || return 1
+	return 0
+}
+
+capture_preflight() {
+	local candidate="$1"
+	write_state "checking_capture" "running" "Checking the capture plan"
+	capture_plan_candidate "$candidate" || return 1
+}
+
+doctor_preflight() {
+	local candidate="$1"
+	write_state "checking_host" "running" "Checking host prerequisites"
+	doctor_candidate "$candidate"
+}
+
+activate_candidate() {
+	local candidate="$1" tmp="$SPIKE_ETC/.effective.conf.$$"
+	cp "$candidate" "$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$EFFECTIVE_PROFILE"
+}
+
+preview_reload() {
+	local bearer="$1" preview="$operation_dir/reload-preview.json"
+	SPIKE_API_BEARER="$bearer" "$SPIKE_API" POST /spike/reload/preview > "$preview" 2>> "$operation_dir/detail.log" || return 1
+	[ "$(jsonfilter -i "$preview" -e '@.ok' 2>/dev/null || true)" = "true" ]
+}
+
+preview_needs_restart() {
+	[ -n "$(jsonfilter -i "$operation_dir/reload-preview.json" -e '@.restart_required[0]' 2>/dev/null || true)" ]
+}
+
+hot_reload() {
+	local bearer="$1"
+	SPIKE_API_BEARER="$bearer" "$SPIKE_API" POST /spike/reload \
+		> "$operation_dir/reload.json" 2>> "$operation_dir/detail.log" || return 1
+	[ "$(jsonfilter -i "$operation_dir/reload.json" -e '@.ok' 2>/dev/null || true)" = "true" ]
+}
+
+save_active_state() {
+	local fingerprint="$1" tmp
+	mkdir -p "$SPIKE_STATE"
+	tmp="$ACTIVE_UCI.tmp.$$"
+	cp "$SPIKE_CONFIG" "$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$ACTIVE_UCI"
+	if [ -f "$EFFECTIVE_PROFILE" ]; then
+		tmp="$ACTIVE_EFFECTIVE.tmp.$$"
+		cp "$EFFECTIVE_PROFILE" "$tmp"
+		chmod 0600 "$tmp"
+		mv "$tmp" "$ACTIVE_EFFECTIVE"
+	fi
+	printf '%s\n' "$fingerprint" > "$ACTIVE_FINGERPRINT.tmp.$$"
+	chmod 0600 "$ACTIVE_FINGERPRINT.tmp.$$"
+	mv "$ACTIVE_FINGERPRINT.tmp.$$" "$ACTIVE_FINGERPRINT"
+}
+
+restore_active_files() {
+	local tmp
+	[ -f "$ACTIVE_UCI" ] || return 1
+	tmp="$SPIKE_CONFIG.restore.$$"
+	cp "$ACTIVE_UCI" "$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$SPIKE_CONFIG"
+	if [ -f "$ACTIVE_EFFECTIVE" ]; then
+		tmp="$SPIKE_ETC/.effective.restore.$$"
+		cp "$ACTIVE_EFFECTIVE" "$tmp"
+		chmod 0600 "$tmp"
+		mv "$tmp" "$EFFECTIVE_PROFILE"
+	fi
+}
+
+backup_profile_target() {
+	profile_target="$1"
+	if [ -f "$profile_target" ]; then
+		cp "$profile_target" "$operation_dir/profile.backup"
+		chmod 0600 "$operation_dir/profile.backup"
+		profile_existed=1
+	else
+		profile_existed=0
+	fi
+}
+
+restore_profile_target() {
+	[ -n "$profile_target" ] && [ "$profile_changed" -eq 1 ] || return 0
+	if [ "$profile_existed" -eq 1 ]; then
+		cp "$operation_dir/profile.backup" "$profile_target.restore.$$"
+		chmod 0640 "$profile_target.restore.$$"
+		mv "$profile_target.restore.$$" "$profile_target"
+	else
+		rm -f "$profile_target"
+	fi
+}
+
+fail_profile_operation() {
+	local message="$1"
+	if restore_profile_target; then
+		write_state "rolled_back" "failed" "$message; the previous Profile was restored" "none"
+	else
+		write_state "rollback_failed" "failed" "$message; Profile rollback failed" "none"
+	fi
+	operation_finished=1
+	return 1
+}
+
+wait_for_profile_input() {
+	local attempts=20
+	write_state "awaiting_input" "running" "Waiting for staged Profile content"
+	while [ "$attempts" -gt 0 ]; do
+		[ -f "$operation_dir/input.error" ] && return 1
+		[ -f "$operation_dir/input.ready" ] && [ -f "$operation_dir/input.conf" ] && return 0
+		attempts=$((attempts - 1))
+		sleep 1
+	done
+	return 1
+}
+
+run_uci_apply() {
+	local baseline current attempts changed=0
+	baseline="$(cat "$operation_dir/uci.baseline")"
+	attempts="$(uci_apply_timeout)"
+	write_state "awaiting_uci" "running" "Waiting for LuCI to commit the staged UCI configuration"
+	while [ "$attempts" -gt 0 ]; do
+		current="$(uci_fingerprint)"
+		if [ "$current" != "$baseline" ]; then
+			changed=1
+		fi
+		if [ -f "$operation_dir/uci.confirmed" ]; then
+			if [ "$current" = "$baseline" ]; then
+				write_state "committed" "succeeded" "The UCI configuration is already active" "none"
+				operation_finished=1
+				return 0
+			fi
+			run_operation apply
+			return
+		fi
+		attempts=$((attempts - 1))
+		sleep 1
+	done
+	current="$(uci_fingerprint)"
+	if [ "$current" != "$baseline" ]; then
+		# Unchecked applies survive without a browser confirmation. By this
+		# point the checked-apply rollback deadline has also elapsed.
+		run_operation apply
+	elif [ "$changed" -eq 1 ]; then
+		write_state "rolled_back" "failed" "LuCI restored the previous UCI configuration; the runtime was not changed" "none"
+		operation_finished=1
+	else
+		write_state "failed" "failed" "The LuCI UCI apply was not completed; the runtime was not changed" "none"
+		operation_finished=1
+	fi
+}
+
+run_profile_write() {
+	local name="$1" input="$operation_dir/input.conf" bytes active tmp
+	wait_for_profile_input || {
+		write_state "failed" "failed" "Profile staging did not complete" "none"
+		operation_finished=1
+		return 1
+	}
+	bytes="$(wc -c < "$input")"
+	if [ "$bytes" -gt 2097152 ]; then
+		write_state "failed" "failed" "Profile exceeds the 2 MiB limit" "none"
+		operation_finished=1
+		return 1
+	fi
+	write_state "validating" "running" "Validating staged Profile content"
+	if ! "$SPIKE_CTL" check -f "$input" > "$operation_dir/check.json" 2>> "$operation_dir/detail.log"; then
+		write_state "failed" "failed" "Profile validation failed" "none"
+		operation_finished=1
+		return 1
+	fi
+	profile_target="$SPIKE_ETC/profiles/$name"
+	backup_profile_target "$profile_target"
+	tmp="$profile_target.tmp.$$"
+	cp "$input" "$tmp"
+	chmod 0640 "$tmp"
+	mv "$tmp" "$profile_target"
+	profile_changed=1
+	active="$(uci -q get spike.main.profile || echo example.conf)"
+	if [ "$active" != "$name" ]; then
+		write_state "committed" "succeeded" "Profile was saved without changing the active runtime" "none"
+		operation_finished=1
+		return 0
+	fi
+	run_operation apply
+}
+
+run_profile_delete() {
+	local name="$1" active
+	active="$(uci -q get spike.main.profile || echo example.conf)"
+	if [ "$active" = "$name" ]; then
+		write_state "failed" "failed" "The active Profile cannot be deleted" "none"
+		operation_finished=1
+		return 1
+	fi
+	profile_target="$SPIKE_ETC/profiles/$name"
+	if [ ! -f "$profile_target" ]; then
+		write_state "failed" "failed" "Profile was not found" "none"
+		operation_finished=1
+		return 1
+	fi
+	backup_profile_target "$profile_target"
+	rm -f "$profile_target"
+	profile_changed=1
+	write_state "committed" "succeeded" "Profile was deleted" "none"
+	operation_finished=1
+}
+
+rollback() {
+	write_state "rolling_back" "running" "Restoring the last known good configuration" "$runtime_change_kind"
+	restore_active_files || return 1
+	restore_profile_target || return 1
+	case "$runtime_change_kind" in
+	restart|start|stop)
+		if [ "$was_running" -eq 1 ]; then
+			"$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
+			wait_ready "$(ready_timeout)" || return 1
+		else
+			"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || true
+			wait_stopped 20 || return 1
+		fi
+		;;
+	reload|none)
+		# A failed reload retains the old immutable runtime snapshot.
+		;;
+	esac
+}
+
+run_subscription() {
+	local section="$1" name safe_name
+	name="$(uci -q get "spike.$section.name" || echo "$section")"
+	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
+	[ -n "$safe_name" ] || safe_name="$section"
+	backup_profile_target "$SPIKE_ETC/profiles/$safe_name.conf"
+	write_state "downloading" "running" "Downloading and validating the subscription"
+	if ! SPIKE_APPLY_MANAGED=1 /etc/spike/scripts/update-subscription.sh "$section" >> "$operation_dir/detail.log" 2>&1; then
+		fail_operation "Subscription update failed"
+		return
+	fi
+	run_operation apply
+}
+
+fail_operation() {
+	local message="$1"
+	if rollback; then
+		write_state "rolled_back" "failed" "$message; the previous configuration was restored" "$runtime_change_kind"
+	else
+		write_state "rollback_failed" "failed" "$message; automatic rollback failed" "$runtime_change_kind"
+	fi
+	operation_finished=1
+	return 1
+}
+
+choose_action() {
+	local requested="$1" candidate="$2" desired_enabled="$3" candidate_fingerprint="$4"
+	local active_fingerprint=""
+	[ -f "$ACTIVE_FINGERPRINT" ] && active_fingerprint="$(cat "$ACTIVE_FINGERPRINT")"
+	if [ "$requested" = "stop" ] || ! bool_true "$desired_enabled"; then
+		if [ "$was_running" -eq 1 ]; then printf '%s\n' stop; else printf '%s\n' none; fi
+		return
+	fi
+	if [ "$was_running" -eq 0 ]; then
+		printf '%s\n' start
+		return
+	fi
+	if [ "$requested" = "restart" ]; then
+		printf '%s\n' restart
+		return
+	fi
+	if [ -z "$active_fingerprint" ] || [ "$active_fingerprint" != "$candidate_fingerprint" ]; then
+		printf '%s\n' restart
+		return
+	fi
+	if [ ! -f "$EFFECTIVE_PROFILE" ] || ! cmp -s "$candidate" "$EFFECTIVE_PROFILE"; then
+		printf '%s\n' reload
+		return
+	fi
+	if [ "$requested" = "reload" ]; then
+		printf '%s\n' reload
+	else
+		printf '%s\n' none
+	fi
+}
+
+run_operation() {
+	local requested="$1" candidate desired_enabled candidate_fingerprint action bearer
+	candidate="$operation_dir/candidate.conf"
+	if is_running; then was_running=1; else was_running=0; fi
+	case "$requested" in
+	start)
+		uci -q set spike.main.enabled=1
+		uci -q commit spike
+		;;
+	stop)
+		uci -q set spike.main.enabled=0
+		uci -q commit spike
+		;;
+	esac
+	desired_enabled="$(uci -q get spike.main.enabled || echo 0)"
+	if [ "$requested" != "stop" ] && bool_true "$desired_enabled"; then
+		validate_candidate "$candidate" || {
+			fail_operation "Candidate validation failed"
+			return
+		}
+	fi
+	candidate_fingerprint="$(startup_fingerprint)"
+	action="$(choose_action "$requested" "$candidate" "$desired_enabled" "$candidate_fingerprint")"
+	case "$action" in
+	none)
+		write_state "committing" "running" "Recording the active configuration" "none"
+		save_active_state "$candidate_fingerprint"
+		write_state "committed" "succeeded" "Configuration is already active" "none"
+		;;
+	stop)
+		runtime_change_kind="stop"
+		write_state "stopping" "running" "Stopping Spike" "stop"
+		"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || {
+			fail_operation "Spike could not be stopped"
+			return
+		}
+		wait_stopped 20 || {
+			fail_operation "Spike did not stop before the deadline"
+			return
+		}
+		save_active_state "$candidate_fingerprint"
+		write_state "committed" "succeeded" "Spike is stopped" "stop"
+		;;
+	start)
+		capture_preflight "$candidate" || {
+			fail_operation "Capture preflight failed"
+			return
+		}
+		doctor_preflight "$candidate" || {
+			fail_operation "Host preflight failed"
+			return
+		}
+		runtime_change_kind="start"
+		activate_candidate "$candidate"
+		write_state "restarting" "running" "Starting Spike with the candidate configuration" "start"
+		"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+			fail_operation "Spike could not be started"
+			return
+		}
+		write_state "waiting_ready" "running" "Waiting for Spike readiness" "start"
+		wait_ready "$(ready_timeout)" || {
+			fail_operation "$wait_ready_error"
+			return
+		}
+		save_active_state "$candidate_fingerprint"
+		write_state "committed" "succeeded" "The candidate configuration is active" "start"
+		;;
+	restart)
+		capture_preflight "$candidate" || {
+			fail_operation "Capture preflight failed"
+			return
+		}
+		runtime_change_kind="restart"
+		activate_candidate "$candidate"
+		write_state "stopping_for_preflight" "running" "Stopping Spike before host preflight" "restart"
+		"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || {
+			fail_operation "Spike could not be stopped for host preflight"
+			return
+		}
+		wait_stopped 20 || {
+			fail_operation "Spike did not stop before the preflight deadline"
+			return
+		}
+		doctor_preflight "$candidate" || {
+			fail_operation "Host preflight failed"
+			return
+		}
+		write_state "restarting" "running" "Starting Spike with the candidate configuration" "restart"
+		"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+			fail_operation "Spike could not be started"
+			return
+		}
+		write_state "waiting_ready" "running" "Waiting for Spike readiness" "restart"
+		wait_ready "$(ready_timeout)" || {
+			fail_operation "$wait_ready_error"
+			return
+		}
+		save_active_state "$candidate_fingerprint"
+		write_state "committed" "succeeded" "The candidate configuration is active" "restart"
+		;;
+	reload)
+		bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
+		activate_candidate "$candidate"
+		write_state "previewing_reload" "running" "Classifying runtime changes" "reload"
+		if ! preview_reload "$bearer"; then
+			runtime_change_kind="none"
+			fail_operation "Reload preview rejected the candidate"
+			return
+		fi
+		if preview_needs_restart; then
+			capture_preflight "$candidate" || {
+				runtime_change_kind="none"
+				fail_operation "Capture preflight failed"
+				return
+			}
+			runtime_change_kind="restart"
+			write_state "stopping_for_preflight" "running" "Stopping Spike before host preflight" "restart"
+			"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || {
+				fail_operation "Spike could not be stopped for host preflight"
+				return
+			}
+			wait_stopped 20 || {
+				fail_operation "Spike did not stop before the preflight deadline"
+				return
+			}
+			doctor_preflight "$candidate" || {
+				fail_operation "Host preflight failed"
+				return
+			}
+			write_state "restarting" "running" "Runtime changes require a restart" "restart"
+			"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+				fail_operation "Spike could not restart"
+				return
+			}
+			write_state "waiting_ready" "running" "Waiting for Spike readiness" "restart"
+			wait_ready "$(ready_timeout)" || {
+				fail_operation "$wait_ready_error"
+				return
+			}
+		else
+			runtime_change_kind="reload"
+			write_state "reloading" "running" "Applying a new runtime snapshot" "reload"
+			hot_reload "$bearer" || {
+				fail_operation "Spike rejected the runtime reload"
+				return
+			}
+		fi
+		save_active_state "$candidate_fingerprint"
+		write_state "committed" "succeeded" "The candidate configuration is active" "$runtime_change_kind"
+		;;
+	*)
+		fail_operation "The requested transition is unsupported"
+		return
+		;;
+	esac
+	operation_finished=1
+}
+
+submit_operation() {
+	local action="${1:-apply}" argument="${2:-}" id pid current
+	case "$action" in
+	apply|start|stop|restart|reload|uci-apply) ;;
+	subscription)
+		case "$argument" in
+		*[!A-Za-z0-9_]*|"")
+			printf '%s\n' '{"ok":false,"error":"invalid subscription section"}'
+			exit 2
+			;;
+		esac
+		;;
+	profile-write|profile-delete)
+		case "$argument" in
+		*[!A-Za-z0-9._-]*|""|.*|*..*|*.conf.conf)
+			printf '%s\n' '{"ok":false,"error":"invalid Profile name"}'
+			exit 2
+			;;
+		esac
+		case "$argument" in
+		*.conf) ;;
+		*)
+			printf '%s\n' '{"ok":false,"error":"Profile name must end in .conf"}'
+			exit 2
+			;;
+		esac
+		;;
+	*)
+		printf '%s\n' '{"ok":false,"error":"unsupported apply action"}'
+		exit 2
+		;;
+	esac
+	prepare_dirs
+	id="$(current_epoch)-$$"
+	if ! acquire_lock "$id"; then
+		current="$(cat "$LOCK_DIR/operation_id" 2>/dev/null || cat "$CURRENT_FILE" 2>/dev/null || true)"
+		printf '{"ok":false,"busy":true,"operation_id":"%s","error":"another Spike transition is active"}\n' "$current"
+		exit 3
+	fi
+	mkdir -p "$OPERATIONS_DIR/$id"
+	chmod 0700 "$OPERATIONS_DIR/$id"
+	printf '%s\n' "$(current_epoch)" > "$OPERATIONS_DIR/$id/started_at"
+	operation_id="$id"
+	operation_dir="$OPERATIONS_DIR/$id"
+	operation_action="$action"
+	operation_started="$(cat "$operation_dir/started_at")"
+	if [ "$action" = "uci-apply" ]; then
+		uci_fingerprint > "$operation_dir/uci.baseline"
+		chmod 0600 "$operation_dir/uci.baseline"
+	fi
+	write_state "queued" "running" "Operation queued"
+	printf '%s\n' "$id" > "$CURRENT_FILE.tmp.$$"
+	mv "$CURRENT_FILE.tmp.$$" "$CURRENT_FILE"
+	"$0" _run "$id" "$action" "$argument" </dev/null >> "$operation_dir/detail.log" 2>&1 &
+	pid=$!
+	printf '%s\n' "$pid" > "$LOCK_DIR/pid"
+	printf '{"ok":true,"operation_id":"%s","phase":"queued"}\n' "$id"
+}
+
+worker_main() {
+	operation_id="$1"
+	operation_action="$2"
+	local argument="${3:-}"
+	operation_dir="$OPERATIONS_DIR/$operation_id"
+	operation_started="$(cat "$operation_dir/started_at")"
+	printf '%s\n' "$$" > "$LOCK_DIR/pid"
+	trap worker_cleanup EXIT INT TERM HUP
+	if [ "$operation_action" = "subscription" ]; then
+		run_subscription "$argument"
+	elif [ "$operation_action" = "uci-apply" ]; then
+		run_uci_apply
+	elif [ "$operation_action" = "profile-write" ]; then
+		run_profile_write "$argument"
+	elif [ "$operation_action" = "profile-delete" ]; then
+		run_profile_delete "$argument"
+	else
+		run_operation "$operation_action"
+	fi
+}
+
+confirm_operation() {
+	local id="${1:-}" current action
+	prepare_dirs
+	case "$id" in
+	*[!0-9-]*|"")
+		printf '%s\n' '{"ok":false,"error":"invalid operation id"}'
+		exit 2
+		;;
+	esac
+	current="$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)"
+	if [ "$current" != "$id" ] || [ ! -f "$OPERATIONS_DIR/$id/state.json" ]; then
+		printf '%s\n' '{"ok":false,"error":"operation is not active"}'
+		exit 4
+	fi
+	action="$(jsonfilter -i "$OPERATIONS_DIR/$id/state.json" -e '@.action' 2>/dev/null || true)"
+	if [ "$action" != "uci-apply" ]; then
+		printf '%s\n' '{"ok":false,"error":"operation does not accept UCI confirmation"}'
+		exit 4
+	fi
+	: > "$OPERATIONS_DIR/$id/uci.confirmed"
+	chmod 0600 "$OPERATIONS_DIR/$id/uci.confirmed"
+	printf '{"ok":true,"operation_id":"%s"}\n' "$id"
+}
+
+status_operation() {
+	local id="${1:-}"
+	prepare_dirs
+	if [ -z "$id" ]; then
+		id="$(cat "$CURRENT_FILE" 2>/dev/null || true)"
+	fi
+	case "$id" in
+	*[!0-9-]*|"")
+		printf '%s\n' '{"ok":true,"phase":"idle","result":"idle"}'
+		return
+		;;
+	esac
+	if [ ! -f "$OPERATIONS_DIR/$id/state.json" ]; then
+		printf '%s\n' '{"ok":false,"error":"operation not found"}'
+		exit 4
+	fi
+	cat "$OPERATIONS_DIR/$id/state.json"
+}
+
+case "${1:-}" in
+submit)
+	shift
+	submit_operation "$@"
+	;;
+status)
+	shift
+	status_operation "$@"
+	;;
+confirm)
+	shift
+	confirm_operation "$@"
+	;;
+_run)
+	shift
+	worker_main "$@"
+	;;
+*)
+	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | confirm operation-id" >&2
+	exit 2
+	;;
+esac

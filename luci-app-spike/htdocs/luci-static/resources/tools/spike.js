@@ -2,6 +2,8 @@
 'require baseclass';
 'require rpc';
 'require uci';
+'require ui';
+'require uci';
 
 const callRCList = rpc.declare({
 	object: 'rc',
@@ -26,6 +28,10 @@ const callVersion = declareSpike('version');
 const callRunning = declareSpike('running');
 const callStartNow = declareSpike('start_now');
 const callStopNow = declareSpike('stop_now');
+const callApplySubmit = declareSpike('apply_submit', ['action']);
+const callApplyReserve = declareSpike('apply_reserve');
+const callApplyConfirm = declareSpike('apply_confirm', ['id']);
+const callApplyStatus = declareSpike('apply_status', ['id']);
 const callStatus = declareSpike('status');
 const callReady = declareSpike('ready');
 const callMetrics = declareSpike('metrics');
@@ -91,6 +97,44 @@ return baseclass.extend({
 	reload: function () { return this.init('reload'); },
 	startNow: function () { return callStartNow(); },
 	stopNow: function () { return callStopNow(); },
+	applySubmit: function (action) { return callApplySubmit(action || 'apply'); },
+	applyReserve: function () { return callApplyReserve(); },
+	applyConfirm: function (id) { return callApplyConfirm(id || ''); },
+	applyStatus: function (id) { return callApplyStatus(id || ''); },
+	waitApply: function (id, interval) {
+		const delay = interval || 750;
+		return new Promise((resolve, reject) => {
+			const check = () => callApplyStatus(id || '').then((operation) => {
+				if (operation && operation.result === 'running') {
+					window.setTimeout(check, delay);
+					return;
+				}
+				resolve(operation);
+			}).catch(reject);
+			check();
+		});
+	},
+	handleSaveApply: function (view, ev, mode) {
+		return view.handleSave(ev).then(() => uci.changes()).then((changes) => {
+			if (!changes.spike || changes.spike.length === 0) {
+				ui.changes.apply(mode == '0');
+				return;
+			}
+			return callApplyReserve().then((operation) => {
+				if (!operation || operation.ok === false)
+					throw new Error(operation?.error || _('Unable to reserve the Spike apply transaction'));
+				const id = operation.operation_id;
+				const confirm = () => callApplyConfirm(id).catch((error) => {
+					console.warn('Unable to confirm Spike UCI apply operation', error);
+				});
+				const cleanup = () => document.removeEventListener('uci-applied', confirm);
+				document.addEventListener('uci-applied', confirm, { once: true });
+				this.waitApply(id).then(cleanup, cleanup);
+				ui.changes.apply(mode == '0');
+				return operation;
+			});
+		});
+	},
 
 	version: function () { return callVersion(); },
 	running: function () { return callRunning(); },

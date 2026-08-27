@@ -9,7 +9,9 @@ const SOCKET = '/run/spike/control.sock';
 const SPIKE_BIN = '/usr/bin/spike';
 const SPIKE_API = '/usr/libexec/spike-api';
 const SPIKE_CTL = '/usr/libexec/spike-ctl';
+const SPIKE_APPLY = '/usr/libexec/spike-apply';
 const MAX_PROFILE_BYTES = 2 * 1024 * 1024;
+const APPLY_OPERATIONS_DIR = '/run/spike/apply/operations';
 
 function nonempty(value, fallback) {
 	if (value == null || value == '')
@@ -132,7 +134,7 @@ function call_api(method, path, body) {
 
 		let command = 'SPIKE_API_BEARER=' + quote(api_password()) + ' ' + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
 		if (body != null && body != '') {
-			const payload = (type(body) == 'object') ? sprintf('%J', body) : String(body);
+			const payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
 			command += ' ' + quote(payload);
 		}
 
@@ -192,6 +194,17 @@ function set_enabled(value) {
 	uci.unload();
 }
 
+function submit_apply(action, argument) {
+	let command = SPIKE_APPLY + ' submit ' + quote(action);
+	if (argument != null && argument != '')
+		command += ' ' + quote(argument);
+	const result = run(command);
+	const parsed = parse_json_output(result.stdout, result.code);
+	if (result.code != 0)
+		parsed.exit_code = result.code;
+	return parsed;
+}
+
 const methods = {
 	version: {
 		call: function () {
@@ -211,44 +224,60 @@ const methods = {
 
 	start_now: {
 		call: function () {
-			try {
-				set_enabled('1');
-				run('/etc/init.d/spike enable');
-				if (is_running())
-					return { ok: true, running: true, already: true };
-				run('/etc/init.d/spike start');
-				sleep_sec();
-				sleep_sec();
-				if (is_running())
-					return { ok: true, running: true };
-				return {
-					ok: false,
-					running: false,
-					error: 'Spike did not stay running. Last log:\n' + log_tail()
-				};
-			}
-			catch (e) {
-				return { ok: false, running: false, error: sprintf('%s', e) };
-			}
+			return submit_apply('start');
 		}
 	},
 
 	stop_now: {
 		call: function () {
-			try {
-				set_enabled('0');
-				run('/etc/init.d/spike stop');
-				let i;
-				for (i = 0; i < 10; i++) {
-					if (!is_running())
-						return { ok: true, running: false };
-					sleep_sec();
-				}
-				return { ok: false, running: is_running(), error: 'stop timed out' };
-			}
-			catch (e) {
-				return { ok: false, error: sprintf('%s', e) };
-			}
+			return submit_apply('stop');
+		}
+	},
+
+	apply_submit: {
+		args: { action: 'apply' },
+		call: function (request) {
+			const action = req_args(request).action || 'apply';
+			if (!match(action, /^(apply|start|stop|restart|reload)$/))
+				return { ok: false, error: 'unsupported apply action' };
+			return submit_apply(action);
+		}
+	},
+
+	apply_reserve: {
+		call: function () {
+			return submit_apply('uci-apply');
+		}
+	},
+
+	apply_confirm: {
+		args: { id: '' },
+		call: function (request) {
+			const id = sprintf('%s', req_args(request).id || '');
+			if (!match(id, /^[0-9-]+$/))
+				return { ok: false, error: 'invalid operation id' };
+			const result = run(SPIKE_APPLY + ' confirm ' + quote(id));
+			const parsed = parse_json_output(result.stdout, result.code);
+			if (result.code != 0)
+				parsed.exit_code = result.code;
+			return parsed;
+		}
+	},
+
+	apply_status: {
+		args: { id: '' },
+		call: function (request) {
+			const id = req_args(request).id || '';
+			if (id != '' && !match(sprintf('%s', id), /^[0-9-]+$/))
+				return { ok: false, error: 'invalid operation id' };
+			let command = SPIKE_APPLY + ' status';
+			if (id != '')
+				command += ' ' + quote(sprintf('%s', id));
+			const result = run(command);
+			const parsed = parse_json_output(result.stdout, result.code);
+			if (result.code != 0)
+				parsed.exit_code = result.code;
+			return parsed;
 		}
 	},
 
@@ -347,7 +376,7 @@ const methods = {
 			const id = req_args(request).id;
 			if (id == null || id == '')
 				return { ok: false, error: 'id is required' };
-			if (!match(String(id), /^[0-9]+$/))
+			if (!match(sprintf('%s', id), /^[0-9]+$/))
 				return { ok: false, error: 'invalid connection id' };
 			return ctl_json('connection kill ' + id);
 		}
@@ -544,31 +573,50 @@ const methods = {
 	write_profile: {
 		args: { name: 'example.conf', content: '' },
 		call: function (request) {
-			const path = profile_path(req_args(request).name);
-			if (!path)
+			const name = safe_profile_name(req_args(request).name);
+			if (!name)
 				return { ok: false, error: 'invalid profile name' };
 			const content = req_args(request).content || '';
 			if (length(content) > MAX_PROFILE_BYTES)
 				return { ok: false, error: 'profile is too large' };
-			if (!writefile(path, content))
-				return { ok: false, error: 'failed to write profile' };
-			return { ok: true, name: basename(path) };
+			const operation = submit_apply('profile-write', name);
+			if (!operation || operation.ok === false)
+				return operation;
+			const id = sprintf('%s', operation.operation_id || '');
+			if (!match(id, /^[0-9-]+$/))
+				return { ok: false, error: 'invalid operation id from apply worker' };
+			const dir = APPLY_OPERATIONS_DIR + '/' + id;
+			try {
+				if (!writefile(dir + '/input.conf', content)) {
+					writefile(dir + '/input.error', 'write failed\n');
+					return { ok: false, operation_id: id, error: 'failed to stage Profile' };
+				}
+				if (!writefile(dir + '/input.ready', 'ready\n')) {
+					writefile(dir + '/input.error', 'ready marker failed\n');
+					return { ok: false, operation_id: id, error: 'failed to commit Profile staging' };
+				}
+			}
+			catch (e) {
+				writefile(dir + '/input.error', 'staging exception\n');
+				return {
+					ok: false,
+					operation_id: id,
+					error: 'Profile staging failed: ' + sprintf('%s', e)
+				};
+			}
+			return { ok: true, operation_id: id, phase: operation.phase || 'awaiting_input', name };
 		}
 	},
 
 	delete_profile: {
 		args: { name: 'example.conf' },
 		call: function (request) {
-			const path = profile_path(req_args(request).name);
-			if (!path)
+			const name = safe_profile_name(req_args(request).name);
+			if (!name)
 				return { ok: false, error: 'invalid profile name' };
-			if (basename(path) == 'example.conf')
+			if (name == 'example.conf')
 				return { ok: false, error: 'refusing to delete the example profile' };
-			if (!stat(path))
-				return { ok: false, error: 'profile not found' };
-			if (!unlink(path))
-				return { ok: false, error: 'failed to delete profile' };
-			return { ok: true };
+			return submit_apply('profile-delete', name);
 		}
 	},
 
@@ -578,8 +626,7 @@ const methods = {
 			const section = req_args(request).section;
 			if (!section || !match(section, /^[A-Za-z0-9_]+$/))
 				return { ok: false, error: 'invalid subscription section' };
-			const result = run('/etc/spike/scripts/update-subscription.sh ' + quote(section));
-			return { ok: result.code == 0, exit_code: result.code, output: trim(result.stdout) };
+			return submit_apply('subscription', section);
 		}
 	},
 

@@ -15,6 +15,7 @@
 				"/usr/bin/spike": [ "exec" ],
 				"/usr/libexec/spike-ctl": [ "exec" ],
 				"/usr/libexec/spike-api": [ "exec" ],
+				"/usr/libexec/spike-apply": [ "exec" ],
 				"/etc/init.d/spike": [ "exec" ],
 				"/etc/spike/scripts/update-subscription.sh": [ "exec" ]
 			}
