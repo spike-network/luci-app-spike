@@ -35,7 +35,7 @@ define Package/spike
   SUBMENU:=Web Servers/Proxies
   TITLE:=Linux headless runtime for Surge profiles
   URL:=https://github.com/spike-network/spike
-  DEPENDS:=@(aarch64||x86_64) +ca-bundle +curl +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
+  DEPENDS:=@(aarch64||x86_64) +ca-bundle +coreutils-cksum +curl +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
   USERID:=spike=455:spike=455
 endef
 
