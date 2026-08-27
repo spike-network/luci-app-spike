@@ -18,8 +18,35 @@ function kvTable(rows) {
 	const table = E('table', { 'class': 'table' });
 	rows.forEach((row, index) => {
 		table.appendChild(E('tr', { 'class': index % 2 ? 'tr cbi-rowstyle-2' : 'tr cbi-rowstyle-1' }, [
-			E('td', { 'class': 'td left', 'style': 'width:220px' }, [ row[0] ]),
-			E('td', { 'class': 'td left' }, [ row[1] ?? '—' ])
+			E('td', { 'class': 'td left', 'style': 'width:220px' }, [ safeNode(row[0]) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(row[1]) ])
+		]));
+	});
+	return table;
+}
+
+function safeNode(value) {
+	if (value instanceof Node)
+		return value;
+	return document.createTextNode(value == null ? '—' : String(value));
+}
+
+function diffTable(changes) {
+	const table = E('table', { 'class': 'table' }, [
+		E('tr', { 'class': 'tr table-titles' }, [
+			E('th', { 'class': 'th left' }, [ safeNode(_('Field')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Last applied')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Desired UCI')) ])
+		])
+	]);
+	changes.forEach((change, index) => {
+		let after = change.after;
+		if (change.sensitive && change.before === change.after)
+			after = '%s (%s)'.format(after, _('changed'));
+		table.appendChild(E('tr', { 'class': index % 2 ? 'tr cbi-rowstyle-2' : 'tr cbi-rowstyle-1' }, [
+			E('td', { 'class': 'td left' }, [ safeNode((change.field || '').replace(/_/g, ' ')) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(change.before) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(after) ])
 		]));
 	});
 	return table;
@@ -43,7 +70,8 @@ return view.extend({
 			spike.runtimeStatus().catch(() => null),
 			spike.metrics().catch(() => null),
 			spike.outbound().catch(() => null),
-			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' }))
+			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' })),
+			spike.configurationDiff().catch(() => null)
 		]);
 	},
 
@@ -54,6 +82,7 @@ return view.extend({
 		const metrics = data[4] && !data[4].error ? data[4] : null;
 		const outbound = data[5] && !data[5].error ? data[5] : null;
 		const operation = data[6] || { phase: 'idle', result: 'idle' };
+		const configDiff = data[7];
 		const transitioning = operation.result === 'running';
 		const enabled = uci.get('spike', 'main', 'enabled') === '1';
 		const profile = uci.get('spike', 'main', 'profile') || 'example.conf';
@@ -76,12 +105,37 @@ return view.extend({
 				[ _('Outbound mode'), outbound?.mode || '—' ]
 				,[ _('Configuration operation'), operation.phase === 'idle'
 					? _('Idle')
-					: '%s · %s · %s'.format(
+					: '%s · %s · %s · %s'.format(
 						operation.action || 'apply',
 						operation.phase || '—',
+						operation.result || '—',
 						operation.action_taken || 'none'
 					) ]
 			])
+		]);
+
+		const operationRows = operation.phase === 'idle' ? [] : [
+			[ _('Operation ID'), operation.operation_id || '—' ],
+			[ _('Action'), operation.action || 'apply' ],
+			[ _('Phase'), operation.phase || '—' ],
+			[ _('Result'), operation.result || '—' ],
+			[ _('Runtime action'), operation.action_taken || 'none' ],
+			[ _('Message'), operation.message || '—' ]
+		];
+		const configState = E('div', { 'class': 'cbi-section' }, [
+			E('h3', _('Configuration state')),
+			configDiff?.baseline_available === false
+				? E('p', [ safeNode(_('No successful apply baseline is available yet.')) ])
+				: configDiff?.in_sync === true
+					? E('p', [ badge(true, _('Desired UCI matches the last successful apply'), _('Pending changes')) ])
+					: configDiff?.changes?.length
+						? diffTable(configDiff.changes)
+						: E('p', [ safeNode(_('Configuration difference is unavailable.')) ]),
+			operationRows.length ? E('h4', _('Latest operation')) : '',
+			operationRows.length ? kvTable(operationRows) : '',
+			configDiff?.runtime_preview ? E('p', [ safeNode(
+				_('Core reload preview: %s').format(configDiff.runtime_preview.classification || '—')
+			) ]) : ''
 		]);
 
 		const listeners = E('div', { 'class': 'cbi-section' }, [
@@ -143,6 +197,7 @@ return view.extend({
 		]);
 
 		body.appendChild(overview);
+		body.appendChild(configState);
 		body.appendChild(controls);
 		body.appendChild(listeners);
 		body.appendChild(traffic);

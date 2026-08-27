@@ -3,7 +3,6 @@
 'require rpc';
 'require uci';
 'require ui';
-'require uci';
 
 const callRCList = rpc.declare({
 	object: 'rc',
@@ -32,6 +31,7 @@ const callApplySubmit = declareSpike('apply_submit', ['action']);
 const callApplyReserve = declareSpike('apply_reserve');
 const callApplyConfirm = declareSpike('apply_confirm', ['id']);
 const callApplyStatus = declareSpike('apply_status', ['id']);
+const callConfigurationDiff = declareSpike('configuration_diff');
 const callStatus = declareSpike('status');
 const callReady = declareSpike('ready');
 const callMetrics = declareSpike('metrics');
@@ -101,6 +101,7 @@ return baseclass.extend({
 	applyReserve: function () { return callApplyReserve(); },
 	applyConfirm: function (id) { return callApplyConfirm(id || ''); },
 	applyStatus: function (id) { return callApplyStatus(id || ''); },
+	configurationDiff: function () { return callConfigurationDiff(); },
 	waitApply: function (id, interval) {
 		const delay = interval || 750;
 		return new Promise((resolve, reject) => {

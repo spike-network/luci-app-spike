@@ -12,6 +12,8 @@ const SPIKE_CTL = '/usr/libexec/spike-ctl';
 const SPIKE_APPLY = '/usr/libexec/spike-apply';
 const MAX_PROFILE_BYTES = 2 * 1024 * 1024;
 const APPLY_OPERATIONS_DIR = '/run/spike/apply/operations';
+const APPLY_CURRENT_FILE = '/run/spike/apply/current';
+const ACTIVE_UCI_DIR = '/var/lib/spike/control';
 
 function nonempty(value, fallback) {
 	if (value == null || value == '')
@@ -205,6 +207,111 @@ function submit_apply(action, argument) {
 	return parsed;
 }
 
+function config_value(uci, config, key, is_list) {
+	const value = uci.get(config, 'main', key);
+	if (is_list) {
+		if (type(value) == 'array')
+			return value;
+		return value == null || value == '' ? [] : [ value ];
+	}
+	return value == null ? '' : value;
+}
+
+function config_values_equal(left, right) {
+	return sprintf('%J', left) == sprintf('%J', right);
+}
+
+function config_value_text(key, value) {
+	if (key == 'proxy_auth')
+		return value == null || value == '' ? 'unset' : 'configured';
+	if (key == 'general_override')
+		return sprintf('%d entries', type(value) == 'array' ? length(value) : 0);
+	if (type(value) == 'array') {
+		let text = '';
+		for (let item in value)
+			text += (text == '' ? '' : ', ') + sprintf('%s', item);
+		return text == '' ? 'unset' : text;
+	}
+	return value == null || value == '' ? 'unset' : sprintf('%s', value);
+}
+
+function runtime_preview() {
+	const id = trim(nonempty(readfile(APPLY_CURRENT_FILE), ''));
+	if (!match(id, /^[0-9-]+$/))
+		return null;
+	const path = APPLY_OPERATIONS_DIR + '/' + id + '/reload-preview.json';
+	if (!stat(path))
+		return null;
+	try {
+		return json(nonempty(readfile(path), '{}'));
+	}
+	catch (e) {
+		return null;
+	}
+}
+
+function configuration_diff() {
+	const fields = [
+		{ key: 'enabled' },
+		{ key: 'profile' },
+		{ key: 'general_override', list: true, sensitive: true },
+		{ key: 'listen' },
+		{ key: 'mixed_port' },
+		{ key: 'http_port' },
+		{ key: 'socks_port' },
+		{ key: 'api_port' },
+		{ key: 'api_tcp' },
+		{ key: 'wifi_access' },
+		{ key: 'wifi_http_port' },
+		{ key: 'proxy_auth', sensitive: true },
+		{ key: 'log_format' },
+		{ key: 'log_level' },
+		{ key: 'capture' },
+		{ key: 'tun_name' },
+		{ key: 'tun_mtu' },
+		{ key: 'tun_auto_route' },
+		{ key: 'tproxy_port' },
+		{ key: 'tproxy_mode' },
+		{ key: 'gateway_enabled' },
+		{ key: 'gateway_interface' },
+		{ key: 'gateway_client_cidr', list: true },
+		{ key: 'ensure_forwarding' },
+		{ key: 'disable_skip_proxy' },
+		{ key: 'check_profile' },
+		{ key: 'compat_strict' },
+		{ key: 'no_profile_watch' }
+	];
+	const desired = cursor();
+	const applied = cursor(ACTIVE_UCI_DIR);
+	desired.load('spike');
+	const baseline_available = applied.load('active.uci') === true;
+	const changes = [];
+	if (baseline_available) {
+		for (let field in fields) {
+			const before = config_value(applied, 'active.uci', field.key, field.list === true);
+			const after = config_value(desired, 'spike', field.key, field.list === true);
+			if (!config_values_equal(before, after)) {
+				push(changes, {
+					field: field.key,
+					before: config_value_text(field.key, before),
+					after: config_value_text(field.key, after),
+					sensitive: field.sensitive === true
+				});
+			}
+		}
+	}
+	desired.unload('spike');
+	if (baseline_available)
+		applied.unload('active.uci');
+	return {
+		ok: true,
+		baseline_available,
+		in_sync: baseline_available && length(changes) == 0,
+		changes,
+		runtime_preview: runtime_preview()
+	};
+}
+
 const methods = {
 	version: {
 		call: function () {
@@ -278,6 +385,12 @@ const methods = {
 			if (result.code != 0)
 				parsed.exit_code = result.code;
 			return parsed;
+		}
+	},
+
+	configuration_diff: {
+		call: function () {
+			return configuration_diff();
 		}
 	},
 
@@ -489,7 +602,8 @@ const methods = {
 	logs: {
 		args: { limit: '80' },
 		call: function (request) {
-			const limit = int(req_args(request).limit || 80) || 80;
+			let limit = int(req_args(request).limit || 80) || 80;
+			limit = max(1, min(limit, 1000));
 			return call_api('GET', '/spike/logs?limit=' + limit);
 		}
 	},
