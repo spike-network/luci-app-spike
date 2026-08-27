@@ -2,7 +2,7 @@
 
 OpenWrt 上的 [Spike](https://github.com/spike-network/spike) 服务与 LuCI 界面。
 
-Spike 是 Linux 优先的无头 Surge Profile 运行时。这份 feed 不另做一套节点/规则格式：策略仍是 Surge `.conf`，UCI 只保存进程、监听、capture 和网关这些运维参数。
+Spike 是 Linux 优先的无头 Surge Profile 运行时。这份 feed 不另做一套节点/规则格式：策略仍是 Surge `.conf`，UCI 保存进程、监听、capture、网关等运维参数，以及可选的 `[General]` 运行时覆盖项。
 
 ## 包
 
@@ -69,6 +69,10 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 2. 在 **Profile** 上传或粘贴 Surge `.conf`，或添加 HTTPS 订阅。
 3. 在 **服务** 选择活动 Profile、混合端口、capture 模式。
 4. 启用并保存。显式代理默认 `0.0.0.0:6152`；Profile 示例已打开 `proxy-restricted-to-lan`。
+
+### `[General]` 运行时覆盖
+
+**服务**页面可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/effective.conf`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
 
 ### Capture
 

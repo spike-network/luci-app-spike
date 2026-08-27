@@ -51,12 +51,60 @@ profile_path() {
 	echo "$PROFILE_DIR/$name"
 }
 
+GENERAL_OVERRIDE_FILE=""
+GENERAL_OVERRIDE_INVALID=0
+
+append_general_override() {
+	local entry="$1" key value lower
+	case "$entry" in
+	*=*) ;;
+	*)
+		GENERAL_OVERRIDE_INVALID=1
+		return 0
+		;;
+	esac
+	if printf '%s' "$entry" | grep -q '[[:cntrl:]]'; then
+		GENERAL_OVERRIDE_INVALID=1
+		return 0
+	fi
+	key="${entry%%=*}"
+	value="${entry#*=}"
+	key="$(printf '%s' "$key" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+	case "$key" in
+	""|*[!A-Za-z0-9_-]*)
+		GENERAL_OVERRIDE_INVALID=1
+		return 0
+		;;
+	esac
+	lower="$(printf '%s' "$key" | tr 'A-Z' 'a-z')"
+	case "$lower" in
+	http-listen|http-listen-port|socks5-listen|socks-port|socks5-port)
+		GENERAL_OVERRIDE_INVALID=1
+		return 0
+		;;
+	esac
+	if awk -F '\t' -v key="$lower" 'tolower($1) == key { found = 1 } END { exit !found }' "$GENERAL_OVERRIDE_FILE"; then
+		GENERAL_OVERRIDE_INVALID=1
+		return 0
+	fi
+	printf '%s\t%s\n' "$key" "$value" >> "$GENERAL_OVERRIDE_FILE"
+}
+
+build_general_overrides() {
+	GENERAL_OVERRIDE_FILE="$1"
+	GENERAL_OVERRIDE_INVALID=0
+	: > "$GENERAL_OVERRIDE_FILE"
+	chmod 0600 "$GENERAL_OVERRIDE_FILE"
+	config_list_foreach "main" "general_override" append_general_override
+	[ "$GENERAL_OVERRIDE_INVALID" -eq 0 ]
+}
+
 # Runtime copy. The user's uploaded profile is not modified.
 # Always strip colliding HTTP/SOCKS binds. Inject LAN restriction unless
 # proxy-auth is set. Inject the dedicated redirected DNS listener for capture.
 prepare_run_profile() {
 	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
-	local strip_re inject_lan=1 inject_dns=0
+	local strip_re inject_lan=1 inject_dns=0 overrides="$RUNTIME_DIR/general-overrides.$$"
 
 	prepare_dirs
 	rm -f "$RUNTIME_DIR/profile.conf"
@@ -71,36 +119,77 @@ prepare_run_profile() {
 	[ "$inject_dns" = 1 ] && strip_re="${strip_re}|hijack-dns"
 	strip_re="${strip_re})[[:space:]]*="
 
-	grep -viE "$strip_re" "$src" 2>/dev/null |
-		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" '
-			BEGIN { inserted = 0 }
-			tolower($0) ~ /^\[general\]/ && inserted == 0 {
-				print
+	build_general_overrides "$overrides" || {
+		rm -f "$overrides"
+		log "invalid or duplicate General override"
+		return 1
+	}
+
+	if ! grep -viE "$strip_re" "$src" 2>/dev/null |
+		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v override_file="$overrides" '
+			function emit_general(    i, lower) {
+				if (inserted == 1)
+					return
+				for (i = 1; i <= override_count; i++) {
+					lower = tolower(override_key[i])
+					if (inject_lan == 1 && (lower == "proxy-restricted-to-lan" || lower == "allow-wifi-access"))
+						continue
+					if (inject_dns == 1 && lower == "hijack-dns")
+						continue
+					print override_key[i] " = " override_value[i]
+				}
 				if (inject_lan == 1) {
 					print "proxy-restricted-to-lan = true"
 					print "allow-wifi-access = false"
 				}
-				if (inject_dns == 1) {
+				if (inject_dns == 1)
 					print "hijack-dns = *:5353"
-				}
 				inserted = 1
-				next
+			}
+			BEGIN {
+				inserted = 0
+				in_general = 0
+				while ((getline line < override_file) > 0) {
+					tab = index(line, "\t")
+					if (tab == 0)
+						continue
+					override_count++
+					override_key[override_count] = substr(line, 1, tab - 1)
+					override_value[override_count] = substr(line, tab + 1)
+					override_lookup[tolower(override_key[override_count])] = 1
+				}
+				close(override_file)
+			}
+			/^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
+				if (in_general == 1)
+					emit_general()
+				if (tolower($0) ~ /^[[:space:]]*\[general\][[:space:]]*$/) {
+					print
+					in_general = 1
+					emit_general()
+					next
+				}
+				in_general = 0
+			}
+			in_general == 1 && index($0, "=") > 0 {
+				key = substr($0, 1, index($0, "=") - 1)
+				gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+				if (override_lookup[tolower(key)] == 1)
+					next
 			}
 			{ print }
 			END {
 				if (inserted == 0) {
 					print ""
 					print "[General]"
-					if (inject_lan == 1) {
-						print "proxy-restricted-to-lan = true"
-						print "allow-wifi-access = false"
-					}
-					if (inject_dns == 1) {
-						print "hijack-dns = *:5353"
-					}
+					emit_general()
 				}
 			}
-		' > "$dest"
+		' > "$dest"; then
+		rm -f "$overrides" "$dest"
+		return 1
+	fi
+	rm -f "$overrides"
 	chmod 0600 "$dest"
 	echo "$dest"
 }

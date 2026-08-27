@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require form';
-'require tools.spike as spike';
 'require uci';
 'require network';
 'require tools.spike as spike';
@@ -35,6 +34,23 @@ return view.extend({
 		if (!profiles.length)
 			oProfile.value('example.conf', 'example.conf');
 		profiles.forEach((name) => oProfile.value(name, name));
+
+		const generalOverrides = s.option(form.DynamicList, 'general_override', _('[General] overrides'),
+			_('Optional key=value entries applied to the runtime copy of the active Profile. Core validation and reload preview still decide whether each value is valid and whether a restart is required. Listener keys managed below are not accepted.'));
+		generalOverrides.placeholder = 'ipv6=true';
+		generalOverrides.validate = function (sectionId, value) {
+			if (value == null || value === '')
+				return true;
+			const separator = value.indexOf('=');
+			if (separator < 1)
+				return _('Use key=value syntax.');
+			const key = value.substring(0, separator).trim();
+			if (!/^[A-Za-z0-9_-]+$/.test(key) || /[\r\n\t]/.test(value))
+				return _('The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line.');
+			if ([ 'http-listen', 'http-listen-port', 'socks5-listen', 'socks-port', 'socks5-port' ].includes(key.toLowerCase()))
+				return _('This listener option is managed by the dedicated fields below.');
+			return true;
+		};
 
 		s.option(form.Value, 'listen', _('Listen address'),
 			_('Bind for mixed/HTTP/SOCKS. Use 0.0.0.0 for LAN clients. Public listeners require proxy authentication or proxy-restricted-to-lan in the profile.'));
