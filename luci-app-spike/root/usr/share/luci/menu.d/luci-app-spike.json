@@ -42,6 +42,14 @@
 			"path": "spike/groups"
 		}
 	},
+	"admin/services/spike/core": {
+		"title": "Core",
+		"order": 35,
+		"action": {
+			"type": "view",
+			"path": "spike/core"
+		}
+	},
 	"admin/services/spike/connections": {
 		"title": "Connections",
 		"order": 50,

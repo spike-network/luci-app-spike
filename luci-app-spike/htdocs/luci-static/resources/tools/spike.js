@@ -32,6 +32,9 @@ const callApplyReserve = declareSpike('apply_reserve');
 const callApplyConfirm = declareSpike('apply_confirm', ['id']);
 const callApplyStatus = declareSpike('apply_status', ['id']);
 const callConfigurationDiff = declareSpike('configuration_diff');
+const callCoreStatus = declareSpike('core_status');
+const callCoreInstall = declareSpike('core_install', ['version']);
+const callCoreRollback = declareSpike('core_rollback');
 const callStatus = declareSpike('status');
 const callReady = declareSpike('ready');
 const callMetrics = declareSpike('metrics');
@@ -102,6 +105,9 @@ return baseclass.extend({
 	applyConfirm: function (id) { return callApplyConfirm(id || ''); },
 	applyStatus: function (id) { return callApplyStatus(id || ''); },
 	configurationDiff: function () { return callConfigurationDiff(); },
+	coreStatus: function () { return callCoreStatus(); },
+	coreInstall: function (version) { return callCoreInstall(version || ''); },
+	coreRollback: function () { return callCoreRollback(); },
 	waitApply: function (id, interval) {
 		const delay = interval || 750;
 		return new Promise((resolve, reject) => {

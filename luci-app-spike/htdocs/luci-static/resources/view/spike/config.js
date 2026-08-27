@@ -133,6 +133,18 @@ return view.extend({
 		applyTimeout.datatype = 'range(10,600)';
 		applyTimeout.default = '120';
 
+		const coreSource = s.option(form.ListValue, 'core_download_source', _('Core download path'),
+			_('Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub.'));
+		coreSource.value('direct', _('Direct GitHub'));
+		coreSource.value('spike', _('Through running Spike'));
+		coreSource.value('ghfast', _('ghfast public mirror'));
+		coreSource.default = 'direct';
+
+		const githubToken = s.option(form.Value, 'core_github_token', _('GitHub token'),
+			_('Optional. Required while the release repository is private. Stored in UCI, never returned by the API or written to operation logs. Third-party mirrors are disabled when a token is configured.'));
+		githubToken.password = true;
+		githubToken.datatype = 'and(minlength(1),maxlength(255))';
+
 		return m.render();
 	}
 });

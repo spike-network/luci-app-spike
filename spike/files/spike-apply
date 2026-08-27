@@ -6,6 +6,7 @@ set -eu
 SPIKE_CTL="${SPIKE_CTL:-/usr/libexec/spike-ctl}"
 SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
 SPIKE_INIT="${SPIKE_INIT:-/etc/init.d/spike}"
+SPIKE_BINARY="${SPIKE_BINARY:-/usr/bin/spike}"
 SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
 SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
 SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
@@ -17,6 +18,8 @@ ACTIVE_UCI="$SPIKE_STATE/active.uci"
 ACTIVE_EFFECTIVE="$SPIKE_STATE/active.effective.conf"
 ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
 EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
+CORE_STATE="$SPIKE_STATE/core"
+CORE_ROLLBACK="$CORE_STATE/spike.rollback"
 
 operation_id=""
 operation_dir=""
@@ -28,6 +31,10 @@ was_running=0
 profile_target=""
 profile_existed=0
 profile_changed=0
+core_previous=""
+core_replaced=0
+core_stopped=0
+core_was_running=0
 wait_ready_error="Spike did not become ready before the deadline"
 
 bool_true() {
@@ -38,8 +45,8 @@ bool_true() {
 }
 
 prepare_dirs() {
-	mkdir -p "$SPIKE_STATE" "$OPERATIONS_DIR"
-	chmod 0700 "$SPIKE_STATE" "$SPIKE_RUN" "$OPERATIONS_DIR" 2>/dev/null || true
+	mkdir -p "$SPIKE_STATE" "$CORE_STATE" "$OPERATIONS_DIR"
+	chmod 0700 "$SPIKE_STATE" "$CORE_STATE" "$SPIKE_RUN" "$OPERATIONS_DIR" 2>/dev/null || true
 }
 
 is_running() {
@@ -103,10 +110,19 @@ release_lock() {
 worker_cleanup() {
 	local code=$?
 	if [ "$operation_finished" -ne 1 ]; then
+		if [ "$core_stopped" -eq 1 ]; then
+			core_restore_runtime >/dev/null 2>&1 || true
+		fi
+		core_cleanup_download
 		write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
 	fi
 	release_lock
 	return "$code"
+}
+
+core_cleanup_download() {
+	[ -n "$operation_dir" ] || return 0
+	rm -rf "$operation_dir/core"
 }
 
 lock_is_live() {
@@ -208,6 +224,26 @@ wait_stopped() {
 		sleep 1
 	done
 	return 1
+}
+
+run_init_action() {
+	local action="$1" child elapsed=0 limit=45 status
+	setsid "$SPIKE_INIT" "$action" &
+	child=$!
+	while kill -0 "$child" 2>/dev/null; do
+		if [ "$elapsed" -ge "$limit" ]; then
+			kill -TERM -"$child" 2>/dev/null || true
+			sleep 2
+			kill -KILL -"$child" 2>/dev/null || true
+			wait "$child" 2>/dev/null || true
+			return 124
+		fi
+		sleep 1
+		elapsed=$((elapsed + 1))
+	done
+	wait "$child"
+	status=$?
+	return "$status"
 }
 
 render_candidate() {
@@ -512,6 +548,310 @@ run_subscription() {
 	run_operation apply
 }
 
+core_target() {
+	case "$(uname -m)" in
+	x86_64) printf '%s\n' x86_64-unknown-linux-musl ;;
+	aarch64|arm64) printf '%s\n' aarch64-unknown-linux-musl ;;
+	*) return 1 ;;
+	esac
+}
+
+core_curl_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g;s/"/\\"/g'
+}
+
+core_write_curl_config() {
+	local file="$1" source token proxy_auth port escaped
+	source="$(uci -q get spike.main.core_download_source || echo direct)"
+	token="$(uci -q get spike.main.core_github_token || true)"
+	case "$source" in
+	direct|spike|ghfast) ;;
+	*) return 1 ;;
+	esac
+	if [ -n "$token" ]; then
+		case "$token" in *[!A-Za-z0-9_]*) return 1 ;; esac
+	fi
+	if [ "$source" = "ghfast" ] && [ -n "$token" ]; then
+		return 1
+	fi
+	cat > "$file" <<-EOF
+	silent
+	show-error
+	fail
+	location
+	connect-timeout = 20
+	retry = 2
+	user-agent = "spike-openwrt"
+	EOF
+	if [ -n "$token" ]; then
+		escaped="$(core_curl_escape "$token")"
+		printf 'header = "Authorization: Bearer %s"\n' "$escaped" >> "$file"
+	fi
+	if [ "$source" = "spike" ]; then
+		is_running || return 1
+		port="$(uci -q get spike.main.mixed_port || echo 6152)"
+		case "$port" in *[!0-9]*|"") return 1 ;; esac
+		printf 'proxy = "http://127.0.0.1:%s"\n' "$port" >> "$file"
+		proxy_auth="$(uci -q get spike.main.proxy_auth || true)"
+		if [ -n "$proxy_auth" ]; then
+			if printf '%s' "$proxy_auth" | grep -q '[[:cntrl:]]'; then return 1; fi
+			escaped="$(core_curl_escape "$proxy_auth")"
+			printf 'proxy-user = "%s"\n' "$escaped" >> "$file"
+		fi
+	fi
+	chmod 0600 "$file"
+}
+
+core_fetch() {
+	local config="$1" url="$2" output="$3" max_size="$4" accept="$5" max_time="$6"
+	curl --config "$config" \
+		--proto '=https' --proto-redir '=https' \
+		--max-filesize "$max_size" --max-time "$max_time" \
+		--header "Accept: $accept" \
+		--output "$output" "$url" >> "$operation_dir/detail.log" 2>&1
+}
+
+core_download_candidate() {
+	local version="$1" target source dir config metadata manifest archive extract
+	local api_url manifest_api archive_api archive_browser filename package
+	local manifest_tag manifest_version manifest_file expected_sha actual_sha version_output
+	target="$(core_target)" || return 1
+	source="$(uci -q get spike.main.core_download_source || echo direct)"
+	dir="$operation_dir/core"
+	config="$dir/curl.conf"
+	metadata="$dir/release.json"
+	manifest="$dir/RELEASE-MANIFEST.json"
+	extract="$dir/extract"
+	filename="spike-v$version-$target.tar.gz"
+	archive="$dir/$filename"
+	package="spike-v$version-$target"
+	mkdir -p "$dir" "$extract"
+	chmod 0700 "$dir" "$extract"
+	core_write_curl_config "$config" || return 1
+	api_url="https://api.github.com/repos/spike-network/spike/releases/tags/v$version"
+	write_state "downloading_metadata" "running" "Downloading release metadata from GitHub"
+	core_fetch "$config" "$api_url" "$metadata" 2097152 "application/vnd.github+json" 90 || return 1
+	[ "$(jsonfilter -i "$metadata" -e '@.tag_name' 2>/dev/null || true)" = "v$version" ] || return 1
+	manifest_api="$(jsonfilter -i "$metadata" -e '@.assets[@.name="RELEASE-MANIFEST.json"].url' 2>/dev/null || true)"
+	archive_api="$(jsonfilter -i "$metadata" -e "@.assets[@.name=\"$filename\"].url" 2>/dev/null || true)"
+	archive_browser="$(jsonfilter -i "$metadata" -e "@.assets[@.name=\"$filename\"].browser_download_url" 2>/dev/null || true)"
+	case "$manifest_api:$archive_api" in https://api.github.com/*:https://api.github.com/*) ;; *) return 1 ;; esac
+	write_state "downloading_manifest" "running" "Downloading the trusted release manifest"
+	core_fetch "$config" "$manifest_api" "$manifest" 1048576 "application/octet-stream" 90 || return 1
+	manifest_tag="$(jsonfilter -i "$manifest" -e '@.tag' 2>/dev/null || true)"
+	manifest_version="$(jsonfilter -i "$manifest" -e '@.version' 2>/dev/null || true)"
+	manifest_file="$(jsonfilter -i "$manifest" -e "@.artifacts[@.target=\"$target\"].filename" 2>/dev/null || true)"
+	expected_sha="$(jsonfilter -i "$manifest" -e "@.artifacts[@.target=\"$target\"].sha256" 2>/dev/null || true)"
+	[ "$manifest_tag" = "v$version" ] && [ "$manifest_version" = "$version" ] && [ "$manifest_file" = "$filename" ] || return 1
+	case "$expected_sha" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) [ "${#expected_sha}" -eq 64 ] || return 1 ;; *) return 1 ;; esac
+	if [ "$source" = "ghfast" ]; then
+		case "$archive_browser" in https://github.com/spike-network/spike/releases/download/*) ;; *) return 1 ;; esac
+		archive_api="https://ghfast.top/$archive_browser"
+	fi
+	write_state "downloading_core" "running" "Downloading the release archive"
+	core_fetch "$config" "$archive_api" "$archive" 67108864 "application/octet-stream" 600 || return 1
+	write_state "verifying_core" "running" "Verifying checksum, archive and executable version"
+	actual_sha="$(sha256sum "$archive" | awk '{ print $1 }')"
+	[ "$actual_sha" = "$expected_sha" ] || return 1
+	tar -tzf "$archive" | grep -Fx "$package/spike" >/dev/null || return 1
+	tar -xzf "$archive" -C "$extract" "$package/spike" >> "$operation_dir/detail.log" 2>&1 || return 1
+	core_candidate_bin="$extract/$package/spike"
+	[ -f "$core_candidate_bin" ] && [ ! -L "$core_candidate_bin" ] || return 1
+	chmod 0755 "$core_candidate_bin"
+	version_output="$($core_candidate_bin --version 2>> "$operation_dir/detail.log")" || return 1
+	case "$version_output" in "spike $version ("*) ;; *) return 1 ;; esac
+	rm -f "$config" "$metadata" "$manifest" "$archive"
+}
+
+core_check_candidate() {
+	local binary="$1" candidate="$2" strict
+	strict="$(uci -q get spike.main.compat_strict || echo 0)"
+	if bool_true "$strict"; then
+		SPIKE_BIN="$binary" "$SPIKE_CTL" check -f "$candidate" --compat-strict --compat-partial warn \
+			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
+	else
+		SPIKE_BIN="$binary" "$SPIKE_CTL" check -f "$candidate" \
+			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
+	fi
+}
+
+core_capture_preflight() {
+	local binary="$1" candidate="$2" capture gateway iface cidr port
+	capture="$(uci -q get spike.main.capture || echo none)"
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	case "$capture" in
+	tun)
+		SPIKE_BIN="$binary" "$SPIKE_CTL" capture-plan -f "$candidate" --json \
+			> "$operation_dir/capture-plan.json" 2>> "$operation_dir/detail.log"
+		;;
+	tproxy)
+		port="$(uci -q get spike.main.tproxy_port || echo 6154)"
+		set -- tproxy-plan -f "$candidate" --port "$port" --json
+		if bool_true "$gateway"; then
+			for iface in $(uci -q get spike.main.gateway_interface || true); do set -- "$@" --gateway-interface "$iface"; done
+			for cidr in $(uci -q get spike.main.gateway_client_cidr || true); do set -- "$@" --gateway-client-cidr "$cidr"; done
+		fi
+		SPIKE_BIN="$binary" "$SPIKE_CTL" "$@" > "$operation_dir/tproxy-plan.json" 2>> "$operation_dir/detail.log"
+		;;
+	none|"") ;;
+	*) return 1 ;;
+	esac
+}
+
+core_doctor_preflight() {
+	local binary="$1" candidate="$2" gateway
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	set -- doctor -f "$candidate" --json
+	if bool_true "$gateway"; then set -- "$@" --gateway; fi
+	SPIKE_BIN="$binary" "$SPIKE_CTL" "$@" > "$operation_dir/doctor.json" 2>> "$operation_dir/detail.log"
+}
+
+core_restore_runtime() {
+	if [ "$core_replaced" -eq 1 ]; then
+		run_init_action stop >> "$operation_dir/detail.log" 2>&1 || true
+		wait_stopped 20 || true
+		if [ -n "$core_previous" ] && [ -f "$core_previous" ]; then
+			cp "$core_previous" "$SPIKE_BINARY.restore.$$"
+			chmod 0755 "$SPIKE_BINARY.restore.$$"
+			mv "$SPIKE_BINARY.restore.$$" "$SPIKE_BINARY"
+		else
+			rm -f "$SPIKE_BINARY"
+		fi
+	fi
+	if [ "$core_was_running" -eq 1 ]; then
+		run_init_action start >> "$operation_dir/detail.log" 2>&1 || return 1
+		wait_ready "$(ready_timeout)" || return 1
+	fi
+	core_stopped=0
+	core_replaced=0
+}
+
+core_fail_after_stop() {
+	local message="$1"
+	write_state "rolling_back" "running" "Restoring the previous Core and runtime" "restart"
+	if core_restore_runtime; then
+		write_state "rolled_back" "failed" "$message; the previous Core was restored" "restart"
+	else
+		write_state "rollback_failed" "failed" "$message; Core rollback failed" "restart"
+	fi
+	core_cleanup_download
+	operation_finished=1
+	return 1
+}
+
+core_activate_candidate() {
+	local binary="$1" version_output candidate="$operation_dir/core-candidate.conf" next="$SPIKE_BINARY.new.$$"
+	if is_running; then core_was_running=1; else core_was_running=0; fi
+	core_previous="$operation_dir/core-previous"
+	if [ -f "$SPIKE_BINARY" ]; then
+		cp "$SPIKE_BINARY" "$core_previous" || return 1
+		chmod 0700 "$core_previous"
+	else
+		core_previous=""
+	fi
+	write_state "validating_core" "running" "Validating the active configuration with the candidate Core"
+	render_candidate "$candidate" || return 1
+	core_check_candidate "$binary" "$candidate" || return 1
+	core_capture_preflight "$binary" "$candidate" || return 1
+	if [ "$core_was_running" -eq 1 ]; then
+		write_state "stopping_for_preflight" "running" "Stopping Spike before Core host preflight" "restart"
+		run_init_action stop >> "$operation_dir/detail.log" 2>&1 || return 1
+		core_stopped=1
+		wait_stopped 20 || return 1
+	fi
+	write_state "checking_host" "running" "Checking host prerequisites with the candidate Core" "restart"
+	core_doctor_preflight "$binary" "$candidate" || {
+		core_fail_after_stop "Candidate Core host preflight failed"
+		return
+	}
+	cp "$binary" "$next" || {
+		core_fail_after_stop "Candidate Core could not be staged"
+		return
+	}
+	chmod 0755 "$next"
+	sync
+	mv "$next" "$SPIKE_BINARY" || {
+		core_fail_after_stop "Candidate Core could not be installed"
+		return
+	}
+	core_replaced=1
+	if [ "$core_was_running" -eq 1 ]; then
+		write_state "restarting" "running" "Starting Spike with the candidate Core" "restart"
+		run_init_action start >> "$operation_dir/detail.log" 2>&1 || {
+			core_fail_after_stop "Candidate Core could not start"
+			return
+		}
+		write_state "waiting_ready" "running" "Waiting for the candidate Core readiness" "restart"
+		wait_ready "$(ready_timeout)" || {
+			core_fail_after_stop "$wait_ready_error"
+			return
+		}
+	fi
+	if [ -n "$core_previous" ] && [ -f "$core_previous" ]; then
+		cp "$core_previous" "$CORE_ROLLBACK.tmp.$$"
+		chmod 0700 "$CORE_ROLLBACK.tmp.$$"
+		mv "$CORE_ROLLBACK.tmp.$$" "$CORE_ROLLBACK"
+	fi
+	version_output="$($SPIKE_BINARY --version 2>/dev/null || true)"
+	core_stopped=0
+	core_replaced=0
+	core_cleanup_download
+	write_state "committed" "succeeded" "Core installed successfully: $version_output" "$([ "$core_was_running" -eq 1 ] && echo restart || echo none)"
+	operation_finished=1
+}
+
+run_core_install() {
+	local version="$1"
+	core_candidate_bin=""
+	if ! core_download_candidate "$version"; then
+		core_cleanup_download
+		write_state "failed" "failed" "Core download or release verification failed" "none"
+		operation_finished=1
+		return 1
+	fi
+	if ! core_activate_candidate "$core_candidate_bin"; then
+		if [ "$operation_finished" -ne 1 ]; then
+			if [ "$core_stopped" -eq 1 ]; then
+				core_fail_after_stop "Candidate Core preflight failed"
+			else
+				core_cleanup_download
+				write_state "failed" "failed" "Candidate Core preflight failed; the runtime was not changed" "none"
+				operation_finished=1
+			fi
+		fi
+		return 1
+	fi
+}
+
+run_core_rollback() {
+	local candidate="$operation_dir/core/rollback-candidate"
+	if [ ! -f "$CORE_ROLLBACK" ] || [ -L "$CORE_ROLLBACK" ]; then
+		write_state "failed" "failed" "No rollback Core is available" "none"
+		operation_finished=1
+		return 1
+	fi
+	mkdir -p "$operation_dir/core"
+	cp "$CORE_ROLLBACK" "$candidate"
+	chmod 0755 "$candidate"
+	"$candidate" --version > "$operation_dir/rollback-version.txt" 2>> "$operation_dir/detail.log" || {
+		write_state "failed" "failed" "The rollback Core is not executable" "none"
+		operation_finished=1
+		return 1
+	}
+	if ! core_activate_candidate "$candidate"; then
+		if [ "$operation_finished" -ne 1 ]; then
+			if [ "$core_stopped" -eq 1 ]; then
+				core_fail_after_stop "Rollback Core preflight failed"
+			else
+				core_cleanup_download
+				write_state "failed" "failed" "Rollback Core preflight failed; the runtime was not changed" "none"
+				operation_finished=1
+			fi
+		fi
+		return 1
+	fi
+}
+
 fail_operation() {
 	local message="$1"
 	if rollback; then
@@ -715,7 +1055,13 @@ run_operation() {
 submit_operation() {
 	local action="${1:-apply}" argument="${2:-}" id pid current
 	case "$action" in
-	apply|start|stop|restart|reload|uci-apply) ;;
+	apply|start|stop|restart|reload|uci-apply|core-rollback) ;;
+	core-install)
+		if ! printf '%s' "$argument" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
+			printf '%s\n' '{"ok":false,"error":"invalid Core version"}'
+			exit 2
+		fi
+		;;
 	subscription)
 		case "$argument" in
 		*[!A-Za-z0-9_]*|"")
@@ -781,6 +1127,10 @@ worker_main() {
 	trap worker_cleanup EXIT INT TERM HUP
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
+	elif [ "$operation_action" = "core-install" ]; then
+		run_core_install "$argument"
+	elif [ "$operation_action" = "core-rollback" ]; then
+		run_core_rollback
 	elif [ "$operation_action" = "uci-apply" ]; then
 		run_uci_apply
 	elif [ "$operation_action" = "profile-write" ]; then
@@ -853,7 +1203,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | confirm operation-id" >&2
+	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | confirm operation-id" >&2
 	exit 2
 	;;
 esac

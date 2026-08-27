@@ -224,6 +224,8 @@ function config_values_equal(left, right) {
 function config_value_text(key, value) {
 	if (key == 'proxy_auth')
 		return value == null || value == '' ? 'unset' : 'configured';
+	if (key == 'core_github_token')
+		return value == null || value == '' ? 'unset' : 'configured';
 	if (key == 'general_override')
 		return sprintf('%d entries', type(value) == 'array' ? length(value) : 0);
 	if (type(value) == 'array') {
@@ -280,6 +282,8 @@ function configuration_diff() {
 		{ key: 'check_profile' },
 		{ key: 'compat_strict' },
 		{ key: 'no_profile_watch' }
+		,{ key: 'core_download_source' }
+		,{ key: 'core_github_token', sensitive: true }
 	];
 	const desired = cursor();
 	const applied = cursor(ACTIVE_UCI_DIR);
@@ -391,6 +395,46 @@ const methods = {
 	configuration_diff: {
 		call: function () {
 			return configuration_diff();
+		}
+	},
+
+	core_status: {
+		call: function () {
+			const installed = run(SPIKE_BIN + ' --version');
+			const rollback_path = '/var/lib/spike/control/core/spike.rollback';
+			const rollback = stat(rollback_path) ? run(rollback_path + ' --version') : null;
+			const machine = run('uname -m');
+			const uci = cursor();
+			uci.load('spike');
+			const source = uci.get('spike', 'main', 'core_download_source') || 'direct';
+			const token_configured = (uci.get('spike', 'main', 'core_github_token') || '') != '';
+			uci.unload('spike');
+			return {
+				ok: true,
+				installed: installed.code == 0 ? trim(installed.stdout) : '',
+				architecture: trim(machine.stdout),
+				supported: match(trim(machine.stdout), /^(x86_64|aarch64|arm64)$/) != null,
+				download_source: source,
+				token_configured,
+				rollback_available: rollback != null && rollback.code == 0,
+				rollback: rollback != null && rollback.code == 0 ? trim(rollback.stdout) : ''
+			};
+		}
+	},
+
+	core_install: {
+		args: { version: '' },
+		call: function (request) {
+			const version = sprintf('%s', req_args(request).version || '');
+			if (!match(version, /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$/))
+				return { ok: false, error: 'invalid Core version' };
+			return submit_apply('core-install', version);
+		}
+	},
+
+	core_rollback: {
+		call: function () {
+			return submit_apply('core-rollback');
 		}
 	},
 

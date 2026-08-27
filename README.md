@@ -94,10 +94,17 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 | 状态 | 启停、版本、listener、指标、outbound mode |
 | 服务 | UCI：端口、TUN/TPROXY、网关 |
 | Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |
+| Core | 按架构下载 release、校验 SHA-256、原子升级与单级回退 |
 | 组 | `group select/auto`、异步 group test |
 | 连接 | 连接表、kill |
 | 诊断 | `rules/explain`、DNS query/flush、doctor、reload preview |
 | 日志 | `/var/log/spike/spike.log` 与 Control API logs |
+
+### Core 升级与回退
+
+**Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
+
+下载路径在 **服务** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
 
 界面只消费 Spike CLI / Control API 的结构化结果，不在前端复制路由或 DNS 语义。
 
