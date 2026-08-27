@@ -37,11 +37,14 @@ make menuconfig   # LuCI -> Applications -> luci-app-spike
 # 1. 本机交叉编译，产物写入 spike/files/bin/spike
 ./scripts/cross-build.sh
 
-# 2. 本机 rsync 到路由器（走同一 HTTP 代理；Dropbear 无 SFTP，rsync 走 ssh exec）
-SPIKE_HOST=root@10.0.0.2 SPIKE_PROXY=127.0.0.1:2080 ./scripts/upload.sh
+# 2. 本机通过 rsync/SSH 上传到路由器；SPIKE_HOST 必须显式指定
+SPIKE_HOST=root@openwrt.lan ./scripts/upload.sh
+
+# 如需 HTTP CONNECT 代理，再显式设置 SPIKE_PROXY
+SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload.sh
 ```
 
-路由器已装 `rsync` 时，后续改 LuCI / init 只传差量即可。不会 `--delete` 整个根目录，用户的 `Default.conf` 不会被清掉。
+路由器已装 `rsync` 时，后续改 LuCI / init 只传差量即可。不会 `--delete` 整个根目录，用户的 `Default.conf` 不会被清掉。SSH 使用本机正常的 known_hosts 校验；目标和可选代理均由环境显式提供，不在仓库内保存开发环境地址。
 
 `cross-build.sh` 若检测到 `/etc/openwrt_release` 会直接退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
 

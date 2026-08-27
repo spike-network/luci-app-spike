@@ -3,9 +3,26 @@
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOST="${SPIKE_HOST:-root@10.0.0.2}"
-PROXY="${SPIKE_PROXY:-127.0.0.1:2080}"
+HOST="${SPIKE_HOST:-}"
+PROXY="${SPIKE_PROXY:-}"
 BIN="${SPIKE_BIN:-$ROOT/spike/files/bin/spike}"
+
+if [ -z "$HOST" ]; then
+	echo "error: set SPIKE_HOST to the OpenWrt SSH target" >&2
+	exit 1
+fi
+case "$HOST" in
+-*|*[!A-Za-z0-9._@:%-]*)
+	echo "error: SPIKE_HOST contains unsupported characters" >&2
+	exit 1
+	;;
+esac
+case "$PROXY" in
+*[!A-Za-z0-9._:-]*)
+	echo "error: SPIKE_PROXY must be an HTTP CONNECT host:port" >&2
+	exit 1
+	;;
+esac
 
 if [ -f /etc/openwrt_release ]; then
 	echo "error: run upload.sh from the development host, not OpenWrt" >&2
@@ -25,12 +42,20 @@ case "$(file -b "$BIN" 2>/dev/null || true)" in
 esac
 
 SSH_WRAP="$(mktemp)"
-cat > "$SSH_WRAP" <<EOF
+if [ -n "$PROXY" ]; then
+	cat > "$SSH_WRAP" <<EOF
 #!/bin/sh
-exec ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no \\
-	-o UserKnownHostsFile=/dev/null \\
+exec ssh -o BatchMode=yes -o ConnectTimeout=20 \\
 	-o "ProxyCommand=connect -H $PROXY %h %p" "\$@"
 EOF
+	transport="HTTP CONNECT proxy"
+else
+	cat > "$SSH_WRAP" <<'EOF'
+#!/bin/sh
+exec ssh -o BatchMode=yes -o ConnectTimeout=20 "$@"
+EOF
+	transport="direct SSH"
+fi
 chmod 0755 "$SSH_WRAP"
 
 ssh_ow() {
@@ -63,6 +88,7 @@ mkdir -p \
 cp "$BIN" "$STAGE/usr/bin/spike"
 cp "$ROOT/spike/files/spike-ctl" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-api" "$STAGE/usr/libexec/"
+cp "$ROOT/spike/files/spike-apply" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike.init" "$STAGE/etc/init.d/spike"
 cp "$ROOT/spike/files/scripts/firewall.include" "$STAGE/etc/spike/scripts/"
 cp "$ROOT/spike/files/scripts/update-subscription.sh" "$STAGE/etc/spike/scripts/"
@@ -76,12 +102,12 @@ cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$STAGE/usr/share
 cp "$ROOT/luci-app-spike/root/usr/share/ucitrack/luci-app-spike.json" "$STAGE/usr/share/ucitrack/"
 chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spike" "$STAGE/etc/spike/scripts/"*
 
-echo "uploading to $HOST via rsync (no remote compile)"
+echo "uploading to $HOST via rsync and $transport (no remote compile)"
 rsync_ow "$STAGE/" "$HOST:/"
 
-ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /etc/init.d/spike
-chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /etc/init.d/spike
-mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike
+ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /etc/init.d/spike
+chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /etc/init.d/spike
+mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike/apply
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike
 fi
