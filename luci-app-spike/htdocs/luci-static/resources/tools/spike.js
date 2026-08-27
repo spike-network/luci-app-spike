@@ -11,12 +11,6 @@ const callRCList = rpc.declare({
 	expect: { '': {} }
 });
 
-const callRCInit = rpc.declare({
-	object: 'rc',
-	method: 'init',
-	params: ['name', 'action']
-});
-
 const declareSpike = (method, params) => rpc.declare({
 	object: 'luci.spike',
 	method,
@@ -25,8 +19,6 @@ const declareSpike = (method, params) => rpc.declare({
 
 const callVersion = declareSpike('version');
 const callRunning = declareSpike('running');
-const callStartNow = declareSpike('start_now');
-const callStopNow = declareSpike('stop_now');
 const callApplySubmit = declareSpike('apply_submit', ['action']);
 const callApplyReserve = declareSpike('apply_reserve');
 const callApplyConfirm = declareSpike('apply_confirm', ['id']);
@@ -90,16 +82,6 @@ return baseclass.extend({
 		}
 	},
 
-	init: function (action) {
-		return callRCInit('spike', action);
-	},
-
-	start: function () { return this.init('start'); },
-	stop: function () { return this.init('stop'); },
-	restart: function () { return this.init('restart'); },
-	reload: function () { return this.init('reload'); },
-	startNow: function () { return callStartNow(); },
-	stopNow: function () { return callStopNow(); },
 	applySubmit: function (action) { return callApplySubmit(action || 'apply'); },
 	applyReserve: function () { return callApplyReserve(); },
 	applyConfirm: function (id) { return callApplyConfirm(id || ''); },

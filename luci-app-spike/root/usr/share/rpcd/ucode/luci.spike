@@ -188,14 +188,6 @@ function log_tail() {
 	return substr(text, length(text) - max);
 }
 
-function set_enabled(value) {
-	const uci = cursor();
-	uci.load('spike');
-	uci.set('spike', 'main', 'enabled', value);
-	uci.commit('spike');
-	uci.unload();
-}
-
 function submit_apply(action, argument) {
 	let command = SPIKE_APPLY + ' submit ' + quote(action);
 	if (argument != null && argument != '')

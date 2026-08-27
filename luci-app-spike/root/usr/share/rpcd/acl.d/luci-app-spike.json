@@ -4,31 +4,16 @@
 		"read": {
 			"uci": [ "spike" ],
 			"ubus": {
-				"rc": [ "*" ],
+				"rc": [ "list" ],
 				"service": [ "list" ],
 				"luci.spike": [ "*" ],
-				"luci": [ "getInitList", "setInitAction", "getLocaltime" ]
-			},
-			"file": {
-				"/etc/spike/profiles/*.conf": [ "read" ],
-				"/var/log/spike/*.log": [ "read" ],
-				"/usr/bin/spike": [ "exec" ],
-				"/usr/libexec/spike-ctl": [ "exec" ],
-				"/usr/libexec/spike-api": [ "exec" ],
-				"/usr/libexec/spike-apply": [ "exec" ],
-				"/etc/init.d/spike": [ "exec" ],
-				"/etc/spike/scripts/update-subscription.sh": [ "exec" ]
+				"luci": [ "getInitList", "getLocaltime" ]
 			}
 		},
 		"write": {
 			"uci": [ "spike" ],
 			"ubus": {
-				"rc": [ "*" ],
 				"luci.spike": [ "*" ]
-			},
-			"file": {
-				"/etc/spike/profiles/*.conf": [ "write" ],
-				"/var/log/spike/*.log": [ "write" ]
 			}
 		}
 	}
