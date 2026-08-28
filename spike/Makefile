@@ -1,8 +1,10 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=spike
-PKG_VERSION:=0.1.0-beta.1
+PKG_VERSION:=0.1.0_beta1
 PKG_RELEASE:=1
+
+SPIKE_VERSION:=0.1.0-beta.1
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Spike OpenWrt packaging <spike@local>
@@ -20,8 +22,8 @@ endif
 SPIKE_LOCAL_FILE:=$(if $(SPIKE_LOCAL_BIN),$(SPIKE_LOCAL_BIN),$(wildcard $(CURDIR)/files/bin/spike))
 
 ifeq ($(SPIKE_LOCAL_FILE),)
-  PKG_SOURCE:=spike-v$(PKG_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
-  PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(PKG_VERSION)
+  PKG_SOURCE:=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
+  PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(SPIKE_VERSION)
   PKG_HASH:=skip
 endif
 
