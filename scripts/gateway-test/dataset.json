@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "name": "spike-openwrt-tun-gateway",
+  "description": "Client-side checks that 10.0.0.2 is a working Spike TUN gateway for 10.0.0.0/24. Capture path is graded separately from outbound node health.",
+  "spike_host": "10.0.0.2",
+  "client_host": "10.0.0.6",
+  "upstream_gateway": "10.0.0.1",
+  "client_cidr": "10.0.0.0/24",
+  "fake_ip_prefixes": ["198.18.", "198.19."],
+  "mixed_port": 6152,
+  "dns_hijack_port": 5353,
+  "layers": {
+    "lan_bypass": "LAN destinations stay on L2/main table and must not require Spike outbound",
+    "dns_hijack": "DNS sent to the gateway (or any :53 that hits br-lan prerouting) returns Spike fake-IP",
+    "capture": "Internet TCP/UDP from the client with default via 10.0.0.2 appears as a tun-* or tproxy-* flow on Spike",
+    "outbound": "Optional: the selected policy can actually connect. Failure here is profile/node, not capture.",
+    "cleanup": "The client default routes and resolver content exactly match their pre-test state",
+    "site_access": "Common blocked sites return an HTTP response through a newly captured transparent connection"
+  },
+  "cases": [
+    {
+      "id": "ident",
+      "phase": "baseline",
+      "type": "ident",
+      "layer": "lan_bypass",
+      "expect": "client_on_lan"
+    },
+    {
+      "id": "lan_ping_spike",
+      "phase": "baseline",
+      "type": "ping",
+      "target": "10.0.0.2",
+      "layer": "lan_bypass",
+      "expect": "ok"
+    },
+    {
+      "id": "lan_ping_upstream",
+      "phase": "baseline",
+      "type": "ping",
+      "target": "10.0.0.1",
+      "layer": "lan_bypass",
+      "expect": "ok"
+    },
+    {
+      "id": "dns_upstream_public",
+      "phase": "baseline",
+      "type": "dns",
+      "qname": "www.example.com",
+      "server": "10.0.0.1",
+      "layer": "lan_bypass",
+      "expect": "public_ip",
+      "optional": true,
+      "note": "Queries to the main router never hit Spike dstnat."
+    },
+    {
+      "id": "dns_spike_fakeip",
+      "phase": "baseline",
+      "type": "dns",
+      "qname": "www.example.com",
+      "server": "10.0.0.2",
+      "layer": "dns_hijack",
+      "expect": "fake_ip",
+      "note": "UDP/53 to 10.0.0.2 is redirected to Spike :5353 even before default GW is changed."
+    },
+    {
+      "id": "https_via_upstream_gw",
+      "phase": "baseline",
+      "type": "https",
+      "host": "example.com",
+      "layer": "outbound",
+      "expect": "http_ok",
+      "optional": true,
+      "note": "Control: with default via 10.0.0.1, HTTPS should work without Spike."
+    },
+    {
+      "id": "route_before",
+      "phase": "baseline",
+      "type": "route-get",
+      "target": "1.1.1.1",
+      "layer": "lan_bypass",
+      "expect": "via_upstream"
+    },
+    {
+      "id": "route_after",
+      "phase": "gateway",
+      "type": "route-get",
+      "target": "1.1.1.1",
+      "layer": "capture",
+      "expect": "via_spike"
+    },
+    {
+      "id": "lan_ping_after_switch",
+      "phase": "gateway",
+      "type": "ping",
+      "target": "10.0.0.1",
+      "layer": "lan_bypass",
+      "expect": "ok",
+      "note": "10.0.0.0/24 is in bypass-tun; LAN must still work after switching default GW."
+    },
+    {
+      "id": "dns_8888_hijack_via_gw",
+      "phase": "gateway",
+      "type": "dns",
+      "qname": "www.example.com",
+      "server": "8.8.8.8",
+      "layer": "dns_hijack",
+      "expect": "fake_ip",
+      "note": "With default via 10.0.0.2, dest :53 is redirected on br-lan prerouting regardless of resolver IP."
+    },
+    {
+      "id": "dns_aaaa_example",
+      "phase": "gateway",
+      "type": "dns",
+      "qname": "www.example.com",
+      "qtype": "aaaa",
+      "server": "10.0.0.2",
+      "layer": "dns_hijack",
+      "expect": "empty_or_no_aaaa",
+      "note": "Spike capture plan is IPv4-only; AAAA should not hand out a global IPv6 that bypasses transparent capture."
+    },
+    {
+      "id": "https_example_fakeip",
+      "phase": "gateway",
+      "type": "https",
+      "host": "www.example.com",
+      "use_spike_dns": true,
+      "layer": "capture",
+      "expect": "captured",
+      "note": "Pass if Spike records a tun-tcp or tproxy-tcp flow for this host from the client. HTTP 200 is outbound-only."
+    },
+    {
+      "id": "https_cloudflare_ip",
+      "phase": "gateway",
+      "type": "https",
+      "host": "1.1.1.1",
+      "insecure": true,
+      "layer": "capture",
+      "expect": "captured",
+      "note": "Raw IP (no fake-IP). It must still enter transparent capture because dest is not 10.0.0.0/24."
+    },
+    {
+      "id": "icmp_internet",
+      "phase": "gateway",
+      "type": "ping",
+      "target": "1.1.1.1",
+      "layer": "capture",
+      "expect": "optional",
+      "optional": true,
+      "note": "ICMP echo forwarding is best-effort on OpenWrt; TCP/UDP capture is the contract."
+    },
+    {
+      "id": "site_google",
+      "phase": "gateway",
+      "type": "site",
+      "host": "www.google.com",
+      "layer": "site_access",
+      "expect": "captured_http_response"
+    },
+    {
+      "id": "site_youtube",
+      "phase": "gateway",
+      "type": "site",
+      "host": "www.youtube.com",
+      "layer": "site_access",
+      "expect": "captured_http_response"
+    },
+    {
+      "id": "site_twitter",
+      "phase": "gateway",
+      "type": "site",
+      "host": "twitter.com",
+      "layer": "site_access",
+      "expect": "captured_http_response"
+    },
+    {
+      "id": "site_facebook",
+      "phase": "gateway",
+      "type": "site",
+      "host": "www.facebook.com",
+      "layer": "site_access",
+      "expect": "captured_http_response"
+    },
+    {
+      "id": "site_wikipedia",
+      "phase": "gateway",
+      "type": "site",
+      "host": "www.wikipedia.org",
+      "layer": "site_access",
+      "expect": "captured_http_response"
+    },
+    {
+      "id": "explicit_mixed_port",
+      "phase": "gateway",
+      "type": "https-proxy",
+      "host": "example.com",
+      "proxy": "http://10.0.0.2:6152",
+      "layer": "outbound",
+      "expect": "optional",
+      "optional": true,
+      "note": "Explicit mixed-port control. May fail for the same policy-chain reasons as TUN."
+    },
+    {
+      "id": "restore_client_state",
+      "phase": "cleanup",
+      "type": "state-verify",
+      "layer": "cleanup",
+      "expect": "restored",
+      "note": "The driver must restore the exact default-route set and resolver content saved before mutation."
+    }
+  ]
+}
