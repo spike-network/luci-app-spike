@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build:
     name: OpenWrt ${{ inputs.openwrt_version }} / ${{ matrix.package_arch }}
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, neo]
     strategy:
       fail-fast: false
       matrix:
