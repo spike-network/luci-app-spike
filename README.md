@@ -13,6 +13,39 @@ Spike 是 Linux 优先的无头 Surge Profile 运行时。这份 feed 不另做�
 
 架构限制：上游正式发布物是 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 静态包。MIPS / armv7 需要自行交叉编译。
 
+## GitHub Actions 构建安装包
+
+仓库内的 **Build OpenWrt packages** workflow 使用 OpenWrt 官方 SDK 构建可安装包，不在路由器或 SDK 中编译 Rust。它默认构建当前官方 `25.12.5`，并允许在手工触发时指定任意不低于 `25.04` 的后续版本。
+
+OpenWrt 没有发布 `25.04` 版本线；这里的 `25.04+` 是最低版本约束，当前第一个满足约束的正式版本线是 `25.12`。OpenWrt package ABI 与目标平台相关，不能把一个 SDK 的产物描述成对所有未来版本通用；升级 OpenWrt 后应为对应版本重新运行 workflow。
+
+构建矩阵：
+
+| OpenWrt target | 包架构 | Spike core |
+|----------------|--------|------------|
+| `armsr/armv8` | `aarch64_generic` | `aarch64-unknown-linux-musl` |
+| `x86/64` | `x86_64` | `x86_64-unknown-linux-musl` |
+
+运行方式：
+
+1. 打开 **Actions → Build OpenWrt packages → Run workflow**。
+2. 保持默认 OpenWrt 版本，或填写一个不低于 `25.04` 且在官方 `downloads.openwrt.org` 中存在 SDK 的版本。
+3. 下载与设备架构匹配的 `openwrt-<version>-<arch>` artifact。
+4. 校验 artifact 内的 `SHA256SUMS`，再把 `spike` 和 `luci-app-spike` 两个包一起安装。
+
+OpenWrt `25.12+` 使用 APK 包管理器：
+
+```sh
+sha256sum -c SHA256SUMS
+apk add --allow-untrusted ./spike-*.apk ./luci-app-spike-*.apk
+/etc/init.d/rpcd restart
+/etc/init.d/uhttpd restart
+```
+
+workflow 从 `spike/Makefile` 的 `PKG_VERSION` 推导 core release tag，下载相同版本的官方 musl archive，并用 release 的 `SHA256SUMS` 校验。若 `spike-network/spike` 对 workflow 不可见，在仓库 Actions secrets 中配置只读的 `SPIKE_RELEASE_TOKEN`；公开 release 或当前 token 已有读取权限时无需额外 secret。
+
+workflow 只接受手工触发，避免每次 push 重复下载 SDK。SDK archive 也会依据 OpenWrt 官方 `sha256sums` 校验，最终 artifact 同时包含 `.apk`（以及旧 buildroot 可能产生的 `.ipk`）和本次包的校验和。
+
 ## 加入 feeds
 
 ```text

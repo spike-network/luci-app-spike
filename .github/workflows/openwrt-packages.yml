@@ -1,0 +1,173 @@
+name: Build OpenWrt packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt_version:
+        description: OpenWrt release with an official SDK (minimum 25.04)
+        required: true
+        default: 25.12.5
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openwrt-packages-${{ github.ref }}-${{ inputs.openwrt_version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: OpenWrt ${{ inputs.openwrt_version }} / ${{ matrix.package_arch }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: armsr/armv8
+            package_arch: aarch64_generic
+            rust_target: aarch64-unknown-linux-musl
+          - target: x86/64
+            package_arch: x86_64
+            rust_target: x86_64-unknown-linux-musl
+    env:
+      OPENWRT_VERSION: ${{ inputs.openwrt_version }}
+      SPIKE_REPOSITORY: spike-network/spike
+      GH_TOKEN: ${{ secrets.SPIKE_RELEASE_TOKEN || github.token }}
+
+    steps:
+      - name: Check out packaging repository
+        uses: actions/checkout@v7
+
+      - name: Validate requested release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$OPENWRT_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Invalid OpenWrt version: $OPENWRT_VERSION" >&2
+            exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$OPENWRT_VERSION"
+          if (( major < 25 || (major == 25 && minor < 4) )); then
+            echo "OpenWrt $OPENWRT_VERSION is below the supported 25.04 floor" >&2
+            exit 1
+          fi
+
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zstd
+
+      - name: Download and verify OpenWrt SDK
+        id: sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
+          curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
+          sdk_name="$(
+            sed -n 's/.*href="\([^"]*openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst\)".*/\1/p' sdk-index.html |
+              sort --unique
+          )"
+          if [[ -z "$sdk_name" || "$sdk_name" == *$'\n'* ]]; then
+            echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --location "$base_url/$sdk_name" --output "$sdk_name"
+          curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
+          checksum="$(grep -F "  $sdk_name" openwrt-sha256sums || true)"
+          if [[ -z "$checksum" ]]; then
+            echo "SDK checksum is missing from the official manifest" >&2
+            exit 1
+          fi
+          printf '%s\n' "$checksum" | sha256sum --check --strict -
+          mkdir openwrt-sdk
+          tar --use-compress-program=unzstd --extract --file "$sdk_name" \
+            --directory openwrt-sdk --strip-components=1
+          echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify Spike core
+        id: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^PKG_VERSION:=//p' spike/Makefile)"
+          if [[ -z "$version" || "$version" == *$'\n'* ]]; then
+            echo "spike/Makefile must define exactly one PKG_VERSION" >&2
+            exit 1
+          fi
+          tag="v$version"
+          archive="spike-$tag-${{ matrix.rust_target }}.tar.gz"
+          mkdir -p core-release/unpacked
+          if ! gh release download "$tag" --repo "$SPIKE_REPOSITORY" \
+            --pattern "$archive" --pattern SHA256SUMS --dir core-release; then
+            echo "Unable to read $SPIKE_REPOSITORY release $tag." >&2
+            echo "Configure a read-only SPIKE_RELEASE_TOKEN secret when the core repository is private." >&2
+            exit 1
+          fi
+          checksum="$(grep -F "  $archive" core-release/SHA256SUMS || true)"
+          if [[ -z "$checksum" ]]; then
+            echo "$archive is missing from the core release checksum manifest" >&2
+            exit 1
+          fi
+          (cd core-release && printf '%s\n' "$checksum" | sha256sum --check --strict -)
+          tar --extract --gzip --file "core-release/$archive" --directory core-release/unpacked
+          core_binary="$(find core-release/unpacked -type f -name spike -print -quit)"
+          if [[ -z "$core_binary" ]]; then
+            echo "$archive does not contain a spike binary" >&2
+            exit 1
+          fi
+          chmod 0755 "$core_binary"
+          echo "path=$GITHUB_WORKSPACE/$core_binary" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare package feeds
+        working-directory: ${{ steps.sdk.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          cp -a "$GITHUB_WORKSPACE/spike" package/spike
+          cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
+          rm -rf package/spike/files/bin
+          install -D -m 0755 "${{ steps.core.outputs.path }}" package/spike/files/bin/spike
+          {
+            echo 'CONFIG_PACKAGE_spike=y'
+            echo 'CONFIG_PACKAGE_luci-app-spike=y'
+          } >> .config
+          make defconfig
+
+      - name: Build packages
+        working-directory: ${{ steps.sdk.outputs.path }}
+        run: |
+          make -j"$(nproc)" package/spike/compile V=sc
+          make -j"$(nproc)" package/luci-app-spike/compile V=sc
+
+      - name: Collect packages
+        working-directory: ${{ steps.sdk.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$GITHUB_WORKSPACE/artifacts/${{ matrix.package_arch }}"
+          mkdir -p "$destination"
+          mapfile -t packages < <(
+            find bin/packages -type f \
+              \( -name 'spike_*.ipk' -o -name 'spike-*.apk' \
+                 -o -name 'luci-app-spike_*.ipk' -o -name 'luci-app-spike-*.apk' \) \
+              -print
+          )
+          if (( ${#packages[@]} < 2 )); then
+            echo "Expected both spike and luci-app-spike packages" >&2
+            printf 'Found: %s\n' "${packages[@]}" >&2
+            exit 1
+          fi
+          cp "${packages[@]}" "$destination/"
+          (cd "$destination" && sha256sum -- * > SHA256SUMS)
+
+      - name: Upload installable packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-${{ inputs.openwrt_version }}-${{ matrix.package_arch }}
+          path: artifacts/${{ matrix.package_arch }}/
+          if-no-files-found: error
+          retention-days: 14
