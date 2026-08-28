@@ -141,6 +141,9 @@ jobs:
           CONFIG_PACKAGE_luci-app-spike=y
           EOF
           make defconfig
+          # Run the SDK's normal outer prerequisite initialization before
+          # preserving the package selection for the inner build.
+          make -r -s prereq
           sed -i -E \
             's/^(CONFIG_PACKAGE_kmod-[^=]+)=m$/# \1 is not set/' \
             .config
