@@ -53,10 +53,10 @@ jobs:
             exit 1
           fi
 
-      - name: Install archive tools
+      - name: Install build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes zstd
+          sudo apt-get install --yes gawk libncurses-dev zstd
 
       - name: Download and verify OpenWrt SDK
         id: sdk
