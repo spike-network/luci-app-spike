@@ -133,16 +133,30 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
           rm -rf package/spike/files/bin
           install -D -m 0755 "${{ steps.core.outputs.path }}" package/spike/files/bin/spike
+          grep -E '^CONFIG_TARGET[^=]*=y$' .config > .config.minimal
           {
             echo 'CONFIG_PACKAGE_spike=y'
             echo 'CONFIG_PACKAGE_luci-app-spike=y'
-          } >> .config
+          } >> .config.minimal
+          mv .config.minimal .config
           make defconfig
+          for selector in ALL ALL_KMODS ALL_NONSHARED; do
+            if grep -qx "CONFIG_${selector}=y" .config; then
+              echo "Unexpected full-package selector: CONFIG_${selector}=y" >&2
+              exit 1
+            fi
+          done
+          kmod_count="$(grep -Ec '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true)"
+          echo "Selected kernel module packages: $kmod_count"
+          grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true
+          if (( kmod_count > 64 )); then
+            echo "Refusing to build an unexpectedly broad kernel module set" >&2
+            exit 1
+          fi
 
       - name: Build packages
         working-directory: ${{ steps.sdk.outputs.path }}
         run: |
-          make -j"$(nproc)" package/spike/compile V=sc
           make -j"$(nproc)" package/luci-app-spike/compile V=sc
 
       - name: Collect packages
