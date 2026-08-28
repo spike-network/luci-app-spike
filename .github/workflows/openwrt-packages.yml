@@ -144,8 +144,38 @@ jobs:
           # Run the SDK's normal outer prerequisite initialization before
           # preserving the package selection for the inner build.
           make -r -s prereq
+
+          # SDK releases preselect their package inventory through hidden
+          # Config-build.in defaults. Disable those defaults, then resolve only
+          # the dependency closure of the two packages built by this workflow.
+          # Kernel packages are supplied by the target OpenWrt repositories;
+          # the generated APK retains their runtime dependencies without
+          # rebuilding target-specific kmods in this packaging job.
+          awk '
+            /^(menu)?config / {
+              package = ($2 ~ /^PACKAGE_/)
+            }
+            package && /^[[:space:]]*default m$/ {
+              sub(/default m$/, "default n")
+            }
+            { print }
+          ' Config-build.in > Config-build.in.pruned
+          mv Config-build.in.pruned Config-build.in
+          awk '
+            /^CONFIG_PACKAGE_(spike|luci-app-spike)=[ym]$/ { print; next }
+            /^CONFIG_PACKAGE_[^=]+=[ym]$/ {
+              sub(/=[ym]$/, "")
+              print "# " $0 " is not set"
+              next
+            }
+            { print }
+          ' .config > .config.pruned
+          mv .config.pruned .config
+          ./scripts/config/conf --defconfig=.config Config.in
+
+          # Do not rerun Kconfig after this final packaging-only prune.
           sed -i -E \
-            's/^(CONFIG_PACKAGE_kmod-[^=]+)=m$/# \1 is not set/' \
+            's/^(CONFIG_PACKAGE_kmod-[^=]+)=[ym]$/# \1 is not set/' \
             .config
           for selector in ALL ALL_KMODS ALL_NONSHARED; do
             if grep -qx "CONFIG_${selector}=y" .config; then
@@ -153,11 +183,19 @@ jobs:
               exit 1
             fi
           done
+          for package in spike luci-app-spike; do
+            if ! grep -qx "CONFIG_PACKAGE_${package}=y" .config; then
+              echo "Required package is not selected: ${package}" >&2
+              exit 1
+            fi
+          done
           kmod_count="$(grep -Ec '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true)"
-          echo "Selected kernel module packages: $kmod_count"
-          grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true
-          if (( kmod_count > 64 )); then
-            echo "Refusing to build an unexpectedly broad kernel module set" >&2
+          package_count="$(grep -Ec '^CONFIG_PACKAGE_[^=]+=[ym]$' .config || true)"
+          echo "Selected package entries: ${package_count}"
+          echo "Selected kernel module packages: ${kmod_count}"
+          if (( kmod_count != 0 )); then
+            grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true
+            echo "Packaging build must not rebuild OpenWrt kernel modules" >&2
             exit 1
           fi
 
