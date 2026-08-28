@@ -49,7 +49,7 @@ workflow 只接受手工触发，避免每次 push 重复下载 SDK。SDK archiv
 ## 加入 feeds
 
 ```text
-src-git spike https://github.com/<you>/luci-app-spike.git
+src-git spike https://github.com/spike-network/luci-app-spike.git
 ```
 
 ```sh
