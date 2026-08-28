@@ -145,6 +145,6 @@ return view.extend({
 		githubToken.password = true;
 		githubToken.datatype = 'and(minlength(1),maxlength(255))';
 
-		return m.render();
+		return m.render().then((node) => spike.decorate(node, _('Runtime configuration')));
 	}
 });

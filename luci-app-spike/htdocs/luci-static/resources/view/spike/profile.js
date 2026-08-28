@@ -70,9 +70,9 @@ return view.extend({
 			});
 		};
 
-		const editor = E('div', { 'class': 'cbi-section' }, [
+		const editor = E('div', { 'class': 'cbi-section spike-profile-editor' }, [
 			E('h3', _('Editor')),
-			E('div', { 'style': 'margin-bottom:8px' }, [
+			E('div', { 'class': 'spike-editor-toolbar' }, [
 				E('select', { 'id': 'spike-profile-select' },
 					profiles.map((item) => E('option', {
 						'value': item.name,
@@ -112,12 +112,13 @@ return view.extend({
 			]),
 			E('textarea', {
 				'id': 'spike-profile-text',
-				'style': 'width:100%;min-height:28em;font-family:monospace;font-size:12px'
+				'class': 'spike-profile-text'
 			}),
-			E('pre', { 'id': 'spike-profile-check', 'style': 'white-space:pre-wrap' })
+			E('pre', { 'id': 'spike-profile-check', 'class': 'spike-output' })
 		]);
 
 		return m.render().then((node) => {
+			spike.decorate(node, _('Policy source'));
 			node.appendChild(editor);
 			const select = node.querySelector('#spike-profile-select');
 			if (select && select.value)

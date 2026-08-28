@@ -14,7 +14,7 @@ function duration(ms) {
 }
 
 function renderTable(title, rows, killable) {
-	const table = E('table', { 'class': 'table' });
+	const table = E('table', { 'class': 'table spike-data-table' });
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
 		E('th', { 'class': 'th' }, _('ID')),
 		E('th', { 'class': 'th' }, _('Peer')),
@@ -50,7 +50,7 @@ function renderTable(title, rows, killable) {
 		]));
 	});
 
-	return E('div', { 'class': 'cbi-section' }, [
+	return E('div', { 'class': 'cbi-section spike-data-section' }, [
 		E('h3', title),
 		table
 	]);
@@ -69,11 +69,12 @@ return view.extend({
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Live and recently finished connections from the Spike Control API.'))
 		]);
+		spike.decorate(box, _('Traffic sessions'));
 		if (data?.error) {
 			box.appendChild(E('p', data.error));
 			return box;
 		}
-		box.appendChild(E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left;margin:0 0 1em 0' }, [
+		box.appendChild(E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 			E('button', {
 				'class': 'btn cbi-button-action',
 				'click': ui.createHandlerFn(this, function () { window.location.reload(); })

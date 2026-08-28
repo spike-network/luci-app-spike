@@ -25,11 +25,12 @@ return view.extend({
 
 	render: function (data) {
 		const groups = data[0]?.groups || [];
-		const box = E('div', { 'class': 'cbi-map' }, [
+		const box = E('div', { 'class': 'cbi-map spike-groups' }, [
 			E('h2', _('Groups')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Selections are sent to Spike and apply to new connections. Existing connections keep their established chain.'))
 		]);
+		spike.decorate(box, _('Policy control'));
 
 		if (!groups.length) {
 			box.appendChild(E('p', _('No groups. Start Spike or wait until the Control API is up.')));
@@ -37,7 +38,7 @@ return view.extend({
 		}
 
 		groups.filter((group) => !group.hidden).forEach((group) => {
-			const table = E('table', { 'class': 'table' });
+			const table = E('table', { 'class': 'table spike-data-table' });
 			table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Member')),
 				E('th', { 'class': 'th' }, _('Type')),
@@ -51,7 +52,7 @@ return view.extend({
 				table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 					E('td', { 'class': 'td' }, [
 						member,
-						selected ? E('span', { 'style': 'margin-left:6px;color:#46a546' }, _('selected')) : ''
+						selected ? E('span', { 'class': 'spike-selected-pill', 'style': 'margin-left:6px' }, _('selected')) : ''
 					]),
 					E('td', { 'class': 'td' }, info ? (info.udp ? '%s/UDP'.format(info.type) : info.type) : '—'),
 					E('td', {
@@ -74,9 +75,9 @@ return view.extend({
 				]));
 			});
 
-			box.appendChild(E('div', { 'class': 'cbi-section' }, [
+			box.appendChild(E('div', { 'class': 'cbi-section spike-group-card' }, [
 				E('h3', '%s (%s)'.format(group.name, group.kind || 'group')),
-				E('div', { 'style': 'margin-bottom:8px' }, [
+				E('div', { 'class': 'spike-action-row spike-group-actions' }, [
 					E('button', {
 						'class': 'btn cbi-button-action',
 						'click': ui.createHandlerFn(this, 'handleTest', group.name, '')

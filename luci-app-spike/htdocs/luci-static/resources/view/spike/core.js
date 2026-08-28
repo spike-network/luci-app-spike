@@ -33,7 +33,7 @@ return view.extend({
 			'placeholder': '0.1.0-beta.1',
 			'disabled': transitioning ? '' : null
 		});
-		const table = E('table', { 'class': 'table' }, [
+		const table = E('table', { 'class': 'table spike-kv-table' }, [
 			row(_('Installed'), core.installed),
 			row(_('Architecture'), core.architecture),
 			row(_('Supported architecture'), core.supported ? _('Yes') : _('No')),
@@ -41,7 +41,7 @@ return view.extend({
 			row(_('GitHub token'), core.token_configured ? _('Configured') : _('Not configured')),
 			row(_('Rollback Core'), core.rollback_available ? core.rollback : _('Unavailable'))
 		]);
-		const operationBox = operation.phase === 'idle' ? '' : E('div', { 'class': 'cbi-section' }, [
+		const operationBox = operation.phase === 'idle' ? '' : E('div', { 'class': 'cbi-section spike-operation-card' }, [
 			E('h3', _('Latest operation')),
 			E('table', { 'class': 'table' }, [
 				row(_('Operation ID'), operation.operation_id),
@@ -73,6 +73,7 @@ return view.extend({
 			]),
 			operationBox
 		]);
+		spike.decorate(body, _('Binary lifecycle'));
 		if (transitioning) {
 			poll.add(() => spike.applyStatus(operation.operation_id || '').then((next) => {
 				if (next.result !== 'running')

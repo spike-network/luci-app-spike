@@ -44,21 +44,21 @@ return view.extend({
 		this.apiLog = apiLog;
 		const fileNode = E('textarea', {
 			'id': 'spike-file-log',
+			'class': 'spike-log-console',
 			'readonly': 'readonly',
-			'wrap': 'off',
-			'style': 'width:100%;min-height:18em;font-family:monospace;font-size:12px'
+			'wrap': 'off'
 		});
 		const apiNode = E('pre', {
 			'id': 'spike-api-log',
-			'style': 'white-space:pre-wrap;max-height:30em;overflow:auto'
+			'class': 'spike-output'
 		});
-		const countNode = E('span', { 'id': 'spike-log-count', 'style': 'margin-left:1em' });
+		const countNode = E('span', { 'id': 'spike-log-count', 'class': 'spike-log-count' });
 		this.apiLogNode = apiNode;
 		this.apiLogCountNode = countNode;
 		fileNode.value = fileLog;
 		const box = E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Log')),
-			E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left;margin:0 0 1em 0' }, [
+			E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 				E('button', {
 					'class': 'btn cbi-button-action',
 					'click': ui.createHandlerFn(this, 'handleRefresh')
@@ -70,7 +70,7 @@ return view.extend({
 				}, _('Clear service log'))
 				, countNode
 			]),
-			E('div', { 'class': 'cbi-section', 'style': 'display:flex;gap:0.75em;align-items:end;flex-wrap:wrap' }, [
+			E('div', { 'class': 'cbi-section spike-filter-bar' }, [
 				E('label', [ _('Keyword'), E('br'), E('input', {
 					'id': 'spike-log-keyword',
 					'type': 'search',
@@ -104,15 +104,16 @@ return view.extend({
 					E('option', { 'value': 'normal' }, _('Without warnings / errors'))
 				]) ])
 			]),
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section spike-log-card' }, [
 				E('h3', _('Service log')),
 				fileNode
 			]),
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section spike-log-card' }, [
 				E('h3', _('Control API log')),
 				apiNode
 			])
 		]);
+		spike.decorate(box, _('Observability'));
 
 		this.handleFilter();
 		poll.add(L.bind(this.handleRefresh, this), 6);

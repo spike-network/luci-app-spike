@@ -64,6 +64,60 @@ return baseclass.extend({
 	serviceName: 'spike',
 	profileDir: '/etc/spike/profiles',
 
+	ensureDesign: function () {
+		if (!document.getElementById('spike-design')) {
+			const link = document.createElement('link');
+			link.id = 'spike-design';
+			link.rel = 'stylesheet';
+			link.href = L.resource('spike.css') + '?v=' + encodeURIComponent(L.env.resource_version || 'spike');
+			document.head.appendChild(link);
+		}
+
+		const surface = window.getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g);
+		const darkSurface = surface && surface.length >= 3 &&
+			(0.2126 * +surface[0] + 0.7152 * +surface[1] + 0.0722 * +surface[2]) < 128;
+
+		document.documentElement.classList.toggle(
+			'spike-theme-dark',
+			document.documentElement.dataset.darkmode === 'true' || darkSurface
+		);
+	},
+
+	decorate: function (node, kicker) {
+		this.ensureDesign();
+		node.classList.add('spike-app');
+		if (kicker) {
+			let heading = null;
+			for (let i = 0; i < node.children.length; i++) {
+				if (node.children[i].tagName === 'H2') {
+					heading = node.children[i];
+					break;
+				}
+			}
+			node.insertBefore(E('div', { 'class': 'spike-kicker' }, kicker), heading || node.firstChild);
+		}
+		return node;
+	},
+
+	pageHeader: function (kicker, title, description, signals) {
+		this.ensureDesign();
+		return E('header', { 'class': 'spike-page-head' }, [
+			E('div', { 'class': 'spike-page-head-copy' }, [
+				E('div', { 'class': 'spike-kicker' }, kicker),
+				E('h2', title),
+				E('p', description)
+			]),
+			signals?.length ? E('div', { 'class': 'spike-signal-rack' }, signals) : ''
+		]);
+	},
+
+	signal: function (value, label, tone) {
+		return E('div', { 'class': 'spike-signal ' + (tone || '') }, [
+			E('span', { 'class': 'spike-signal-value' }, value == null ? '—' : String(value)),
+			E('span', { 'class': 'spike-signal-label' }, label)
+		]);
+	},
+
 	status: async function () {
 		try {
 			const result = await callRunning();

@@ -7,15 +7,12 @@
 
 function badge(ok, okText, failText) {
 	return E('span', {
-		'class': 'label',
-		'style': ok
-			? 'background:#46a546;color:#fff;padding:2px 8px;border-radius:3px'
-			: 'background:#c43c35;color:#fff;padding:2px 8px;border-radius:3px'
+		'class': 'spike-status-pill ' + (ok ? 'is-ok' : 'is-bad')
 	}, ok ? okText : failText);
 }
 
 function kvTable(rows) {
-	const table = E('table', { 'class': 'table' });
+	const table = E('table', { 'class': 'table spike-kv-table' });
 	rows.forEach((row, index) => {
 		table.appendChild(E('tr', { 'class': index % 2 ? 'tr cbi-rowstyle-2' : 'tr cbi-rowstyle-1' }, [
 			E('td', { 'class': 'td left', 'style': 'width:220px' }, [ safeNode(row[0]) ]),
@@ -32,7 +29,7 @@ function safeNode(value) {
 }
 
 function diffTable(changes) {
-	const table = E('table', { 'class': 'table' }, [
+	const table = E('table', { 'class': 'table spike-diff-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th left' }, [ safeNode(_('Field')) ]),
 			E('th', { 'class': 'th left' }, [ safeNode(_('Last applied')) ]),
@@ -54,7 +51,7 @@ function diffTable(changes) {
 
 function actionButton(id, label, handler, style, disabled) {
 	return E('button', {
-		'class': 'btn ' + (style || 'cbi-button-apply'),
+		'class': 'btn spike-button ' + (style || 'cbi-button-apply'),
 		'click': ui.createHandlerFn(this, handler),
 		'id': id,
 		'disabled': disabled ? '' : null
@@ -88,8 +85,8 @@ return view.extend({
 		const profile = uci.get('spike', 'main', 'profile') || 'example.conf';
 		const capture = uci.get('spike', 'main', 'capture') || 'none';
 
-		const body = E('div');
-		const overview = E('div', { 'class': 'cbi-section' }, [
+		const body = E('div', { 'class': 'spike-app spike-dashboard' });
+		const overview = E('div', { 'class': 'cbi-section spike-overview' }, [
 			E('h3', _('Overview')),
 			kvTable([
 				[ _('Service'), badge(running, _('Running'), _('Stopped')) ],
@@ -122,7 +119,7 @@ return view.extend({
 			[ _('Runtime action'), operation.action_taken || 'none' ],
 			[ _('Message'), operation.message || '—' ]
 		];
-		const configState = E('div', { 'class': 'cbi-section' }, [
+		const configState = E('div', { 'class': 'cbi-section spike-config-state' }, [
 			E('h3', _('Configuration state')),
 			configDiff?.baseline_available === false
 				? E('p', [ safeNode(_('No successful apply baseline is available yet.')) ])
@@ -138,14 +135,14 @@ return view.extend({
 			) ]) : ''
 		]);
 
-		const listeners = E('div', { 'class': 'cbi-section' }, [
+		const listeners = E('div', { 'class': 'cbi-section spike-listeners' }, [
 			E('h3', _('Listeners')),
 			(status?.listeners && status.listeners.length)
 				? kvTable(status.listeners.map((item) => [ item.kind, item.address ]))
 				: E('p', _('No active listeners. Start Spike with a valid profile.'))
 		]);
 
-		const traffic = E('div', { 'class': 'cbi-section' }, [
+		const traffic = E('div', { 'class': 'cbi-section spike-runtime' }, [
 			E('h3', _('Runtime')),
 			metrics ? kvTable([
 				[ _('Uptime'), '%d s'.format(metrics.uptime_seconds || 0) ],
@@ -165,9 +162,9 @@ return view.extend({
 			]) : E('p', _('Metrics are unavailable while Spike is stopped.'))
 		]);
 
-		const controls = E('div', { 'class': 'cbi-section' }, [
+		const controls = E('div', { 'class': 'cbi-section spike-controls' }, [
 			E('h3', _('Control')),
-			E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left;margin:0' }, [
+			E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 				actionButton.call(this, 'btn-start', _('Start'), this.handleStart, 'cbi-button-save', transitioning),
 				' ',
 				actionButton.call(this, 'btn-stop', _('Stop'), this.handleStop, 'cbi-button-reset', transitioning),
@@ -178,7 +175,7 @@ return view.extend({
 				' ',
 				actionButton.call(this, 'btn-refresh', _('Refresh'), this.handleRefresh, 'cbi-button-action')
 			]),
-			E('div', { 'style': 'margin-top:1em' }, [
+			E('div', { 'class': 'spike-action-row', 'style': 'margin-top:1em' }, [
 				E('label', { 'style': 'margin-right:8px' }, _('Outbound')),
 				E('select', { 'id': 'spike-outbound-mode', 'style': 'margin-right:8px' }, [
 					E('option', { 'value': 'rule', 'selected': outbound?.mode === 'rule' ? '' : null }, _('Rule')),
@@ -196,6 +193,16 @@ return view.extend({
 			])
 		]);
 
+		body.appendChild(spike.pageHeader(
+			_('Network runtime'),
+			_('Spike control plane'),
+			_('Observe the active data plane, reconcile desired configuration and perform bounded lifecycle transitions.'),
+			[
+				spike.signal(running ? _('Online') : _('Offline'), _('Service'), running ? 'is-good' : 'is-warn'),
+				spike.signal(capture.toUpperCase(), _('Capture'), capture === 'none' ? '' : 'is-good'),
+				spike.signal(transitioning ? operation.phase : (configDiff?.in_sync ? _('In sync') : _('Pending')), _('Configuration'), transitioning ? 'is-warn' : 'is-good')
+			]
+		));
 		body.appendChild(overview);
 		body.appendChild(configState);
 		body.appendChild(controls);

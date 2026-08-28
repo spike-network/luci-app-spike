@@ -4,20 +4,20 @@
 'require tools.spike as spike';
 
 function pre(value) {
-	return E('pre', { 'style': 'white-space:pre-wrap;max-height:28em;overflow:auto' },
+	return E('pre', { 'class': 'spike-output' },
 		typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 }
 
 return view.extend({
 	render: function () {
-		return E('div', { 'class': 'cbi-map' }, [
+		const box = E('div', { 'class': 'cbi-map spike-diagnostics' }, [
 			E('h2', _('Diagnostics')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('These actions query the running Spike instance. They do not reimplement routing or DNS.')),
 
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section spike-tool-card' }, [
 				E('h3', _('Explain route')),
-				E('div', [
+				E('div', { 'class': 'spike-tool-row' }, [
 					E('input', { 'id': 'diag-host', 'placeholder': 'example.com', 'style': 'width:16em;margin-right:8px' }),
 					E('input', { 'id': 'diag-port', 'value': '443', 'style': 'width:5em;margin-right:8px' }),
 					E('select', { 'id': 'diag-proto', 'style': 'margin-right:8px' }, [
@@ -36,9 +36,9 @@ return view.extend({
 				E('div', { 'id': 'diag-explain-out' })
 			]),
 
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section spike-tool-card' }, [
 				E('h3', _('DNS')),
-				E('div', [
+				E('div', { 'class': 'spike-tool-row' }, [
 					E('input', { 'id': 'diag-dns', 'placeholder': 'example.com', 'style': 'width:16em;margin-right:8px' }),
 					E('select', { 'id': 'diag-qtype', 'style': 'margin-right:8px' }, [
 						E('option', { 'value': 'A' }, 'A'),
@@ -62,9 +62,9 @@ return view.extend({
 				E('div', { 'id': 'diag-dns-out' })
 			]),
 
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section spike-tool-card' }, [
 				E('h3', _('Doctor / reload preview')),
-				E('div', [
+				E('div', { 'class': 'spike-tool-row' }, [
 					E('label', { 'style': 'margin-right:8px' }, [
 						E('input', { 'id': 'diag-gateway', 'type': 'checkbox' }),
 						' ',
@@ -88,6 +88,7 @@ return view.extend({
 				E('div', { 'id': 'diag-misc-out' })
 			])
 		]);
+		return spike.decorate(box, _('Runtime instruments'));
 	},
 
 	handleExplain: function () {
