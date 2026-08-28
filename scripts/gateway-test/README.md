@@ -1,4 +1,4 @@
-# Spike TUN gateway tests
+# Spike transparent gateway tests
 
 Drive checks from the development host against:
 
@@ -17,14 +17,14 @@ Layers:
 
 - `lan_bypass` — 10.0.0.0/24 still works
 - `dns_hijack` — DNS to the gateway returns `198.18.0.0/15` fake-IP
-- `capture` — internet flows show up as `tun-*` or `tproxy-*` on Spike
+- `capture` — internet flows use the explicitly expected `tun-*` or `tproxy-*` mode
 - `outbound` — optional HTTP success (depends on the live profile/nodes)
 - `cleanup` — client routes and resolver match their pre-test state
-- `site_access` — Google, YouTube, Twitter, Facebook, and Wikipedia return an HTTP response through a newly captured transparent connection
+- `site_access` — Google, YouTube, Twitter, Facebook, and Wikipedia return HTTP 2xx/3xx through a newly captured transparent connection
 
-Capture grading compares connection IDs before and after the probes, so stale entries in Spike's recent-connection ring do not count.
+Capture grading snapshots connection IDs immediately before and after every relevant probe, so stale entries, bounded-ring eviction, and cross-host clock skew do not affect attribution.
 
-Topology defaults can be overridden with `SPIKE_SSH`, `CLIENT_SSH`, `SPIKE_GW`, `UPSTREAM_GW`, and `CLIENT_HOST`. The effective values are written into each result's `dataset.json`.
+Topology defaults can be overridden with `SPIKE_SSH`, `CLIENT_SSH`, `SPIKE_GW`, `UPSTREAM_GW`, and `CLIENT_HOST`. Set `EXPECTED_CAPTURE_MODE=tun` or `EXPECTED_CAPTURE_MODE=tproxy` to assert the intended runtime mode; the default is `tproxy`. The effective values are written into each result's `dataset.json`.
 
 Run the offline parser and grader regression tests with:
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "name": "spike-openwrt-tun-gateway",
-  "description": "Client-side checks that 10.0.0.2 is a working Spike TUN gateway for 10.0.0.0/24. Capture path is graded separately from outbound node health.",
+  "name": "spike-openwrt-transparent-gateway",
+  "description": "Client-side checks that 10.0.0.2 is a working Spike transparent gateway for 10.0.0.0/24. Capture path is graded separately from outbound node health.",
   "spike_host": "10.0.0.2",
   "client_host": "10.0.0.6",
   "upstream_gateway": "10.0.0.1",
@@ -9,13 +9,14 @@
   "fake_ip_prefixes": ["198.18.", "198.19."],
   "mixed_port": 6152,
   "dns_hijack_port": 5353,
+  "expected_capture_mode": "tproxy",
   "layers": {
     "lan_bypass": "LAN destinations stay on L2/main table and must not require Spike outbound",
     "dns_hijack": "DNS sent to the gateway (or any :53 that hits br-lan prerouting) returns Spike fake-IP",
-    "capture": "Internet TCP/UDP from the client with default via 10.0.0.2 appears as a tun-* or tproxy-* flow on Spike",
+    "capture": "Internet TCP/UDP from the client with default via 10.0.0.2 appears through the explicitly expected capture mode",
     "outbound": "Optional: the selected policy can actually connect. Failure here is profile/node, not capture.",
     "cleanup": "The client default routes and resolver content exactly match their pre-test state",
-    "site_access": "Common blocked sites return an HTTP response through a newly captured transparent connection"
+    "site_access": "Common blocked sites return a successful HTTP response through a newly captured transparent connection"
   },
   "cases": [
     {
@@ -154,7 +155,7 @@
       "type": "site",
       "host": "www.google.com",
       "layer": "site_access",
-      "expect": "captured_http_response"
+      "expect": "captured_http_success"
     },
     {
       "id": "site_youtube",
@@ -162,7 +163,7 @@
       "type": "site",
       "host": "www.youtube.com",
       "layer": "site_access",
-      "expect": "captured_http_response"
+      "expect": "captured_http_success"
     },
     {
       "id": "site_twitter",
@@ -170,7 +171,7 @@
       "type": "site",
       "host": "twitter.com",
       "layer": "site_access",
-      "expect": "captured_http_response"
+      "expect": "captured_http_success"
     },
     {
       "id": "site_facebook",
@@ -178,7 +179,7 @@
       "type": "site",
       "host": "www.facebook.com",
       "layer": "site_access",
-      "expect": "captured_http_response"
+      "expect": "captured_http_success"
     },
     {
       "id": "site_wikipedia",
@@ -186,7 +187,7 @@
       "type": "site",
       "host": "www.wikipedia.org",
       "layer": "site_access",
-      "expect": "captured_http_response"
+      "expect": "captured_http_success"
     },
     {
       "id": "explicit_mixed_port",

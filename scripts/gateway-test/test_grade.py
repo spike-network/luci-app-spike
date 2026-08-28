@@ -17,6 +17,8 @@ class GatewayGradeTests(unittest.TestCase):
             "connections": after or {"live": [], "recent": []},
             "before_connection_ids": connection_ids(before),
             "started_delta": 1,
+            "capture_mode": "tproxy",
+            "case_connections": {},
         }
 
     def test_ident_uses_the_effective_client_address(self):
@@ -33,14 +35,14 @@ class GatewayGradeTests(unittest.TestCase):
         matching = {
             "id": 7,
             "host": "1.1.1.1",
-            "kind": "tun-tcp",
+            "kind": "tproxy-tcp",
             "ok": True,
             "client": {"mac_address": "02:00:00:00:00:06"},
         }
         unrelated = {
             "id": 8,
             "host": "unrelated.example.test",
-            "kind": "tun-tcp",
+            "kind": "tproxy-tcp",
             "ok": True,
             "client": {"mac_address": "02:00:00:00:00:06"},
         }
@@ -59,8 +61,8 @@ class GatewayGradeTests(unittest.TestCase):
         after["recent"].append(matching)
         self.assertTrue(grade_case(case, probes, self.context(before, after))["pass"])
 
-        after["recent"][-1] = {**matching, "kind": "tproxy-tcp"}
-        self.assertTrue(grade_case(case, probes, self.context(before, after))["pass"])
+        after["recent"][-1] = {**matching, "kind": "tun-tcp"}
+        self.assertFalse(grade_case(case, probes, self.context(before, after))["pass"])
 
     def test_gateway_ping_uses_the_post_switch_sample(self):
         case = {
@@ -77,48 +79,49 @@ class GatewayGradeTests(unittest.TestCase):
         ]
         self.assertFalse(grade_case(case, probes, self.context())["pass"])
 
-    def test_site_access_requires_http_and_a_matching_connection_in_window(self):
+    def test_site_access_requires_success_and_a_per_probe_connection(self):
         case = {
             "id": "site_google",
             "phase": "gateway",
             "type": "site",
             "host": "www.google.com",
             "layer": "site_access",
-            "expect": "captured_http_response",
+            "expect": "captured_http_success",
         }
         probes = [
             {
                 "id": "https",
                 "host": "www.google.com",
                 "http_code": "200",
-                "started_unix_s": 100,
-                "finished_unix_s": 102,
             }
         ]
         stale = {
             "id": 10,
             "host": "www.google.com",
-            "kind": "tun-tcp",
+            "kind": "tproxy-tcp",
             "ok": True,
-            "started_unix_ms": 80_000,
             "client": {"mac_address": "02:00:00:00:00:06"},
         }
-        current = {**stale, "id": 11, "started_unix_ms": 101_000}
+        current = {**stale, "id": 11}
 
+        ctx = self.context()
+        ctx["case_connections"] = {
+            "site_google": {
+                "before": {"live": [], "recent": [stale]},
+                "after": {"live": [], "recent": [stale]},
+            }
+        }
         self.assertFalse(
-            grade_case(
-                case,
-                probes,
-                self.context(after={"live": [], "recent": [stale]}),
-            )["pass"]
+            grade_case(case, probes, ctx)["pass"]
         )
+
+        ctx["case_connections"]["site_google"]["after"]["recent"].append(current)
         self.assertTrue(
-            grade_case(
-                case,
-                probes,
-                self.context(after={"live": [], "recent": [stale, current]}),
-            )["pass"]
+            grade_case(case, probes, ctx)["pass"]
         )
+
+        probes[0]["http_code"] = "403"
+        self.assertFalse(grade_case(case, probes, ctx)["pass"])
 
     def test_optional_case_keeps_its_observed_failure(self):
         case = {
@@ -152,6 +155,19 @@ class GatewayGradeTests(unittest.TestCase):
         self.assertEqual(actual["client_host"], "203.0.113.6")
         self.assertEqual(actual["cases"][0]["target"], "203.0.113.1")
         self.assertEqual(actual["cases"][0]["proxy"], "http://203.0.113.2:6152")
+
+    def test_topology_materialization_sets_expected_capture_mode(self):
+        dataset = {
+            "spike_host": "10.0.0.2",
+            "upstream_gateway": "10.0.0.1",
+            "client_host": "10.0.0.6",
+            "expected_capture_mode": "tun",
+            "cases": [],
+        }
+        actual = materialize_dataset(
+            dataset, "203.0.113.2", "203.0.113.1", "203.0.113.6", "tproxy"
+        )
+        self.assertEqual(actual["expected_capture_mode"], "tproxy")
 
 
 if __name__ == "__main__":

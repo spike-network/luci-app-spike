@@ -24,6 +24,28 @@ check_sh "$ROOT/spike/files/uci-defaults/99_spike"
 check_sh "$ROOT/luci-app-spike/root/etc/uci-defaults/80_luci-spike"
 check_sh "$ROOT/scripts/cross-build.sh"
 check_sh "$ROOT/scripts/upload.sh"
+check_sh "$ROOT/scripts/gateway-test/ssh-proxy.sh"
+check_sh "$ROOT/scripts/gateway-test/probe.sh"
+check_sh "$ROOT/scripts/gateway-test/run.sh"
+check_sh "$ROOT/scripts/gateway-test/test.sh"
+
+if "$ROOT/scripts/gateway-test/test.sh"; then
+	echo "ok  gateway probe fixtures"
+else
+	echo "FAIL gateway probe fixtures" >&2
+	fail=1
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+	if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_grade.py"; then
+		echo "ok  gateway grader tests"
+	else
+		echo "FAIL gateway grader tests" >&2
+		fail=1
+	fi
+else
+	echo "skip python3 gateway grader tests (not installed)"
+fi
 
 if command -v ucode >/dev/null 2>&1; then
 	if ucode -c "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" >/dev/null; then

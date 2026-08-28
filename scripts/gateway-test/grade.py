@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 
 FAKE_PREFIXES = ("198.18.", "198.19.")
+
+
 def load_json(path: Path):
     return json.loads(path.read_text())
 
@@ -60,7 +62,13 @@ def classify_error(err: str) -> str:
     return "other"
 
 
-def materialize_dataset(dataset: dict, gw: str, upstream: str, client: str) -> dict:
+def materialize_dataset(
+    dataset: dict,
+    gw: str,
+    upstream: str,
+    client: str,
+    capture_mode: str | None = None,
+) -> dict:
     materialized = copy.deepcopy(dataset)
     replacements = {
         materialized["spike_host"]: gw,
@@ -78,11 +86,14 @@ def materialize_dataset(dataset: dict, gw: str, upstream: str, client: str) -> d
                 value = value.replace(old, new)
         return value
 
-    return replace(materialized)
+    materialized = replace(materialized)
+    if capture_mode is not None:
+        materialized["expected_capture_mode"] = capture_mode
+    return materialized
 
 
-def is_transparent_capture_kind(kind: object) -> bool:
-    return bool(kind) and str(kind).startswith(("tun-", "tproxy-"))
+def is_transparent_capture_kind(kind: object, expected_mode: str) -> bool:
+    return bool(kind) and str(kind).startswith(f"{expected_mode}-")
 
 
 def connection_ids(conns: dict) -> set[str]:
@@ -99,8 +110,6 @@ def connection_hits(
     mac: str | None,
     host: str | None,
     before_ids: set[str],
-    started_ms: int | None = None,
-    finished_ms: int | None = None,
 ) -> list[dict]:
     hits = []
     seen = set()
@@ -120,16 +129,15 @@ def connection_hits(
                 continue
             if host_n and str(item.get("host") or "").lower() != host_n:
                 continue
-            if started_ms is not None or finished_ms is not None:
-                timestamp = item.get("started_unix_ms")
-                if not isinstance(timestamp, int):
-                    continue
-                if started_ms is not None and timestamp < started_ms:
-                    continue
-                if finished_ms is not None and timestamp > finished_ms:
-                    continue
             hits.append(item)
     return hits
+
+
+def case_connection_view(ctx: dict, case_id: str) -> tuple[dict, set[str]]:
+    snapshot = (ctx.get("case_connections") or {}).get(case_id)
+    if snapshot:
+        return snapshot["after"], connection_ids(snapshot["before"])
+    return ctx["connections"], ctx["before_connection_ids"]
 
 
 def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
@@ -217,11 +225,7 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
             result["pass"] = kind == "public_ip" or is_public_ipv4(first)
             result["reason"] = f"kind={kind} first={first}"
         elif expect == "empty_or_no_aaaa":
-            result["pass"] = kind in ("empty", "none") or not first or first == ""
-            if first.startswith("198.") or is_public_ipv4(first):
-                # IPv4 fake shown as AAAA would be unexpected; global AAAA is a leak
-                if ":" in first:
-                    result["pass"] = False
+            result["pass"] = kind in ("empty", "none") and not first
             result["reason"] = f"kind={kind} first={first}"
         else:
             result["reason"] = f"unhandled expect {expect}"
@@ -260,27 +264,29 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
     if cid in ("https_example_fakeip", "https_cloudflare_ip"):
         host = "www.example.com" if cid == "https_example_fakeip" else "1.1.1.1"
         probe_row = take(lambda r: r.get("id") == "https" and r.get("host") == host)
+        connections, before_ids = case_connection_view(ctx, cid)
         hits = connection_hits(
-            ctx["connections"], ctx.get("mac"), host, ctx["before_connection_ids"]
+            connections, ctx.get("mac"), host, before_ids
         )
         kinds = sorted({h.get("kind") for h in hits if h.get("kind")})
         oks = [h.get("ok") for h in hits]
         errors = [classify_error(h.get("error") or "") for h in hits if not h.get("ok")]
         started_delta = ctx["started_delta"]
         captured = bool(probe_row) and bool(hits) and any(
-            is_transparent_capture_kind(kind) for kind in kinds
+            is_transparent_capture_kind(kind, ctx["capture_mode"]) for kind in kinds
         )
         result["pass"] = captured
         result["probe"] = probe_row
         result["reason"] = (
-            f"captured={captured} kinds={kinds} ok={oks[:3]} errors={errors[:3]} "
+            f"captured={captured} expected={ctx['capture_mode']} kinds={kinds} "
+            f"ok={oks[:3]} errors={errors[:3]} "
             f"started_delta={started_delta}"
         )
         result["outbound_ok"] = bool(oks) and all(oks)
         result["error_classes"] = sorted(set(errors))
         return result
 
-    if case["type"] == "site" and expect == "captured_http_response":
+    if case["type"] == "site" and expect == "captured_http_success":
         host = case.get("host") or ""
         rows = [
             row
@@ -288,28 +294,26 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
             if row.get("id") == "https" and row.get("host") == host
         ]
         row = rows[-1] if rows else None
-        started_s = int((row or {}).get("started_unix_s") or 0)
-        finished_s = int((row or {}).get("finished_unix_s") or started_s)
-        window_start_ms = max(0, started_s - 5) * 1000 if started_s else None
-        window_end_ms = (finished_s + 5) * 1000 if finished_s else None
+        connections, before_ids = case_connection_view(ctx, cid)
         hits = connection_hits(
-            ctx["connections"],
+            connections,
             ctx.get("mac"),
             host,
-            ctx["before_connection_ids"],
-            window_start_ms,
-            window_end_ms,
+            before_ids,
         )
         kinds = sorted({hit.get("kind") for hit in hits if hit.get("kind")})
         code = str((row or {}).get("http_code") or "")
-        captured = any(is_transparent_capture_kind(kind) for kind in kinds)
-        http_response = len(code) == 3 and code.isdigit() and code != "000"
+        captured = any(
+            is_transparent_capture_kind(kind, ctx["capture_mode"]) for kind in kinds
+        )
+        http_response = code.startswith("2") or code.startswith("3")
         result["probe"] = row
         result["pass"] = captured and http_response
         result["captured"] = captured
         result["http_response"] = http_response
         result["reason"] = (
-            f"captured={captured} kinds={kinds} http={code or '000'} "
+            f"captured={captured} expected={ctx['capture_mode']} kinds={kinds} "
+            f"http={code or '000'} "
             f"matching_connections={len(hits)}"
         )
         return result
@@ -342,11 +346,14 @@ def main() -> int:
     parser.add_argument("--gw", required=True)
     parser.add_argument("--upstream", required=True)
     parser.add_argument("--client", required=True)
+    parser.add_argument("--capture-mode", choices=("tun", "tproxy"))
     args = parser.parse_args()
     out: Path = args.out
 
+    source_dataset = load_json(out / "dataset.json")
+    capture_mode = args.capture_mode or source_dataset.get("expected_capture_mode", "tproxy")
     dataset = materialize_dataset(
-        load_json(out / "dataset.json"), args.gw, args.upstream, args.client
+        source_dataset, args.gw, args.upstream, args.client, capture_mode
     )
     (out / "dataset.json").write_text(json.dumps(dataset, indent=2) + "\n")
     probes = load_jsonl(out / "probes.jsonl")
@@ -355,6 +362,17 @@ def main() -> int:
     connections_before = load_json(out / "connections_before.json")
     connections = load_json(out / "connections_after.json")
     ready_after = load_json(out / "ready_after.json")
+    running = load_json(out / "running.json")
+
+    case_connections = {}
+    for case in dataset["cases"]:
+        before_path = out / f"connections_{case['id']}_before.json"
+        after_path = out / f"connections_{case['id']}_after.json"
+        if before_path.exists() and after_path.exists():
+            case_connections[case["id"]] = {
+                "before": load_json(before_path),
+                "after": load_json(after_path),
+            }
 
     ident = next((p for p in probes if p.get("id") == "ident"), {})
     mac = ident.get("mac")
@@ -376,6 +394,8 @@ def main() -> int:
         "connections": connections,
         "before_connection_ids": connection_ids(connections_before),
         "started_delta": started_delta,
+        "capture_mode": capture_mode,
+        "case_connections": case_connections,
     }
 
     results = [grade_case(case, probes, ctx) for case in dataset["cases"]]
@@ -396,7 +416,9 @@ def main() -> int:
         "failed_ids": failed,
         "client": {"ip": ident.get("ip"), "mac": mac, "default_gw": ident.get("default_gw")},
         "spike": {
+            "running": running.get("running"),
             "ready": ready_after.get("status"),
+            "expected_capture_mode": capture_mode,
             "capture": next(
                 (
                     c.get("reason")
@@ -420,7 +442,7 @@ def main() -> int:
         },
         "cases": results,
         "notes": [
-            "Capture pass means a tun-* or tproxy-* flow from this client, not HTTP 200.",
+            f"Capture pass requires a new {capture_mode}-* flow from this client.",
             "policy_reject on a transparent flow is profile/node selection, not a gateway miss.",
         ],
     }
