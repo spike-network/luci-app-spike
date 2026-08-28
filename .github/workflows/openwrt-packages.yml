@@ -93,9 +93,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(sed -n 's/^PKG_VERSION:=//p' spike/Makefile)"
+          version="$(sed -n 's/^SPIKE_VERSION:=//p' spike/Makefile)"
           if [[ -z "$version" || "$version" == *$'\n'* ]]; then
-            echo "spike/Makefile must define exactly one PKG_VERSION" >&2
+            echo "spike/Makefile must define exactly one SPIKE_VERSION" >&2
             exit 1
           fi
           tag="v$version"
