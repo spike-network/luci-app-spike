@@ -141,6 +141,9 @@ jobs:
           CONFIG_PACKAGE_luci-app-spike=y
           EOF
           make defconfig
+          sed -i -E \
+            's/^(CONFIG_PACKAGE_kmod-[^=]+)=m$/# \1 is not set/' \
+            .config
           for selector in ALL ALL_KMODS ALL_NONSHARED; do
             if grep -qx "CONFIG_${selector}=y" .config; then
               echo "Unexpected full-package selector: CONFIG_${selector}=y" >&2
@@ -158,7 +161,9 @@ jobs:
       - name: Build packages
         working-directory: ${{ steps.sdk.outputs.path }}
         run: |
-          make -j"$(nproc)" package/luci-app-spike/compile V=sc
+          # Keep the validated package selection instead of letting the SDK
+          # top-level wrapper run defconfig again before its inner build.
+          make -j"$(nproc)" OPENWRT_BUILD=1 package/luci-app-spike/compile V=sc
 
       - name: Collect packages
         working-directory: ${{ steps.sdk.outputs.path }}
