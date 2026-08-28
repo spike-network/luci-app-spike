@@ -75,9 +75,11 @@ jobs:
           fi
           curl --fail --silent --show-error --location "$base_url/$sdk_name" --output "$sdk_name"
           curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
-          checksum="$(grep -F "  $sdk_name" openwrt-sha256sums || true)"
-          if [[ -z "$checksum" ]]; then
-            echo "SDK checksum is missing from the official manifest" >&2
+          checksum="$(
+            awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
+          )"
+          if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
+            echo "Expected exactly one SDK checksum in the official manifest" >&2
             exit 1
           fi
           printf '%s\n' "$checksum" | sha256sum --check --strict -
