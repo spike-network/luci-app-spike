@@ -1,6 +1,6 @@
 #!/bin/sh
-# fw4 zone for TUN forwarding plus LAN DNS redirect onto Spike hijack-dns.
-# Spike owns TUN routes; this only opens FORWARD and dstnat 53 -> 5353.
+# fw4 zone and DNS redirect for TUN forwarding only.
+# Managed TPROXY owns its DNS redirect in Spike's private nftables table.
 
 set -e
 

@@ -14,6 +14,7 @@ STATE_DIR="/var/lib/spike"
 RUNTIME_DIR="/run/spike"
 LOG_DIR="/var/log/spike"
 LOG_FILE="$LOG_DIR/spike.log"
+DNS_HIJACK_PORT="5353"
 
 extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
 extra_command "update_subscription" "Download a subscription by UCI section id"
@@ -127,7 +128,7 @@ prepare_run_profile() {
 	}
 
 	if ! grep -viE "$strip_re" "$src" 2>/dev/null |
-		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v override_file="$overrides" '
+		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
 			function emit_general(    i, lower) {
 				if (inserted == 1)
 					return
@@ -144,7 +145,7 @@ prepare_run_profile() {
 					print "allow-wifi-access = false"
 				}
 				if (inject_dns == 1)
-					print "hijack-dns = *:5353"
+					print "hijack-dns = *:" dns_hijack_port ",[::]:" dns_hijack_port
 				inserted = 1
 			}
 			BEGIN {
@@ -342,6 +343,9 @@ start_service() {
 	tproxy)
 		append_if_set "$tproxy_port" --tproxy-port "$tproxy_port"
 		append_if_set "$tproxy_mode" --tproxy-mode "$tproxy_mode"
+		if [ "$tproxy_mode" = "managed" ]; then
+			append_if_set "$DNS_HIJACK_PORT" --tproxy-dns-redirect-port "$DNS_HIJACK_PORT"
+		fi
 		;;
 	none|"")
 		;;

@@ -83,10 +83,10 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 |------|------------|------|
 | 仅显式代理 | mixed/HTTP/SOCKS | 局域网客户端填网关 `6152` |
 | TUN | `--tun --tun-auto-route` | Spike 管 TUN 和策略路由 |
-| TPROXY | `--tproxy-port --tproxy-mode managed` | Spike 管 nft/route |
+| TPROXY | `--tproxy-port --tproxy-mode managed --tproxy-dns-redirect-port 5353` | Spike 管 nft/route，并在 owner table 内劫持标准 DNS 到专用 listener |
 | LAN 网关 | `--gateway-interface br-lan` | 接纳 LAN 转发源；可另开 IP forwarding |
 
-Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0`。TPROXY managed 由 Spike 自己的 table 负责。
+Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0` 并 redirect DNS。TPROXY managed 的 capture 与 DNS redirect 均由 Spike 自己的 owner-scoped table 负责，LuCI 不重复创建规则。
 
 公开 listener 必须带 `--proxy-auth` 或 Profile 里的 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
 
