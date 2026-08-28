@@ -47,7 +47,7 @@ jobs:
             echo "Invalid OpenWrt version: $OPENWRT_VERSION" >&2
             exit 1
           fi
-          IFS=. read -r major minor patch <<< "$OPENWRT_VERSION"
+          IFS=. read -r major minor _ <<< "$OPENWRT_VERSION"
           if (( major < 25 || (major == 25 && minor < 4) )); then
             echo "OpenWrt $OPENWRT_VERSION is below the supported 25.04 floor" >&2
             exit 1
