@@ -133,12 +133,13 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
           rm -rf package/spike/files/bin
           install -D -m 0755 "${{ steps.core.outputs.path }}" package/spike/files/bin/spike
-          grep -E '^CONFIG_TARGET[^=]*=y$' .config > .config.minimal
-          {
-            echo 'CONFIG_PACKAGE_spike=y'
-            echo 'CONFIG_PACKAGE_luci-app-spike=y'
-          } >> .config.minimal
-          mv .config.minimal .config
+          cat > .config <<'EOF'
+          # CONFIG_ALL is not set
+          # CONFIG_ALL_KMODS is not set
+          # CONFIG_ALL_NONSHARED is not set
+          CONFIG_PACKAGE_spike=y
+          CONFIG_PACKAGE_luci-app-spike=y
+          EOF
           make defconfig
           for selector in ALL ALL_KMODS ALL_NONSHARED; do
             if grep -qx "CONFIG_${selector}=y" .config; then
