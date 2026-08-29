@@ -438,6 +438,26 @@
 	margin-bottom: 0.8rem;
 }
 
+.spike-group-selection {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	margin-left: 0.75rem;
+	color: var(--spike-ink-soft);
+	font-size: 0.72rem;
+	font-weight: 500;
+}
+
+.spike-group-selection strong {
+	color: var(--spike-cyan);
+	font-weight: 700;
+}
+
+.spike-group-selection-basis::before {
+	margin-right: 0.45rem;
+	content: "·";
+}
+
 .spike-data-section {
 	padding: 0 !important;
 }

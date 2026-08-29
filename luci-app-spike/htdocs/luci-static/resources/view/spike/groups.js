@@ -41,6 +41,23 @@ function selectedMember(group) {
 	return String(group?.override_member || group?.selected || '').trim();
 }
 
+function selectionBasisLabel(basis) {
+	return ({
+		manual_override: _('Selected manually'),
+		configured_default: _('Configured default'),
+		first_usable_member: _('First usable member'),
+		network_condition: _('Network condition'),
+		first_available_member: _('First available member'),
+		retry_first_member: _('Retrying in order'),
+		url_test_winner: _('Latency test winner'),
+		last_smart_selection: _('Latest smart choice'),
+		per_connection_preview: _('Chosen per connection'),
+		empty_group_substitute: _('Empty group substitute'),
+		cycle_substitute: _('Cycle substitute'),
+		unavailable: _('No usable member')
+	})[String(basis || '')] || '';
+}
+
 function hiddenFiltered(groups, mode) {
 	if (mode === 'show')
 		return groups.slice();
@@ -212,6 +229,8 @@ return view.extend({
 					E('th', { 'class': 'th' }, _('Action'))
 				])
 			]);
+			const current = selectedMember(group) || _('No active member');
+			const selectionBasis = selectionBasisLabel(group.selection_basis);
 			(group.members || []).forEach((member, index) => {
 				const info = (group.member_info || []).find((item) => item.name === member);
 				const selected = group.selected === member || group.override_member === member;
@@ -234,7 +253,14 @@ return view.extend({
 				]));
 			});
 			const details = E('details', { 'class': 'cbi-section spike-group-card', 'open': open ? '' : null }, [
-				E('summary', E('h3', [ group.name, group.hidden ? E('span', { 'class': 'spike-selected-pill' }, _('hidden')) : '' ])),
+				E('summary', E('h3', [
+					group.name,
+					group.hidden ? E('span', { 'class': 'spike-selected-pill' }, _('hidden')) : '',
+					E('span', { 'class': 'spike-group-selection' }, [
+						E('strong', current),
+						selectionBasis ? E('small', { 'class': 'spike-group-selection-basis' }, selectionBasis) : ''
+					])
+				])),
 				E('div', { 'class': 'spike-action-row spike-group-actions' }, [
 					E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleTest', group.name, '') }, _('Test all')), ' ',
 					E('button', { 'class': 'btn cbi-button-reset', 'click': ui.createHandlerFn(this, 'handleAuto', group.name) }, _('Resume automatic'))
