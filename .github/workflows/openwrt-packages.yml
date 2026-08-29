@@ -437,3 +437,14 @@ jobs:
           path: artifacts/luci/all/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Clean transient build data
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- \
+            openwrt-sdk \
+            core-release \
+            artifacts \
+            sdk-index.html \
+            openwrt-sha256sums
