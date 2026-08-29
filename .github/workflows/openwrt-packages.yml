@@ -60,53 +60,109 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes gawk libncurses-dev zstd
 
+      - name: Locate prepared OpenWrt SDK
+        id: local-sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_root="${RUNNER_TOOL_CACHE:-$HOME/.cache}/spike/openwrt-sdk"
+          cache_path="$cache_root/${OPENWRT_VERSION}/${{ matrix.package_arch }}/v1"
+          mkdir -p "$cache_root"
+          cache_hit=false
+          if [[ -f "$cache_path/.spike-sdk-ready" ]]; then
+            touch "$cache_path/.spike-sdk-ready"
+            cache_hit=true
+          fi
+
+          # Keep at most two OpenWrt versions for both supported architectures.
+          keep_count=3
+          if [[ "$cache_hit" == "true" ]]; then
+            keep_count=4
+          fi
+          mapfile -t prepared_sdks < <(
+            find "$cache_root" -mindepth 4 -maxdepth 4 -type f \
+              -name .spike-sdk-ready -printf '%T@ %h\n' |
+              sort -nr |
+              cut -d' ' -f2-
+          )
+          for ((index = keep_count; index < ${#prepared_sdks[@]}; index++)); do
+            rm -rf -- "${prepared_sdks[$index]}"
+          done
+          find "$cache_root" -mindepth 1 -type d -empty -delete
+
+          echo "cache-hit=$cache_hit" >> "$GITHUB_OUTPUT"
+          echo "cache-path=$cache_path" >> "$GITHUB_OUTPUT"
+          if [[ "$cache_hit" == "true" ]]; then
+            echo "Using prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
+          fi
+
       - name: Cache OpenWrt SDK archive
+        if: steps.local-sdk.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: .cache/openwrt-sdk/${{ inputs.openwrt_version }}/${{ matrix.package_arch }}
           key: openwrt-sdk-${{ runner.os }}-${{ inputs.openwrt_version }}-${{ matrix.package_arch }}-v1
 
-      - name: Download and verify OpenWrt SDK
+      - name: Prepare OpenWrt SDK
         id: sdk
         shell: bash
         run: |
           set -euo pipefail
-          base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
-          curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
-          sdk_name="$(
-            sed -n 's/.*href="\([^"]*openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst\)".*/\1/p' sdk-index.html |
-              sort --unique
-          )"
-          if [[ -z "$sdk_name" || "$sdk_name" == *$'\n'* ]]; then
-            echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
-            exit 1
-          fi
-          cache_dir="$GITHUB_WORKSPACE/.cache/openwrt-sdk/${OPENWRT_VERSION}/${{ matrix.package_arch }}"
-          archive="$cache_dir/$sdk_name"
-          mkdir -p "$cache_dir"
-          curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
-          checksum="$(
-            awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
-          )"
-          if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
-            echo "Expected exactly one SDK checksum in the official manifest" >&2
-            exit 1
-          fi
-          if [[ ! -f "$archive" ]] || ! (
-            cd "$cache_dir"
-            printf '%s\n' "$checksum" | sha256sum --check --strict -
-          ); then
-            rm -f "$archive"
-            curl --fail --silent --show-error --location \
-              "$base_url/$sdk_name" --output "$archive"
-            (
-              cd "$cache_dir"
+          cache_path="${{ steps.local-sdk.outputs.cache-path }}"
+          if [[ "${{ steps.local-sdk.outputs.cache-hit }}" != "true" ]]; then
+            base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
+            curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
+            sdk_name="$(
+              sed -n 's/.*href="\([^"]*openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst\)".*/\1/p' sdk-index.html |
+                sort --unique
+            )"
+            if [[ -z "$sdk_name" || "$sdk_name" == *$'\n'* ]]; then
+              echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
+              exit 1
+            fi
+            archive_cache="$GITHUB_WORKSPACE/.cache/openwrt-sdk/${OPENWRT_VERSION}/${{ matrix.package_arch }}"
+            archive="$archive_cache/$sdk_name"
+            mkdir -p "$archive_cache"
+            curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
+            checksum="$(
+              awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
+            )"
+            if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
+              echo "Expected exactly one SDK checksum in the official manifest" >&2
+              exit 1
+            fi
+            if [[ ! -f "$archive" ]] || ! (
+              cd "$archive_cache"
               printf '%s\n' "$checksum" | sha256sum --check --strict -
-            )
+            ); then
+              rm -f "$archive"
+              curl --fail --silent --show-error --location \
+                "$base_url/$sdk_name" --output "$archive"
+              (
+                cd "$archive_cache"
+                printf '%s\n' "$checksum" | sha256sum --check --strict -
+              )
+            fi
+
+            cache_parent="$(dirname "$cache_path")"
+            mkdir -p "$cache_parent"
+            temporary_sdk="$(mktemp -d "$cache_parent/.sdk.XXXXXX")"
+            trap 'rm -rf -- "$temporary_sdk"' EXIT
+            tar --use-compress-program=unzstd --extract --file "$archive" \
+              --directory "$temporary_sdk" --strip-components=1
+            printf '%s\n' "$sdk_name" > "$temporary_sdk/.spike-sdk-ready"
+            rm -rf -- "$cache_path"
+            mv "$temporary_sdk" "$cache_path"
+            trap - EXIT
+            echo "Prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
           fi
-          mkdir openwrt-sdk
-          tar --use-compress-program=unzstd --extract --file "$archive" \
-            --directory openwrt-sdk --strip-components=1
+
+          if [[ ! -f "$cache_path/.spike-sdk-ready" ]]; then
+            echo "Prepared SDK cache is incomplete: $cache_path" >&2
+            exit 1
+          fi
+          rm -rf openwrt-sdk
+          cp -a --reflink=auto "$cache_path" openwrt-sdk
           echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify Spike core
