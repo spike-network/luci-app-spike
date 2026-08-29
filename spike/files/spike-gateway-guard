@@ -1,0 +1,123 @@
+#!/bin/sh
+# Keep gateway capture fail-safe across startup and procd respawn windows.
+
+set -u
+
+PROG="${SPIKE_PROG:-/usr/bin/spike}"
+SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
+FIREWALL="${SPIKE_FIREWALL:-/etc/spike/scripts/firewall.include}"
+EFFECTIVE_PROFILE="${SPIKE_EFFECTIVE_PROFILE:-/etc/spike/effective.conf}"
+CACHE_DIR="${SPIKE_CACHE_DIR:-/var/cache/spike}"
+STATE_DIR="${SPIKE_STATE_DIR:-/var/lib/spike}"
+RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
+READY_FILE="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
+LOG_FILE="${SPIKE_LOG_FILE:-/var/log/spike/spike.log}"
+POLL_INTERVAL="${SPIKE_GATEWAY_GUARD_INTERVAL:-1}"
+RUN_ONCE="${SPIKE_GATEWAY_GUARD_ONCE:-0}"
+
+case "$POLL_INTERVAL" in
+*[!0-9]*|0|"") POLL_INTERVAL=1 ;;
+esac
+
+is_true() {
+	case "$1" in
+	1|on|true|yes|enabled) return 0 ;;
+	esac
+	return 1
+}
+
+gateway_enabled() {
+	local enabled gateway capture
+	enabled="$(uci -q get spike.main.enabled || echo 0)"
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	capture="$(uci -q get spike.main.capture || echo none)"
+	is_true "$enabled" && is_true "$gateway" && {
+		[ "$capture" = tun ] || [ "$capture" = tproxy ]
+	}
+}
+
+runtime_ready() {
+	local response="$RUNTIME_DIR/gateway-ready.$$" status ok
+	mkdir -p "$RUNTIME_DIR"
+	if SPIKE_API_TIMEOUT=2 "$SPIKE_API" GET /spike/ready >"$response" 2>/dev/null; then
+		status="$(jsonfilter -i "$response" -e '@.status' 2>/dev/null || true)"
+		ok="$(jsonfilter -i "$response" -e '@.ok' 2>/dev/null || true)"
+		rm -f "$response"
+		[ "$ok" = true ] && { [ "$status" = ready ] || [ "$status" = degraded ]; }
+		return
+	fi
+	rm -f "$response"
+	return 1
+}
+
+clear_gateway() {
+	"$FIREWALL" clear >/dev/null 2>&1 || true
+	rm -f "$READY_FILE"
+}
+
+mark_ready() {
+	local tmp="$READY_FILE.tmp.$$"
+	mkdir -p "$(dirname "$READY_FILE")"
+	printf 'ready\n' >"$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$READY_FILE"
+}
+
+recover_capture() {
+	[ -x "$PROG" ] || return 0
+	[ -f "$EFFECTIVE_PROFILE" ] || return 0
+	mkdir -p "$(dirname "$LOG_FILE")"
+	"$PROG" \
+		--cache-dir "$CACHE_DIR" \
+		--state-dir "$STATE_DIR" \
+		--runtime-dir "$RUNTIME_DIR" \
+		capture-recover \
+		--file "$EFFECTIVE_PROFILE" \
+		--json >>"$LOG_FILE" 2>&1 || \
+		logger -t spike -p daemon.warning "gateway capture recovery failed"
+}
+
+state=unknown
+process_state=unknown
+shutdown=0
+trap 'shutdown=1' INT TERM
+
+while [ "$shutdown" -eq 0 ]; do
+	if ! gateway_enabled; then
+		if [ "$state" != inactive ]; then
+			clear_gateway
+			state=inactive
+		fi
+		process_state=unknown
+	elif runtime_ready; then
+		process_state=up
+		if [ "$state" != ready ]; then
+			if "$FIREWALL" apply >>"$LOG_FILE" 2>&1; then
+				mark_ready
+				state=ready
+				logger -t spike -p daemon.notice "gateway capture is ready"
+			else
+				clear_gateway
+				state=failed
+				logger -t spike -p daemon.err "gateway firewall activation failed"
+			fi
+		fi
+	else
+		if [ "$state" != waiting ]; then
+			clear_gateway
+			state=waiting
+			logger -t spike -p daemon.warning "gateway capture is not ready; external rules cleared"
+		fi
+		if pidof spike >/dev/null 2>&1; then
+			process_state=up
+		elif [ "$process_state" != down ]; then
+			process_state=down
+			recover_capture
+		fi
+	fi
+
+	[ "$RUN_ONCE" = 1 ] && exit 0
+	sleep "$POLL_INTERVAL"
+done
+
+clear_gateway

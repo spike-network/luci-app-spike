@@ -85,6 +85,7 @@ define Package/spike/install
 	$(INSTALL_BIN) ./files/spike-ctl $(1)/usr/libexec/spike-ctl
 	$(INSTALL_BIN) ./files/spike-api $(1)/usr/libexec/spike-api
 	$(INSTALL_BIN) ./files/spike-apply $(1)/usr/libexec/spike-apply
+	$(INSTALL_BIN) ./files/spike-gateway-guard $(1)/usr/libexec/spike-gateway-guard
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/spike.init $(1)/etc/init.d/spike

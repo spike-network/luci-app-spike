@@ -18,6 +18,7 @@ ACTIVE_UCI="$SPIKE_STATE/active.uci"
 ACTIVE_EFFECTIVE="$SPIKE_STATE/active.effective.conf"
 ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
 EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
+GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready}"
 CORE_STATE="$SPIKE_STATE/core"
 CORE_ROLLBACK="$CORE_STATE/spike.rollback"
 
@@ -42,6 +43,16 @@ bool_true() {
 	1|on|true|yes|enabled) return 0 ;;
 	esac
 	return 1
+}
+
+gateway_guard_ready() {
+	local capture gateway
+	capture="$(uci -q get spike.main.capture || echo none)"
+	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	if ! bool_true "$gateway" || { [ "$capture" != tun ] && [ "$capture" != tproxy ]; }; then
+		return 0
+	fi
+	[ -f "$GATEWAY_GUARD_READY" ] && [ "$(cat "$GATEWAY_GUARD_READY" 2>/dev/null)" = ready ]
 }
 
 prepare_dirs() {
@@ -232,7 +243,9 @@ wait_ready() {
 		if "$SPIKE_API" GET /spike/ready > "$operation_dir/ready.json.tmp" 2>/dev/null; then
 			status="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.status' 2>/dev/null || true)"
 			ok="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.ok' 2>/dev/null || true)"
-			if [ "$ok" = "true" ] && { [ "$status" = "ready" ] || [ "$status" = "degraded" ]; }; then
+			if [ "$ok" = "true" ] \
+				&& { [ "$status" = "ready" ] || [ "$status" = "degraded" ]; } \
+				&& gateway_guard_ready; then
 				mv "$operation_dir/ready.json.tmp" "$operation_dir/ready.json"
 				return 0
 			fi
