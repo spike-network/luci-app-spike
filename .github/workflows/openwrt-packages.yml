@@ -56,16 +56,27 @@ jobs:
           fi
 
       - name: Install build prerequisites
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes gawk libncurses-dev zstd
+          set -euo pipefail
+          prerequisites_missing=false
+          for package in gawk libncurses-dev zstd; do
+            if ! dpkg-query --show --showformat='${db:Status-Abbrev}' "$package" \
+              2>/dev/null | grep -q '^ii '; then
+              prerequisites_missing=true
+            fi
+          done
+          if [[ "$prerequisites_missing" == "true" ]]; then
+            sudo flock /var/lock/spike-openwrt-packages-apt.lock \
+              sh -c 'apt-get update && apt-get install --yes gawk libncurses-dev zstd'
+          fi
 
       - name: Locate prepared OpenWrt SDK
         id: local-sdk
         shell: bash
         run: |
           set -euo pipefail
-          cache_root="${RUNNER_TOOL_CACHE:-$HOME/.cache}/spike/openwrt-sdk"
+          cache_root="$HOME/.cache/spike/openwrt-sdk"
           cache_path="$cache_root/${OPENWRT_VERSION}/${{ matrix.package_arch }}/v1"
           mkdir -p "$cache_root"
           cache_hit=false
