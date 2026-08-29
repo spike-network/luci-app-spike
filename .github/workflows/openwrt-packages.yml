@@ -27,9 +27,11 @@ jobs:
           - target: armsr/armv8
             package_arch: aarch64_generic
             rust_target: aarch64-unknown-linux-musl
+            build_luci: false
           - target: x86/64
             package_arch: x86_64
             rust_target: x86_64-unknown-linux-musl
+            build_luci: true
     env:
       OPENWRT_VERSION: ${{ inputs.openwrt_version }}
       SPIKE_REPOSITORY: spike-network/spike
@@ -58,6 +60,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes gawk libncurses-dev zstd
 
+      - name: Cache OpenWrt SDK archive
+        uses: actions/cache@v6
+        with:
+          path: .cache/openwrt-sdk/${{ inputs.openwrt_version }}/${{ matrix.package_arch }}
+          key: openwrt-sdk-${{ runner.os }}-${{ inputs.openwrt_version }}-${{ matrix.package_arch }}-v1
+
       - name: Download and verify OpenWrt SDK
         id: sdk
         shell: bash
@@ -73,7 +81,9 @@ jobs:
             echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
             exit 1
           fi
-          curl --fail --silent --show-error --location "$base_url/$sdk_name" --output "$sdk_name"
+          cache_dir="$GITHUB_WORKSPACE/.cache/openwrt-sdk/${OPENWRT_VERSION}/${{ matrix.package_arch }}"
+          archive="$cache_dir/$sdk_name"
+          mkdir -p "$cache_dir"
           curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
           checksum="$(
             awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
@@ -82,9 +92,20 @@ jobs:
             echo "Expected exactly one SDK checksum in the official manifest" >&2
             exit 1
           fi
-          printf '%s\n' "$checksum" | sha256sum --check --strict -
+          if [[ ! -f "$archive" ]] || ! (
+            cd "$cache_dir"
+            printf '%s\n' "$checksum" | sha256sum --check --strict -
+          ); then
+            rm -f "$archive"
+            curl --fail --silent --show-error --location \
+              "$base_url/$sdk_name" --output "$archive"
+            (
+              cd "$cache_dir"
+              printf '%s\n' "$checksum" | sha256sum --check --strict -
+            )
+          fi
           mkdir openwrt-sdk
-          tar --use-compress-program=unzstd --extract --file "$sdk_name" \
+          tar --use-compress-program=unzstd --extract --file "$archive" \
             --directory openwrt-sdk --strip-components=1
           echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
 
@@ -122,47 +143,60 @@ jobs:
           chmod 0755 "$core_binary"
           echo "path=$GITHUB_WORKSPACE/$core_binary" >> "$GITHUB_OUTPUT"
 
+      - name: Cache LuCI feed
+        if: matrix.build_luci
+        id: luci-cache
+        uses: actions/cache@v6
+        with:
+          path: openwrt-sdk/feeds/luci
+          key: openwrt-luci-feed-${{ runner.os }}-${{ inputs.openwrt_version }}-v1
+
       - name: Prepare package feeds
         working-directory: ${{ steps.sdk.outputs.path }}
         shell: bash
+        env:
+          BUILD_LUCI: ${{ matrix.build_luci }}
+          LUCI_CACHE_HIT: ${{ steps.luci-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            if [[ "$LUCI_CACHE_HIT" != "true" ]]; then
+              ./scripts/feeds update luci
+            fi
+            if [[ ! -f feeds/luci/luci.mk ]]; then
+              echo "LuCI feed does not contain luci.mk" >&2
+              exit 1
+            fi
+          fi
           cp -a "$GITHUB_WORKSPACE/spike" package/spike
-          cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
+          fi
           rm -rf package/spike/files/bin
           install -D -m 0755 "${{ steps.core.outputs.path }}" package/spike/files/bin/spike
-          cat > .config <<'EOF'
-          # CONFIG_ALL is not set
-          # CONFIG_ALL_KMODS is not set
-          # CONFIG_ALL_NONSHARED is not set
-          CONFIG_PACKAGE_spike=y
-          CONFIG_PACKAGE_luci-app-spike=y
-          EOF
+          {
+            echo '# CONFIG_ALL is not set'
+            echo '# CONFIG_ALL_KMODS is not set'
+            echo '# CONFIG_ALL_NONSHARED is not set'
+            echo 'CONFIG_PACKAGE_spike=y'
+            if [[ "$BUILD_LUCI" == "true" ]]; then
+              echo 'CONFIG_PACKAGE_luci-app-spike=y'
+            fi
+          } > .config
           make defconfig
           # Run the SDK's normal outer prerequisite initialization before
           # preserving the package selection for the inner build.
           make -r -s prereq
 
-          # SDK releases preselect their package inventory through hidden
-          # Config-build.in defaults. Disable those defaults, then resolve only
-          # the dependency closure of the two packages built by this workflow.
-          # Kernel packages are supplied by the target OpenWrt repositories;
-          # the generated APK retains their runtime dependencies without
-          # rebuilding target-specific kmods in this packaging job.
-          awk '
-            /^(menu)?config / {
-              package = ($2 ~ /^PACKAGE_/)
+          # This job packages an already-built core and LuCI files. Runtime
+          # dependencies remain in APK metadata and come from the target
+          # OpenWrt repositories; they must not be built inside this workflow.
+          awk -v build_luci="$BUILD_LUCI" '
+            /^CONFIG_PACKAGE_spike=[ym]$/ { print; next }
+            build_luci == "true" && /^CONFIG_PACKAGE_luci-app-spike=[ym]$/ {
+              print
+              next
             }
-            package && /^[[:space:]]*default m$/ {
-              sub(/default m$/, "default n")
-            }
-            { print }
-          ' Config-build.in > Config-build.in.pruned
-          mv Config-build.in.pruned Config-build.in
-          awk '
-            /^CONFIG_PACKAGE_(spike|luci-app-spike)=[ym]$/ { print; next }
             /^CONFIG_PACKAGE_[^=]+=[ym]$/ {
               sub(/=[ym]$/, "")
               print "# " $0 " is not set"
@@ -171,66 +205,168 @@ jobs:
             { print }
           ' .config > .config.pruned
           mv .config.pruned .config
-          ./scripts/config/conf --defconfig=.config Config.in
-
-          # Do not rerun Kconfig after this final packaging-only prune.
-          sed -i -E \
-            's/^(CONFIG_PACKAGE_kmod-[^=]+)=[ym]$/# \1 is not set/' \
-            .config
           for selector in ALL ALL_KMODS ALL_NONSHARED; do
             if grep -qx "CONFIG_${selector}=y" .config; then
               echo "Unexpected full-package selector: CONFIG_${selector}=y" >&2
               exit 1
             fi
           done
-          for package in spike luci-app-spike; do
+          required_packages=(spike)
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            required_packages+=(luci-app-spike)
+          fi
+          for package in "${required_packages[@]}"; do
             if ! grep -qx "CONFIG_PACKAGE_${package}=y" .config; then
               echo "Required package is not selected: ${package}" >&2
               exit 1
             fi
           done
-          kmod_count="$(grep -Ec '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true)"
-          package_count="$(grep -Ec '^CONFIG_PACKAGE_[^=]+=[ym]$' .config || true)"
+          read -r package_count non_target_count kmod_count < <(
+            awk -v build_luci="$BUILD_LUCI" '
+              /^CONFIG_PACKAGE_[^=]+=[ym]$/ {
+                packages++
+                if ($0 ~ /^CONFIG_PACKAGE_kmod-/) {
+                  kmods++
+                }
+                if ($0 != "CONFIG_PACKAGE_spike=y" &&
+                    !(build_luci == "true" &&
+                      $0 == "CONFIG_PACKAGE_luci-app-spike=y")) {
+                  non_targets++
+                }
+              }
+              END { print packages + 0, non_targets + 0, kmods + 0 }
+            ' .config
+          )
           echo "Selected package entries: ${package_count}"
+          echo "Selected non-target packages: ${non_target_count}"
           echo "Selected kernel module packages: ${kmod_count}"
-          if (( kmod_count != 0 )); then
-            grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config || true
-            echo "Packaging build must not rebuild OpenWrt kernel modules" >&2
+          expected_package_count=1
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            expected_package_count=2
+          fi
+          if (( package_count != expected_package_count ||
+                non_target_count != 0 || kmod_count != 0 )); then
+            grep -E '^CONFIG_PACKAGE_[^=]+=[ym]$' .config || true
+            echo "Packaging build selected non-target OpenWrt packages" >&2
             exit 1
           fi
 
       - name: Build packages
         working-directory: ${{ steps.sdk.outputs.path }}
+        shell: bash
+        env:
+          BUILD_LUCI: ${{ matrix.build_luci }}
         run: |
+          set -euo pipefail
+          targets=(package/spike/compile)
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            targets+=(package/luci-app-spike/compile)
+          fi
           # Keep the validated package selection instead of letting the SDK
-          # top-level wrapper run defconfig again before its inner build.
-          make -j"$(nproc)" OPENWRT_BUILD=1 package/luci-app-spike/compile V=sc
+          # top-level wrapper run Kconfig again before its inner build.
+          make -j"$(nproc)" OPENWRT_BUILD=1 "${targets[@]}" V=sc
 
-      - name: Collect packages
+      - name: Validate package metadata
+        working-directory: ${{ steps.sdk.outputs.path }}
+        shell: bash
+        env:
+          BUILD_LUCI: ${{ matrix.build_luci }}
+        run: |
+          set -euo pipefail
+          mapfile -t packages < <(find bin/packages -type f -name '*.apk' -print)
+          mapfile -t core_packages < <(
+            find bin/packages -type f -name 'spike-*.apk' -print
+          )
+          mapfile -t luci_packages < <(
+            find bin/packages -type f -name 'luci-app-spike-*.apk' -print
+          )
+          expected_package_count=1
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            expected_package_count=2
+          fi
+          if (( ${#packages[@]} != expected_package_count ||
+                ${#core_packages[@]} != 1 )); then
+            echo "Unexpected package output set" >&2
+            printf 'Found: %s\n' "${packages[@]}" >&2
+            exit 1
+          fi
+          core_metadata="$(staging_dir/host/bin/apk adbdump "${core_packages[0]}")"
+          for dependency in ca-bundle coreutils-cksum curl firewall4 ip-full \
+            jsonfilter kmod-nft-socket kmod-nft-tproxy kmod-tun libc; do
+            if ! grep -Fqx "    - $dependency" <<< "$core_metadata"; then
+              echo "Core package is missing runtime dependency: $dependency" >&2
+              exit 1
+            fi
+          done
+          if [[ "$BUILD_LUCI" == "true" ]]; then
+            if (( ${#luci_packages[@]} != 1 )); then
+              echo "Expected exactly one LuCI package" >&2
+              exit 1
+            fi
+            luci_metadata="$(staging_dir/host/bin/apk adbdump "${luci_packages[0]}")"
+            if ! grep -Fqx '  arch: noarch' <<< "$luci_metadata"; then
+              echo "LuCI package is not architecture-independent" >&2
+              exit 1
+            fi
+            for dependency in libc luci-base spike; do
+              if ! grep -Fqx "    - $dependency" <<< "$luci_metadata"; then
+                echo "LuCI package is missing runtime dependency: $dependency" >&2
+                exit 1
+              fi
+            done
+          elif (( ${#luci_packages[@]} != 0 )); then
+            echo "Architecture-only job unexpectedly built LuCI" >&2
+            exit 1
+          fi
+
+      - name: Collect core package
         working-directory: ${{ steps.sdk.outputs.path }}
         shell: bash
         run: |
           set -euo pipefail
-          destination="$GITHUB_WORKSPACE/artifacts/${{ matrix.package_arch }}"
+          destination="$GITHUB_WORKSPACE/artifacts/spike/${{ matrix.package_arch }}"
           mkdir -p "$destination"
           mapfile -t packages < <(
-            find bin/packages -type f \
-              \( -name 'spike_*.ipk' -o -name 'spike-*.apk' \
-                 -o -name 'luci-app-spike_*.ipk' -o -name 'luci-app-spike-*.apk' \) \
-              -print
+            find bin/packages -type f -name 'spike-*.apk' -print
           )
-          if (( ${#packages[@]} < 2 )); then
-            echo "Expected both spike and luci-app-spike packages" >&2
-            printf 'Found: %s\n' "${packages[@]}" >&2
+          if (( ${#packages[@]} != 1 )); then
+            echo "Expected exactly one Spike core package" >&2
             exit 1
           fi
-          cp "${packages[@]}" "$destination/"
+          cp "${packages[0]}" "$destination/"
           (cd "$destination" && sha256sum -- * > SHA256SUMS)
 
-      - name: Upload installable packages
+      - name: Collect LuCI package
+        if: matrix.build_luci
+        working-directory: ${{ steps.sdk.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$GITHUB_WORKSPACE/artifacts/luci/all"
+          mkdir -p "$destination"
+          mapfile -t packages < <(
+            find bin/packages -type f -name 'luci-app-spike-*.apk' -print
+          )
+          if (( ${#packages[@]} != 1 )); then
+            echo "Expected exactly one LuCI package" >&2
+            exit 1
+          fi
+          cp "${packages[0]}" "$destination/"
+          (cd "$destination" && sha256sum -- * > SHA256SUMS)
+
+      - name: Upload core package
         uses: actions/upload-artifact@v7
         with:
-          name: openwrt-${{ inputs.openwrt_version }}-${{ matrix.package_arch }}
-          path: artifacts/${{ matrix.package_arch }}/
+          name: openwrt-${{ inputs.openwrt_version }}-spike-${{ matrix.package_arch }}
+          path: artifacts/spike/${{ matrix.package_arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload LuCI package
+        if: matrix.build_luci
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-${{ inputs.openwrt_version }}-luci-all
+          path: artifacts/luci/all/
           if-no-files-found: error
           retention-days: 14
