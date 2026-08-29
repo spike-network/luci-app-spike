@@ -397,6 +397,24 @@ stop_service() {
 	log "stopped"
 }
 
+service_stopped() {
+	local effective_profile="$SPIKE_ETC/effective.conf"
+
+	[ -x "$PROG" ] || return 0
+	[ -f "$effective_profile" ] || return 0
+
+	mkdir -p "$(dirname "$LOG_FILE")"
+	if ! "$PROG" \
+		--cache-dir "$CACHE_DIR" \
+		--state-dir "$STATE_DIR" \
+		--runtime-dir "$RUNTIME_DIR" \
+		capture-recover \
+		--file "$effective_profile" \
+		--json >>"$LOG_FILE" 2>&1; then
+		log "capture recovery failed; inspect $LOG_FILE"
+	fi
+}
+
 reload_service() {
 	/usr/libexec/spike-apply submit apply >/dev/null
 }
