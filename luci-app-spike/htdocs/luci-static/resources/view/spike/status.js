@@ -22,6 +22,43 @@ function kvTable(rows) {
 	return table;
 }
 
+function sessionPoolTable(pools) {
+	const table = E('table', { 'class': 'table spike-session-pools' }, [
+		E('tr', { 'class': 'tr table-titles' }, [
+			E('th', { 'class': 'th left' }, [ safeNode(_('Pool')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Occupancy')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Active')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Reuse / miss')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Created / rebuilt / evicted')) ]),
+			E('th', { 'class': 'th left' }, [ safeNode(_('Failures')) ])
+		])
+	]);
+	pools.forEach((pool, index) => {
+		const occupancy = '%s/%s keys · %s sessions · %s/key'.format(
+			pool.keys ?? 0,
+			pool.max_keys ?? '—',
+			pool.sessions ?? 0,
+			pool.max_sessions_per_key ?? '—'
+		);
+		const failures = pool.last_failure
+			? '%s · %s'.format(pool.failures_total ?? 0, pool.last_failure)
+			: String(pool.failures_total ?? 0);
+		table.appendChild(E('tr', { 'class': index % 2 ? 'tr cbi-rowstyle-2' : 'tr cbi-rowstyle-1' }, [
+			E('td', { 'class': 'td left' }, [ safeNode(pool.name) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(occupancy) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(pool.active ?? '—') ]),
+			E('td', { 'class': 'td left' }, [ safeNode('%s / %s'.format(pool.reuses_total ?? 0, pool.misses_total ?? 0)) ]),
+			E('td', { 'class': 'td left' }, [ safeNode('%s / %s / %s'.format(
+				pool.created_total ?? 0,
+				pool.rebuilds_total ?? 0,
+				pool.evictions_total ?? 0
+			)) ]),
+			E('td', { 'class': 'td left' }, [ safeNode(failures) ])
+		]));
+	});
+	return table;
+}
+
 function safeNode(value) {
 	if (value instanceof Node)
 		return value;
@@ -163,6 +200,13 @@ return view.extend({
 				) ]
 			]) : E('p', _('Metrics are unavailable while Spike is stopped.'))
 		]);
+		const sessionPools = E('div', { 'class': 'cbi-section spike-session-pools-section' }, [
+			E('h3', _('Session pools')),
+			E('p', _('Bounded reusable sessions and lifecycle counters reported by Spike core.')),
+			metrics?.session_pools?.length
+				? sessionPoolTable(metrics.session_pools)
+				: E('p', _('No session pool metrics are available.'))
+		]);
 
 		const controls = E('div', { 'class': 'cbi-section spike-controls' }, [
 			E('h3', _('Control')),
@@ -213,6 +257,7 @@ return view.extend({
 		body.appendChild(controls);
 		body.appendChild(listeners);
 		body.appendChild(traffic);
+		body.appendChild(sessionPools);
 		if (transitioning) {
 			poll.add(L.bind(function () {
 				return spike.applyStatus(operation.operation_id || '').then((next) => {

@@ -24,3 +24,29 @@ msgstr ""
 
 msgid "Log"
 msgstr ""
+msgid "Session pools"
+msgstr ""
+
+msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
+msgstr ""
+
+msgid "No session pool metrics are available."
+msgstr ""
+
+msgid "Pool"
+msgstr ""
+
+msgid "Occupancy"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Reuse / miss"
+msgstr ""
+
+msgid "Created / rebuilt / evicted"
+msgstr ""
+
+msgid "Failures"
+msgstr ""

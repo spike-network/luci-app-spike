@@ -539,3 +539,29 @@ msgstr "请求失败"
 
 msgid "Grant access to Spike procedures"
 msgstr "允许访问 Spike 相关接口"
+msgid "Session pools"
+msgstr "会话池"
+
+msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
+msgstr "Spike core 报告的有界复用会话与生命周期计数。"
+
+msgid "No session pool metrics are available."
+msgstr "暂无会话池指标。"
+
+msgid "Pool"
+msgstr "池"
+
+msgid "Occupancy"
+msgstr "占用"
+
+msgid "Active"
+msgstr "活跃"
+
+msgid "Reuse / miss"
+msgstr "复用 / 未命中"
+
+msgid "Created / rebuilt / evicted"
+msgstr "创建 / 重建 / 淘汰"
+
+msgid "Failures"
+msgstr "失败"
