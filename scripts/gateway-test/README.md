@@ -32,3 +32,26 @@ Run the offline parser and grader regression tests with:
 scripts/gateway-test/test.sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/gateway-test/test_grade.py
 ```
+
+## Continuous soak
+
+`soak.sh` keeps the client on the transparent gateway for the full duration,
+samples runtime/session-pool/process bounds each round, and can terminate the
+core once to verify supervisor and gateway-guard recovery. Topology and public
+probe sites are always explicit environment inputs:
+
+```bash
+SPIKE_SSH=root@gateway.example.test \
+CLIENT_SSH=root@client.example.test \
+SPIKE_GW=192.0.2.2 \
+UPSTREAM_GW=192.0.2.1 \
+SOAK_SITES=site-a.example.test,site-b.example.test \
+SOAK_DURATION_SEC=21600 \
+SOAK_CRASH_ROUND=5 \
+scripts/gateway-test/soak.sh
+```
+
+The client route and resolver are saved before cutover, protected by a remote
+failsafe, restored on every exit path, and graded before success. Evidence is
+written under `scripts/gateway-test/results/soak-*`; `report.json` records round
+failures, crash recovery time, RSS/FD growth and session-pool capacity checks.

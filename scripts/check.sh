@@ -31,6 +31,7 @@ check_sh "$ROOT/scripts/upload.sh"
 check_sh "$ROOT/scripts/gateway-test/ssh-proxy.sh"
 check_sh "$ROOT/scripts/gateway-test/probe.sh"
 check_sh "$ROOT/scripts/gateway-test/run.sh"
+check_sh "$ROOT/scripts/gateway-test/soak.sh"
 check_sh "$ROOT/scripts/gateway-test/test.sh"
 
 if "$ROOT/scripts/gateway-test/test.sh"; then
@@ -45,6 +46,12 @@ if command -v python3 >/dev/null 2>&1; then
 		echo "ok  gateway grader tests"
 	else
 		echo "FAIL gateway grader tests" >&2
+		fail=1
+	fi
+	if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_soak_grade.py"; then
+		echo "ok  gateway soak grader tests"
+	else
+		echo "FAIL gateway soak grader tests" >&2
 		fail=1
 	fi
 else
