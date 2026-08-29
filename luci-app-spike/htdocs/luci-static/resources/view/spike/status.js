@@ -67,6 +67,7 @@ return view.extend({
 			spike.runtimeStatus().catch(() => null),
 			spike.metrics().catch(() => null),
 			spike.outbound().catch(() => null),
+			spike.policies().catch(() => ({ policies: [] })),
 			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' })),
 			spike.configurationDiff().catch(() => null)
 		]);
@@ -78,8 +79,9 @@ return view.extend({
 		const status = data[3] && !data[3].error ? data[3] : null;
 		const metrics = data[4] && !data[4].error ? data[4] : null;
 		const outbound = data[5] && !data[5].error ? data[5] : null;
-		const operation = data[6] || { phase: 'idle', result: 'idle' };
-		const configDiff = data[7];
+		const policies = data[6]?.policies || [];
+		const operation = data[7] || { phase: 'idle', result: 'idle' };
+		const configDiff = data[8];
 		const transitioning = operation.result === 'running';
 		const enabled = uci.get('spike', 'main', 'enabled') === '1';
 		const profile = uci.get('spike', 'main', 'profile') || 'example.conf';
@@ -182,13 +184,16 @@ return view.extend({
 					E('option', { 'value': 'direct', 'selected': outbound?.mode === 'direct' ? '' : null }, _('Direct')),
 					E('option', { 'value': 'global', 'selected': outbound?.mode === 'global' ? '' : null }, _('Global'))
 				]),
-				E('input', {
+				E('select', {
 					'id': 'spike-outbound-policy',
-					'type': 'text',
-					'placeholder': _('Global policy name'),
-					'value': outbound?.global_policy || '',
 					'style': 'margin-right:8px'
-				}),
+				}, [
+					E('option', { 'value': '' }, _('Select global policy')),
+					...policies.map((policy) => E('option', {
+						'value': policy.name,
+						'selected': outbound?.global_policy === policy.name ? '' : null
+					}, policy.name))
+				]),
 				actionButton.call(this, 'btn-outbound', _('Apply mode'), this.handleOutbound, 'cbi-button-apply')
 			])
 		]);

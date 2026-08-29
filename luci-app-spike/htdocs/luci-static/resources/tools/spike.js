@@ -35,6 +35,8 @@ const callGroupSelect = declareSpike('group_select', ['group', 'member']);
 const callGroupAuto = declareSpike('group_auto', ['group']);
 const callGroupTest = declareSpike('group_test', ['group', 'member']);
 const callGroupTestTask = declareSpike('group_test_task', ['id']);
+const callGroupTestTasks = declareSpike('group_test_tasks', ['limit']);
+const callGroupTestCancel = declareSpike('group_test_cancel', ['id']);
 const callConnections = declareSpike('connections');
 const callConnectionKill = declareSpike('connection_kill', ['id']);
 const callOutbound = declareSpike('outbound');
@@ -42,10 +44,20 @@ const callOutboundSet = declareSpike('outbound_set', ['mode', 'policy']);
 const callPolicies = declareSpike('policies');
 const callProviders = declareSpike('providers');
 const callProviderRefresh = declareSpike('provider_refresh', ['id']);
+const callProviderRefreshStart = declareSpike('provider_refresh_start', ['id']);
+const callProviderRefreshTask = declareSpike('provider_refresh_task', ['id']);
+const callModules = declareSpike('modules');
+const callModuleInstall = declareSpike('module_install', ['name', 'url']);
+const callModuleToggle = declareSpike('module_toggle', ['name', 'enabled']);
+const callModuleUninstall = declareSpike('module_uninstall', ['name']);
 const callReload = declareSpike('reload');
 const callReloadPreview = declareSpike('reload_preview');
 const callDnsQuery = declareSpike('dns_query', ['name', 'qtype', 'client']);
 const callDnsFlush = declareSpike('dns_flush');
+const callDnsCache = declareSpike('dns_cache');
+const callDnsDelay = declareSpike('dns_delay');
+const callScripts = declareSpike('scripts');
+const callScriptEvaluate = declareSpike('script_evaluate', ['mode', 'name', 'script_text', 'mock_type']);
 const callRuleMatch = declareSpike('rule_match', [
 	'host', 'port', 'protocol', 'source_ip', 'in_port', 'destination_ip'
 ]);
@@ -189,6 +201,8 @@ return baseclass.extend({
 	groupAuto: function (group) { return callGroupAuto(group); },
 	groupTest: function (group, member) { return callGroupTest(group, member || ''); },
 	groupTestTask: function (id) { return callGroupTestTask(String(id)); },
+	groupTestTasks: function (limit) { return callGroupTestTasks(String(limit || 100)); },
+	groupTestCancel: function (id) { return callGroupTestCancel(String(id)); },
 	connections: function () { return callConnections(); },
 	connectionKill: function (id) { return callConnectionKill(String(id)); },
 	outbound: function () { return callOutbound(); },
@@ -196,10 +210,22 @@ return baseclass.extend({
 	policies: function () { return callPolicies(); },
 	providers: function () { return callProviders(); },
 	providerRefresh: function (id) { return callProviderRefresh(id || ''); },
+	providerRefreshStart: function (id) { return callProviderRefreshStart(id || ''); },
+	providerRefreshTask: function (id) { return callProviderRefreshTask(String(id)); },
+	modules: function () { return callModules(); },
+	moduleInstall: function (name, url) { return callModuleInstall(name, url); },
+	moduleToggle: function (name, enabled) { return callModuleToggle(name, !!enabled); },
+	moduleUninstall: function (name) { return callModuleUninstall(name); },
 	runtimeReload: function () { return callReload(); },
 	reloadPreview: function () { return callReloadPreview(); },
 	dnsQuery: function (name, qtype, client) { return callDnsQuery(name, qtype || 'A', !!client); },
 	dnsFlush: function () { return callDnsFlush(); },
+	dnsCache: function () { return callDnsCache(); },
+	dnsDelay: function () { return callDnsDelay(); },
+	scripts: function () { return callScripts(); },
+	scriptEvaluate: function (mode, name, scriptText, mockType) {
+		return callScriptEvaluate(mode, name || '', scriptText || '', mockType || 'generic');
+	},
 	ruleMatch: function (host, port, protocol, sourceIp, inPort, destIp) {
 		return callRuleMatch(host, String(port || 443), protocol || 'TCP', sourceIp || '', inPort || '', destIp || '');
 	},

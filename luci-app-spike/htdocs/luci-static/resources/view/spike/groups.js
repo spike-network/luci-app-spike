@@ -1,72 +1,230 @@
 'use strict';
 'require view';
 'require ui';
+'require poll';
 'require tools.spike as spike';
 
-function latencyLabel(ms) {
-	if (ms == null)
-		return '—';
-	return '%d ms'.format(ms);
+const HIDDEN_MODE_KEY = 'spike.luci.hidden-groups-mode';
+const EXPAND_MODE_KEY = 'spike.luci.group-expand-mode';
+const EXPAND_STATES_KEY = 'spike.luci.group-expand-states';
+
+function storageChoice(key, allowed, fallback) {
+	try {
+		const value = window.localStorage.getItem(key);
+		return allowed.includes(value) ? value : fallback;
+	}
+	catch (err) {
+		return fallback;
+	}
 }
 
-function resultId(group, member) {
-	return 'rtt-' + [group, member].map((part) =>
-		String(part).replace(/[^A-Za-z0-9._-]/g, '_')
-	).join('--');
+function expansionStates() {
+	try {
+		const value = JSON.parse(window.localStorage.getItem(EXPAND_STATES_KEY) || '{}');
+		return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+	}
+	catch (err) {
+		return {};
+	}
+}
+
+function persist(key, value) {
+	try {
+		window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+	}
+	catch (err) {
+		/* Keep the current page usable when storage is unavailable. */
+	}
+}
+
+function selectedMember(group) {
+	return String(group?.override_member || group?.selected || '').trim();
+}
+
+function hiddenFiltered(groups, mode) {
+	if (mode === 'show')
+		return groups.slice();
+	const byName = new Map(groups.map((group) => [ group.name, group ]));
+	const visible = new Set(groups.filter((group) => !group.hidden).map((group) => group.name));
+	if (mode === 'smart') {
+		const queue = Array.from(visible);
+		while (queue.length) {
+			const child = byName.get(selectedMember(byName.get(queue.pop())));
+			if (!child?.hidden || visible.has(child.name))
+				continue;
+			visible.add(child.name);
+			queue.push(child.name);
+		}
+	}
+	return groups.filter((group) => visible.has(group.name));
+}
+
+function searchFiltered(groups, query) {
+	const needle = String(query || '').trim().toLowerCase();
+	if (!needle)
+		return groups;
+	return groups.flatMap((group) => {
+		if (group.name.toLowerCase().includes(needle))
+			return [ group ];
+		const members = (group.members || []).filter((member) => member.toLowerCase().includes(needle));
+		if (!members.length)
+			return [];
+		return [ Object.assign({}, group, {
+			members,
+			member_info: (group.member_info || []).filter((info) => members.includes(info.name))
+		}) ];
+	});
+}
+
+function latencyLabel(result, info) {
+	if (result)
+		return result.ok ? '%d ms'.format(result.latency_ms || 0) : (result.error || _('fail'));
+	return info?.last_test_ms == null ? '—' : '%d ms'.format(info.last_test_ms);
+}
+
+function terminal(status) {
+	return [ 'completed', 'failed', 'cancelled' ].includes(status);
 }
 
 return view.extend({
 	load: function () {
 		return Promise.all([
 			spike.groups().catch(() => ({ groups: [] })),
-			spike.policies().catch(() => ({ policies: [] }))
+			spike.groupTestTasks(100).catch(() => ({ tasks: [] }))
 		]);
 	},
 
 	render: function (data) {
-		const groups = data[0]?.groups || [];
+		this.groups = data[0]?.groups || [];
+		this.tasks = data[1]?.tasks || [];
+		this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, [ 'hide', 'smart', 'show' ], 'hide');
+		this.expandMode = storageChoice(
+			EXPAND_MODE_KEY,
+			[ 'smart', 'expand-all', 'collapse-all', 'remember' ],
+			'smart'
+		);
+		this.expanded = expansionStates();
+		this.query = '';
+
 		const box = E('div', { 'class': 'cbi-map spike-groups' }, [
 			E('h2', _('Groups')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('Selections are sent to Spike and apply to new connections. Existing connections keep their established chain.'))
+				_('Search, select, test, and resume Core-owned group tasks. Existing connections keep their established chain.'))
 		]);
 		spike.decorate(box, _('Policy control'));
 
-		if (!groups.length) {
-			box.appendChild(E('p', _('No groups. Start Spike or wait until the Control API is up.')));
-			return box;
-		}
+		const controls = E('div', { 'class': 'cbi-section spike-action-row' }, [
+			E('input', {
+				'type': 'search',
+				'placeholder': _('Search group or member'),
+				'input': (ev) => {
+					this.query = ev.target.value;
+					this.renderGroups();
+				}
+			}),
+			E('label', [ _('Hidden'), ' ', E('select', {
+				'change': (ev) => {
+					this.hiddenMode = ev.target.value;
+					persist(HIDDEN_MODE_KEY, this.hiddenMode);
+					this.renderGroups();
+				}
+			}, [
+				E('option', { 'value': 'hide', 'selected': this.hiddenMode === 'hide' ? '' : null }, _('Hide')),
+				E('option', { 'value': 'smart', 'selected': this.hiddenMode === 'smart' ? '' : null }, _('Smart')),
+				E('option', { 'value': 'show', 'selected': this.hiddenMode === 'show' ? '' : null }, _('Show all'))
+			]) ]),
+			E('label', [ _('Expand'), ' ', E('select', {
+				'change': (ev) => {
+					this.expandMode = ev.target.value;
+					persist(EXPAND_MODE_KEY, this.expandMode);
+					this.renderGroups();
+				}
+			}, [
+				E('option', { 'value': 'smart', 'selected': this.expandMode === 'smart' ? '' : null }, _('Smart')),
+				E('option', { 'value': 'expand-all', 'selected': this.expandMode === 'expand-all' ? '' : null }, _('Expand all')),
+				E('option', { 'value': 'collapse-all', 'selected': this.expandMode === 'collapse-all' ? '' : null }, _('Collapse all')),
+				E('option', { 'value': 'remember', 'selected': this.expandMode === 'remember' ? '' : null }, _('Remember'))
+			]) ])
+		]);
+		box.appendChild(controls);
 
-		groups.filter((group) => !group.hidden).forEach((group) => {
-			const table = E('table', { 'class': 'table spike-data-table' });
-			table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
-				E('th', { 'class': 'th' }, _('Member')),
-				E('th', { 'class': 'th' }, _('Type')),
-				E('th', { 'class': 'th' }, _('Latency')),
+		this.taskBox = E('div', { 'class': 'cbi-section' });
+		this.groupBox = E('div');
+		box.appendChild(this.taskBox);
+		box.appendChild(this.groupBox);
+		this.renderTasks();
+		this.renderGroups();
+		poll.add(L.bind(this.refreshTasks, this));
+		return box;
+	},
+
+	renderTasks: function () {
+		if (!this.taskBox)
+			return;
+		const rows = (this.tasks || []).slice().sort((a, b) => b.id - a.id).slice(0, 20);
+		const table = E('table', { 'class': 'table spike-data-table' }, [
+			E('tr', { 'class': 'tr table-titles' }, [
+				E('th', { 'class': 'th' }, _('Task')),
+				E('th', { 'class': 'th' }, _('Group')),
+				E('th', { 'class': 'th' }, _('Status')),
+				E('th', { 'class': 'th' }, _('Progress')),
 				E('th', { 'class': 'th' }, _('Action'))
-			]));
+			])
+		]);
+		rows.forEach((task, index) => table.appendChild(E('tr', {
+			'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1)
+		}, [
+			E('td', { 'class': 'td' }, '#%d'.format(task.id)),
+			E('td', { 'class': 'td' }, task.group || '—'),
+			E('td', { 'class': 'td' }, task.status || '—'),
+			E('td', { 'class': 'td' }, '%d / %d'.format(task.completed || 0, task.total || 0)),
+			E('td', { 'class': 'td' }, terminal(task.status) ? '—' : E('button', {
+				'class': 'btn cbi-button-negative',
+				'click': ui.createHandlerFn(this, 'handleCancel', task.id)
+			}, _('Cancel')))
+		])));
+		this.taskBox.replaceChildren(
+			E('h3', _('Group test tasks')),
+			rows.length ? table : E('p', _('No group test tasks.'))
+		);
+	},
 
+	renderGroups: function () {
+		if (!this.groupBox)
+			return;
+		const groups = searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query);
+		const activeSearch = !!String(this.query || '').trim();
+		const taskResults = new Map();
+		(this.tasks || []).slice().sort((a, b) => a.id - b.id).forEach((task) => {
+			(task.results || []).forEach((result) => taskResults.set(task.group + '\0' + result.member, result));
+		});
+		const cards = groups.map((group) => {
+			const remembered = this.expanded[group.name];
+			const open = activeSearch || this.expandMode === 'expand-all' ||
+				(this.expandMode === 'smart' && (group.members || []).length <= 8) ||
+				(this.expandMode === 'remember' && (remembered ?? (group.members || []).length <= 8));
+			const table = E('table', { 'class': 'table spike-data-table' }, [
+				E('tr', { 'class': 'tr table-titles' }, [
+					E('th', { 'class': 'th' }, _('Member')),
+					E('th', { 'class': 'th' }, _('Type')),
+					E('th', { 'class': 'th' }, _('Latency')),
+					E('th', { 'class': 'th' }, _('Action'))
+				])
+			]);
 			(group.members || []).forEach((member, index) => {
 				const info = (group.member_info || []).find((item) => item.name === member);
 				const selected = group.selected === member || group.override_member === member;
+				const result = taskResults.get(group.name + '\0' + member);
 				table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-					E('td', { 'class': 'td' }, [
-						member,
-						selected ? E('span', { 'class': 'spike-selected-pill', 'style': 'margin-left:6px' }, _('selected')) : ''
-					]),
+					E('td', { 'class': 'td' }, [ member, selected ? E('span', { 'class': 'spike-selected-pill' }, _('selected')) : '' ]),
 					E('td', { 'class': 'td' }, info ? (info.udp ? '%s/UDP'.format(info.type) : info.type) : '—'),
-					E('td', {
-						'class': 'td',
-						'id': resultId(group.name, member),
-						'data-member': member
-					}, latencyLabel(info?.last_test_ms)),
+					E('td', { 'class': 'td' }, latencyLabel(result, info)),
 					E('td', { 'class': 'td' }, [
 						E('button', {
 							'class': 'btn cbi-button-apply',
 							'disabled': selected ? 'disabled' : null,
 							'click': ui.createHandlerFn(this, 'handleSelect', group.name, member)
-						}, _('Select')),
-						' ',
+						}, _('Select')), ' ',
 						E('button', {
 							'class': 'btn cbi-button-action',
 							'click': ui.createHandlerFn(this, 'handleTest', group.name, member)
@@ -74,25 +232,42 @@ return view.extend({
 					])
 				]));
 			});
-
-			box.appendChild(E('div', { 'class': 'cbi-section spike-group-card' }, [
-				E('h3', '%s (%s)'.format(group.name, group.kind || 'group')),
+			const details = E('details', { 'class': 'cbi-section spike-group-card', 'open': open ? '' : null }, [
+				E('summary', E('h3', [ group.name, group.hidden ? E('span', { 'class': 'spike-selected-pill' }, _('hidden')) : '' ])),
 				E('div', { 'class': 'spike-action-row spike-group-actions' }, [
-					E('button', {
-						'class': 'btn cbi-button-action',
-						'click': ui.createHandlerFn(this, 'handleTest', group.name, '')
-					}, _('Test all')),
-					' ',
-					E('button', {
-						'class': 'btn cbi-button-reset',
-						'click': ui.createHandlerFn(this, 'handleAuto', group.name)
-					}, _('Resume automatic'))
+					E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleTest', group.name, '') }, _('Test all')), ' ',
+					E('button', { 'class': 'btn cbi-button-reset', 'click': ui.createHandlerFn(this, 'handleAuto', group.name) }, _('Resume automatic'))
 				]),
 				table
-			]));
+			]);
+			details.addEventListener('toggle', () => {
+				if (activeSearch)
+					return;
+				this.expanded[group.name] = details.open;
+				persist(EXPAND_STATES_KEY, this.expanded);
+				if (this.expandMode !== 'remember') {
+					this.expandMode = 'remember';
+					persist(EXPAND_MODE_KEY, this.expandMode);
+				}
+			});
+			return details;
 		});
+		this.groupBox.replaceChildren(...(cards.length ? cards : [ E('p', _('No matching policy groups.')) ]));
+	},
 
-		return box;
+	refreshGroups: function () {
+		return spike.groups().then((result) => {
+			this.groups = result?.groups || [];
+			this.renderGroups();
+		});
+	},
+
+	refreshTasks: function () {
+		return spike.groupTestTasks(100).then((result) => {
+			this.tasks = result?.tasks || [];
+			this.renderTasks();
+			this.renderGroups();
+		}).catch(() => null);
 	},
 
 	handleSelect: function (group, member) {
@@ -100,12 +275,7 @@ return view.extend({
 			const err = spike.errorText(result);
 			if (err)
 				return ui.addNotification(null, E('p', err), 'danger');
-			return this.load().then(L.bind(function (data) {
-				const node = this.render(data);
-				const current = document.querySelector('#view > div');
-				if (current && current.parentNode)
-					current.parentNode.replaceChild(node, current);
-			}, this));
+			return this.refreshGroups();
 		});
 	},
 
@@ -114,7 +284,7 @@ return view.extend({
 			const err = spike.errorText(result);
 			if (err)
 				return ui.addNotification(null, E('p', err), 'danger');
-			window.location.reload();
+			return this.refreshGroups();
 		});
 	},
 
@@ -123,27 +293,17 @@ return view.extend({
 			const err = spike.errorText(task);
 			if (err)
 				return ui.addNotification(null, E('p', err), 'danger');
-			if (!task?.id)
-				return ui.addNotification(null, E('p', _('Test started.')), 'info');
-			return this.pollTask(task.id);
+			return this.refreshTasks();
 		});
 	},
 
-	pollTask: function (id) {
-		const tick = () => spike.groupTestTask(id).then((task) => {
-			(task.results || []).forEach((row) => {
-				document.querySelectorAll('td[data-member]').forEach((node) => {
-					if (node.getAttribute('data-member') === row.member)
-						node.textContent = row.ok ? latencyLabel(row.latency_ms) : (row.error || _('fail'));
-				});
-			});
-			if ([ 'completed', 'failed', 'cancelled' ].includes(task.status)) {
-				ui.addNotification(null, E('p', _('Group test %s.').format(task.status)), 'info');
-				return;
-			}
-			window.setTimeout(tick, 700);
+	handleCancel: function (id) {
+		return spike.groupTestCancel(id).then((result) => {
+			const err = spike.errorText(result);
+			if (err)
+				return ui.addNotification(null, E('p', err), 'danger');
+			return this.refreshTasks();
 		});
-		return tick();
 	},
 
 	handleSaveApply: null,
