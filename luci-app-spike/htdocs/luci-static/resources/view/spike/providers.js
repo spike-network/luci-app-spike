@@ -122,6 +122,12 @@ return view.extend({
 			const updates = tasks.filter(Boolean);
 			const byId = new Map((this.tasks || []).map((task) => [ task.id, task ]));
 			let completed = false;
+			activeIds.forEach((id, index) => {
+				if (tasks[index])
+					return;
+				this.activeTaskIds.delete(id);
+				byId.delete(id);
+			});
 			updates.forEach((task) => {
 				byId.set(task.id, task);
 				if (task.status !== 'running') {

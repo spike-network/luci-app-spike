@@ -131,8 +131,12 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 | 服务 | UCI：端口、TUN/TPROXY、网关 |
 | Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |
 | Core | 按架构下载 release、校验 SHA-256、原子升级与单级回退 |
-| 组 | `group select/auto`、异步 group test |
+| 组 | 搜索、智能 hidden 展示、展开状态、`group select/auto`、可恢复异步 group test |
+| Providers | 外部资源状态、单项/全部刷新、后台任务恢复 |
+| Modules | 安装、启停、卸载 Profile module |
 | 连接 | 连接表、kill |
+| DNS | DNS 延迟、cache 查看与 flush |
+| Scripts | 脚本列表、命名/cron/临时文本执行 |
 | 诊断 | `rules/explain`、DNS query/flush、doctor、reload preview |
 | 日志 | `/var/log/spike/spike.log` 与 Control API logs |
 

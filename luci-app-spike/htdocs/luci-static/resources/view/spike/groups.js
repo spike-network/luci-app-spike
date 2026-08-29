@@ -134,6 +134,7 @@ return view.extend({
 				E('option', { 'value': 'show', 'selected': this.hiddenMode === 'show' ? '' : null }, _('Show all'))
 			]) ]),
 			E('label', [ _('Expand'), ' ', E('select', {
+				'id': 'spike-group-expand-mode',
 				'change': (ev) => {
 					this.expandMode = ev.target.value;
 					persist(EXPAND_MODE_KEY, this.expandMode);
@@ -248,6 +249,9 @@ return view.extend({
 				if (this.expandMode !== 'remember') {
 					this.expandMode = 'remember';
 					persist(EXPAND_MODE_KEY, this.expandMode);
+					const control = document.getElementById('spike-group-expand-mode');
+					if (control)
+						control.value = 'remember';
 				}
 			});
 			return details;
