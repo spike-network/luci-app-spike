@@ -13,6 +13,7 @@ PROFILE_DIR="$SPIKE_ETC/profiles"
 CACHE_DIR="/var/cache/spike"
 STATE_DIR="/var/lib/spike"
 RUNTIME_DIR="/run/spike"
+STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 LOG_DIR="/var/log/spike"
 LOG_FILE="$LOG_DIR/spike.log"
 DNS_HIJACK_PORT="5353"
@@ -240,6 +241,7 @@ boot() {
 
 start_service() {
 	prepare_dirs
+	rm -f "$STOPPING_FILE"
 	config_load "$CONF"
 
 	if [ ! -x "$PROG" ]; then
@@ -397,6 +399,9 @@ append_gateway_cidr() {
 }
 
 stop_service() {
+	prepare_dirs
+	: > "$STOPPING_FILE"
+	chmod 0600 "$STOPPING_FILE"
 	"$SPIKE_ETC/scripts/firewall.include" clear || true
 	sync_subscription_cron stop
 	log "stopped"
@@ -404,18 +409,34 @@ stop_service() {
 
 service_stopped() {
 	local effective_profile="$SPIKE_ETC/effective.conf"
+	local output="$RUNTIME_DIR/capture-recover.$$" attempts=5 recovered=0
 
-	[ -x "$PROG" ] || return 0
-	[ -f "$effective_profile" ] || return 0
+	if [ ! -x "$PROG" ] || [ ! -f "$effective_profile" ]; then
+		rm -f "$STOPPING_FILE"
+		return 0
+	fi
 
 	mkdir -p "$(dirname "$LOG_FILE")"
-	if ! "$PROG" \
-		--cache-dir "$CACHE_DIR" \
-		--state-dir "$STATE_DIR" \
-		--runtime-dir "$RUNTIME_DIR" \
-		capture-recover \
-		--file "$effective_profile" \
-		--json >>"$LOG_FILE" 2>&1; then
+	while [ "$attempts" -gt 0 ]; do
+		if "$PROG" \
+			--cache-dir "$CACHE_DIR" \
+			--state-dir "$STATE_DIR" \
+			--runtime-dir "$RUNTIME_DIR" \
+			capture-recover \
+			--file "$effective_profile" \
+			--json >"$output" 2>&1; then
+			recovered=1
+			break
+		fi
+		attempts=$((attempts - 1))
+		if [ "$attempts" -eq 0 ] || ! grep -Eq 'another Spike process owns Linux (route|TPROXY) state' "$output"; then
+			break
+		fi
+		sleep 1
+	done
+	cat "$output" >>"$LOG_FILE" 2>/dev/null || true
+	rm -f "$output" "$STOPPING_FILE"
+	if [ "$recovered" -ne 1 ]; then
 		log "capture recovery failed; inspect $LOG_FILE"
 	fi
 }

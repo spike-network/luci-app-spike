@@ -91,4 +91,28 @@ grep -F -- '--cache-dir' "$TMP/spike.log" >/dev/null
 grep -F -- 'capture-recover' "$TMP/spike.log" >/dev/null
 test ! -e "$TMP/runtime/guard.ready"
 
+: >"$TMP/firewall.log"
+: >"$TMP/spike.log"
+touch "$TMP/runtime/service-stopping"
+PATH="$TMP/bin:$PATH" \
+SPIKE_API="$TMP/spike-api" \
+SPIKE_FIREWALL="$TMP/firewall" \
+SPIKE_PROG="$TMP/spike" \
+SPIKE_EFFECTIVE_PROFILE="$TMP/effective.conf" \
+SPIKE_CACHE_DIR="$TMP/cache" \
+SPIKE_STATE_DIR="$TMP/state" \
+SPIKE_RUNTIME_DIR="$TMP/runtime" \
+SPIKE_STOPPING_FILE="$TMP/runtime/service-stopping" \
+SPIKE_GATEWAY_GUARD_READY="$TMP/runtime/guard.ready" \
+SPIKE_LOG_FILE="$TMP/log/spike.log" \
+SPIKE_GATEWAY_GUARD_ONCE=1 \
+FAKE_API_STATUS=1 \
+FAKE_PIDOF_STATUS=1 \
+FAKE_FIREWALL_LOG="$TMP/firewall.log" \
+FAKE_SPIKE_LOG="$TMP/spike.log" \
+"$ROOT/spike/files/spike-gateway-guard"
+
+[ "$(cat "$TMP/firewall.log")" = clear ]
+test ! -s "$TMP/spike.log"
+
 printf 'gateway guard tests passed\n'

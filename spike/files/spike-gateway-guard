@@ -10,6 +10,7 @@ EFFECTIVE_PROFILE="${SPIKE_EFFECTIVE_PROFILE:-/etc/spike/effective.conf}"
 CACHE_DIR="${SPIKE_CACHE_DIR:-/var/cache/spike}"
 STATE_DIR="${SPIKE_STATE_DIR:-/var/lib/spike}"
 RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
+STOPPING_FILE="${SPIKE_STOPPING_FILE:-$RUNTIME_DIR/service-stopping}"
 READY_FILE="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
 LOG_FILE="${SPIKE_LOG_FILE:-/var/log/spike/spike.log}"
 POLL_INTERVAL="${SPIKE_GATEWAY_GUARD_INTERVAL:-1}"
@@ -28,6 +29,7 @@ is_true() {
 
 gateway_enabled() {
 	local enabled gateway capture
+	[ ! -f "$STOPPING_FILE" ] || return 1
 	enabled="$(uci -q get spike.main.enabled || echo 0)"
 	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
 	capture="$(uci -q get spike.main.capture || echo none)"
@@ -67,14 +69,17 @@ recover_capture() {
 	[ -x "$PROG" ] || return 0
 	[ -f "$EFFECTIVE_PROFILE" ] || return 0
 	mkdir -p "$(dirname "$LOG_FILE")"
-	"$PROG" \
+	if "$PROG" \
 		--cache-dir "$CACHE_DIR" \
 		--state-dir "$STATE_DIR" \
 		--runtime-dir "$RUNTIME_DIR" \
 		capture-recover \
 		--file "$EFFECTIVE_PROFILE" \
-		--json >>"$LOG_FILE" 2>&1 || \
-		logger -t spike -p daemon.warning "gateway capture recovery failed"
+		--json >>"$LOG_FILE" 2>&1; then
+		return 0
+	fi
+	logger -t spike -p daemon.warning "gateway capture recovery failed"
+	return 1
 }
 
 state=unknown
@@ -111,8 +116,11 @@ while [ "$shutdown" -eq 0 ]; do
 		if pidof spike >/dev/null 2>&1; then
 			process_state=up
 		elif [ "$process_state" != down ]; then
-			process_state=down
-			recover_capture
+			if recover_capture; then
+				process_state=down
+			else
+				process_state=recovery_failed
+			fi
 		fi
 	fi
 
