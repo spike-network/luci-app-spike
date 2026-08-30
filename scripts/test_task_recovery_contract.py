@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 tasks = (ROOT / "luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js").read_text()
 providers = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/providers.js").read_text()
 operations = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/operations.js").read_text()
+groups = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/groups.js").read_text()
 
 assert "MAX_PROVIDER_TASKS = 20" in tasks
 assert "providerRefreshIds" in tasks
@@ -16,5 +17,9 @@ assert "spike.groupTestTasks(100)" in operations
 assert "spike.providerRefreshTask(id)" in operations
 assert "Background tasks" in operations
 assert "Core-owned tests and refreshes continue" in operations
+assert "taskDisplaySignature" in groups
+assert "taskResultSignature" in groups
+assert "if (displayChanged)" in groups
+assert "if (resultsChanged)" in groups
 
 print("ok  background task recovery contract")

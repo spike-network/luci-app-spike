@@ -103,6 +103,39 @@ function terminal(status) {
 	return [ 'completed', 'failed', 'cancelled' ].includes(status);
 }
 
+function displayedTasks(tasks) {
+	return (tasks || []).slice().sort((a, b) => b.id - a.id).slice(0, 20);
+}
+
+function taskDisplaySignature(tasks) {
+	return JSON.stringify(displayedTasks(tasks).map((task) => [
+		task.id,
+		task.group || '',
+		task.status || '',
+		task.completed || 0,
+		task.total || 0
+	]));
+}
+
+function latestTaskResults(tasks) {
+	const results = new Map();
+	(tasks || []).slice().sort((a, b) => a.id - b.id).forEach((task) => {
+		(task.results || []).forEach((result) => results.set(task.group + '\0' + result.member, result));
+	});
+	return results;
+}
+
+function taskResultSignature(tasks) {
+	return JSON.stringify(Array.from(latestTaskResults(tasks).entries())
+		.sort(([left], [right]) => left.localeCompare(right))
+		.map(([key, result]) => [
+			key,
+			!!result.ok,
+			result.latency_ms ?? null,
+			result.error || ''
+		]));
+}
+
 return view.extend({
 	load: function () {
 		return Promise.all([
@@ -114,6 +147,8 @@ return view.extend({
 	render: function (data) {
 		this.groups = data[0]?.groups || [];
 		this.tasks = data[1]?.tasks || [];
+		this.renderedTaskSignature = taskDisplaySignature(this.tasks);
+		this.renderedResultSignature = taskResultSignature(this.tasks);
 		this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, [ 'hide', 'smart', 'show' ], 'hide');
 		this.expandMode = storageChoice(
 			EXPAND_MODE_KEY,
@@ -179,7 +214,7 @@ return view.extend({
 	renderTasks: function () {
 		if (!this.taskBox)
 			return;
-		const rows = (this.tasks || []).slice().sort((a, b) => b.id - a.id).slice(0, 20);
+		const rows = displayedTasks(this.tasks);
 		const table = E('table', { 'class': 'table spike-data-table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Task')),
@@ -212,10 +247,7 @@ return view.extend({
 			return;
 		const groups = searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query);
 		const activeSearch = !!String(this.query || '').trim();
-		const taskResults = new Map();
-		(this.tasks || []).slice().sort((a, b) => a.id - b.id).forEach((task) => {
-			(task.results || []).forEach((result) => taskResults.set(task.group + '\0' + result.member, result));
-		});
+		const taskResults = latestTaskResults(this.tasks);
 		const cards = groups.map((group) => {
 			const remembered = this.expanded[group.name];
 			const open = activeSearch || this.expandMode === 'expand-all' ||
@@ -294,9 +326,20 @@ return view.extend({
 
 	refreshTasks: function () {
 		return spike.groupTestTasks(100).then((result) => {
-			this.tasks = result?.tasks || [];
-			this.renderTasks();
-			this.renderGroups();
+			const tasks = result?.tasks || [];
+			const nextTaskSignature = taskDisplaySignature(tasks);
+			const nextResultSignature = taskResultSignature(tasks);
+			const displayChanged = nextTaskSignature !== this.renderedTaskSignature;
+			const resultsChanged = nextResultSignature !== this.renderedResultSignature;
+
+			this.tasks = tasks;
+			this.renderedTaskSignature = nextTaskSignature;
+			this.renderedResultSignature = nextResultSignature;
+
+			if (displayChanged)
+				this.renderTasks();
+			if (resultsChanged)
+				this.renderGroups();
 		}).catch(() => null);
 	},
 
