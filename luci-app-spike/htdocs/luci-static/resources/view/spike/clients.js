@@ -93,6 +93,7 @@ return view.extend({
 			),
 			E('div', { 'class': 'cbi-section' }, rows.length ? [ table ] : [ E('p', _('No LAN client metadata is available yet.')) ])
 		]);
+		spike.decorate(body);
 		return body;
 	},
 

@@ -142,6 +142,7 @@ return view.extend({
 				operations.length ? operationTable(operations) : E('p', _('No operation history.'))
 			])
 		]);
+		spike.decorate(body);
 		if (transitioning) {
 			poll.add(() => spike.applyStatus(current.operation_id || '').then((next) => {
 				if (next.result !== 'running')

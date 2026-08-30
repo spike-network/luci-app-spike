@@ -37,6 +37,7 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button-negative', 'click': ui.createHandlerFn(this, 'handleFlush') }, _('Flush cache'))
 			])
 		]);
+		spike.decorate(body);
 		this.resultBox = E('pre', { 'class': 'spike-json-output' });
 		this.cacheBox = E('div', { 'class': 'cbi-section' }, [ E('h3', _('DNS cache')), cacheTable(data?.dnsCache || []) ]);
 		body.appendChild(this.resultBox);

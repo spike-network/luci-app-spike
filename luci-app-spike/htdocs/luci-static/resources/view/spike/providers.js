@@ -39,6 +39,7 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button-neutral', 'click': ui.createHandlerFn(this, 'reloadInventory') }, _('Refresh status'))
 			])
 		]);
+		spike.decorate(body);
 		this.taskBox = E('div', { 'class': 'cbi-section' });
 		this.providerBox = E('div', { 'class': 'cbi-section' });
 		body.appendChild(this.taskBox);

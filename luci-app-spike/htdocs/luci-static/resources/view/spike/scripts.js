@@ -46,6 +46,7 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleText') }, _('Evaluate text'))
 			])
 		]);
+		spike.decorate(body);
 		this.output = E('pre', { 'class': 'spike-json-output' });
 		body.appendChild(this.output);
 		return body;

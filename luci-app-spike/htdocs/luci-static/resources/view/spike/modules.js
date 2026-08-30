@@ -26,6 +26,7 @@ return view.extend({
 				])
 			])
 		]);
+		spike.decorate(body);
 		this.listBox = E('div', { 'class': 'cbi-section' });
 		body.appendChild(this.listBox);
 		this.renderModules();
