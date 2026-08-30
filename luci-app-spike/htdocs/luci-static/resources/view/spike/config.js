@@ -47,8 +47,8 @@ return view.extend({
 			const key = value.substring(0, separator).trim();
 			if (!/^[A-Za-z0-9_-]+$/.test(key) || /[\r\n\t]/.test(value))
 				return _('The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line.');
-			if ([ 'http-listen', 'http-listen-port', 'socks5-listen', 'socks-port', 'socks5-port' ].includes(key.toLowerCase()))
-				return _('This listener option is managed by the dedicated fields below.');
+			if ([ 'http-listen', 'http-listen-port', 'socks5-listen', 'socks-port', 'socks5-port', 'always-real-ip' ].includes(key.toLowerCase()))
+				return _('This option is managed by a dedicated field below.');
 			return true;
 		};
 
@@ -85,6 +85,15 @@ return view.extend({
 		capture.value('none', _('Explicit proxy only'));
 		capture.value('tun', _('TUN'));
 		capture.value('tproxy', _('TPROXY'));
+
+		const dnsMode = s.option(form.ListValue, 'dns_mode', _('DNS response mode'),
+			_('Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing.'));
+		dnsMode.value('profile', _('Profile default'));
+		dnsMode.value('fake-ip', _('Fake IP'));
+		dnsMode.value('redir-host', _('Redir host'));
+		dnsMode.default = 'profile';
+		dnsMode.depends('capture', 'tun');
+		dnsMode.depends('capture', 'tproxy');
 
 		const tunName = s.option(form.Value, 'tun_name', _('TUN name'));
 		tunName.depends('capture', 'tun');

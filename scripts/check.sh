@@ -26,6 +26,10 @@ check_sh() {
 	fi
 }
 
+check_sh "$ROOT/scripts/test-dns-mode.sh"
+"$ROOT/scripts/test-dns-mode.sh"
+echo "ok  DNS mode tests"
+
 check_sh "$ROOT/spike/files/spike.init"
 check_sh "$ROOT/spike/files/spike-ctl"
 check_sh "$ROOT/spike/files/spike-api"

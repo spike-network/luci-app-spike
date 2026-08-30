@@ -121,6 +121,8 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 
 Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0` 并 redirect DNS。TPROXY managed 的 capture 与 DNS redirect 均由 Spike 自己的 owner-scoped table 负责，LuCI 不重复创建规则。
 
+TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip`。选择 **Fake IP** 会只在运行时副本移除该键；选择 **Redir host** 会注入 `always-real-ip = *`，让客户端取得真实地址，同时由 Core 保存短期、按客户端隔离的域名映射。上传或订阅得到的原始 Profile 始终不被修改。
+
 公开 listener 必须带 `--proxy-auth` 或 Profile 里的 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
 
 ## LuCI 页面

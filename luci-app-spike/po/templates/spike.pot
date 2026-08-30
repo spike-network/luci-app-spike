@@ -24,6 +24,24 @@ msgstr ""
 
 msgid "Log"
 msgstr ""
+
+msgid "DNS response mode"
+msgstr ""
+
+msgid "Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing."
+msgstr ""
+
+msgid "Profile default"
+msgstr ""
+
+msgid "Fake IP"
+msgstr ""
+
+msgid "Redir host"
+msgstr ""
+
+msgid "This option is managed by a dedicated field below."
+msgstr ""
 msgid "Session pools"
 msgstr ""
 

@@ -539,6 +539,24 @@ msgstr "请求失败"
 
 msgid "Grant access to Spike procedures"
 msgstr "允许访问 Spike 相关接口"
+
+msgid "DNS response mode"
+msgstr "DNS 响应模式"
+
+msgid "Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing."
+msgstr "Profile 默认值会保留活动 Profile 中的 always-real-ip。Fake IP 会从运行时副本中移除该配置。Redir host 返回真实地址，并为透明路由维护按客户端隔离的域名映射。"
+
+msgid "Profile default"
+msgstr "Profile 默认值"
+
+msgid "Fake IP"
+msgstr "Fake IP"
+
+msgid "Redir host"
+msgstr "Redir host"
+
+msgid "This option is managed by a dedicated field below."
+msgstr "该选项由下方专用字段管理。"
 msgid "Session pools"
 msgstr "会话池"
 

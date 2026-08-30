@@ -82,7 +82,7 @@ append_general_override() {
 	esac
 	lower="$(printf '%s' "$key" | tr 'A-Z' 'a-z')"
 	case "$lower" in
-	http-listen|http-listen-port|socks5-listen|socks-port|socks5-port)
+	http-listen|http-listen-port|socks5-listen|socks-port|socks5-port|always-real-ip)
 		GENERAL_OVERRIDE_INVALID=1
 		return 0
 		;;
@@ -108,19 +108,27 @@ build_general_overrides() {
 # proxy-auth is set. Inject the dedicated redirected DNS listener for capture.
 prepare_run_profile() {
 	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
-	local strip_re inject_lan=1 inject_dns=0 overrides="$RUNTIME_DIR/general-overrides.$$"
+	local strip_re inject_lan=1 inject_dns=0 dns_mode=profile overrides="$RUNTIME_DIR/general-overrides.$$"
 
 	prepare_dirs
 	rm -f "$RUNTIME_DIR/profile.conf"
 
 	[ -n "$auth" ] && inject_lan=0
 	case "$capture" in
-	tun|tproxy) inject_dns=1 ;;
+	tun|tproxy)
+		inject_dns=1
+		dns_mode="$(uci -q get spike.main.dns_mode 2>/dev/null || echo profile)"
+		case "$dns_mode" in
+		profile|fake-ip|redir-host) ;;
+		*) dns_mode=profile ;;
+		esac
+		;;
 	esac
 
 	strip_re='^[[:space:]]*(http-listen|http-listen-port|socks5-listen|socks-port|socks5-port'
 	[ "$inject_lan" = 1 ] && strip_re="${strip_re}|proxy-restricted-to-lan|allow-wifi-access"
 	[ "$inject_dns" = 1 ] && strip_re="${strip_re}|hijack-dns"
+	[ "$inject_dns" = 1 ] && [ "$dns_mode" != profile ] && strip_re="${strip_re}|always-real-ip"
 	strip_re="${strip_re})[[:space:]]*="
 
 	build_general_overrides "$overrides" || {
@@ -130,7 +138,7 @@ prepare_run_profile() {
 	}
 
 	if ! grep -viE "$strip_re" "$src" 2>/dev/null |
-		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
+		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_mode="$dns_mode" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
 			function emit_general(    i, lower) {
 				if (inserted == 1)
 					return
@@ -140,6 +148,8 @@ prepare_run_profile() {
 						continue
 					if (inject_dns == 1 && lower == "hijack-dns")
 						continue
+					if (inject_dns == 1 && dns_mode != "profile" && lower == "always-real-ip")
+						continue
 					print override_key[i] " = " override_value[i]
 				}
 				if (inject_lan == 1) {
@@ -148,6 +158,8 @@ prepare_run_profile() {
 				}
 				if (inject_dns == 1)
 					print "hijack-dns = *:" dns_hijack_port ",[::]:" dns_hijack_port
+				if (inject_dns == 1 && dns_mode == "redir-host")
+					print "always-real-ip = *"
 				inserted = 1
 			}
 			BEGIN {
