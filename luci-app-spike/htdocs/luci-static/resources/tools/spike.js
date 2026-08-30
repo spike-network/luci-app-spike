@@ -23,6 +23,7 @@ const callApplySubmit = declareSpike('apply_submit', ['action']);
 const callApplyReserve = declareSpike('apply_reserve');
 const callApplyConfirm = declareSpike('apply_confirm', ['id']);
 const callApplyStatus = declareSpike('apply_status', ['id']);
+const callApplyHistory = declareSpike('apply_history', ['limit']);
 const callConfigurationDiff = declareSpike('configuration_diff');
 const callCoreStatus = declareSpike('core_status');
 const callCoreInstall = declareSpike('core_install', ['version']);
@@ -152,6 +153,7 @@ return baseclass.extend({
 	applyReserve: function () { return callApplyReserve(); },
 	applyConfirm: function (id) { return callApplyConfirm(id || ''); },
 	applyStatus: function (id) { return callApplyStatus(id || ''); },
+	applyHistory: function (limit) { return callApplyHistory(String(limit || 20)); },
 	configurationDiff: function () { return callConfigurationDiff(); },
 	coreStatus: function () { return callCoreStatus(); },
 	coreInstall: function (version) { return callCoreInstall(version || ''); },

@@ -128,6 +128,7 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 | 页面 | 对应能力 |
 |------|----------|
 | 状态 | 启停、版本、listener、指标、outbound mode |
+| Operations | 全局事务锁、当前 phase、配置一致性和最近 20 次操作 |
 | 服务 | UCI：端口、TUN/TPROXY、网关 |
 | Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |
 | Core | 按架构下载 release、校验 SHA-256、原子升级与单级回退 |

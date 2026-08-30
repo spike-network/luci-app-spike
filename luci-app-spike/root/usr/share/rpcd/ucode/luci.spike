@@ -384,6 +384,19 @@ const methods = {
 		}
 	},
 
+	apply_history: {
+		args: { limit: '20' },
+		call: function (request) {
+			let limit = int(req_args(request).limit || 20) || 20;
+			limit = max(1, min(limit, 50));
+			const result = run(SPIKE_APPLY + ' history ' + limit);
+			const parsed = parse_json_output(result.stdout, result.code);
+			if (result.code != 0)
+				parsed.exit_code = result.code;
+			return parsed;
+		}
+	},
+
 	configuration_diff: {
 		call: function () {
 			return configuration_diff();

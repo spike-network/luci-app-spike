@@ -1246,6 +1246,31 @@ status_operation() {
 	cat "$OPERATIONS_DIR/$id/state.json"
 }
 
+history_operations() {
+	local limit="${1:-20}" dir first=1 emitted=0
+	case "$limit" in
+	*[!0-9]*|"")
+		printf '%s\n' '{"ok":false,"error":"invalid history limit"}'
+		exit 2
+		;;
+	esac
+	[ "$limit" -gt 0 ] || limit=1
+	[ "$limit" -le 50 ] || limit=50
+	prepare_dirs
+	printf '%s' '{"ok":true,"operations":['
+	for dir in $(printf '%s\n' "$OPERATIONS_DIR"/[0-9]* | sort -r); do
+		[ -f "$dir/state.json" ] || continue
+		[ "$emitted" -lt "$limit" ] || break
+		if [ "$first" -eq 0 ]; then
+			printf ','
+		fi
+		cat "$dir/state.json"
+		first=0
+		emitted=$((emitted + 1))
+	done
+	printf '],"limit":%s}\n' "$limit"
+}
+
 case "${1:-}" in
 submit)
 	shift
@@ -1254,6 +1279,10 @@ submit)
 status)
 	shift
 	status_operation "$@"
+	;;
+history)
+	shift
+	history_operations "$@"
 	;;
 confirm)
 	shift
@@ -1264,7 +1293,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | confirm operation-id" >&2
+	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | confirm operation-id" >&2
 	exit 2
 	;;
 esac

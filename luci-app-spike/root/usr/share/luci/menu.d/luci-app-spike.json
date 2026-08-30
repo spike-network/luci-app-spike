@@ -18,6 +18,14 @@
 			"path": "spike/status"
 		}
 	},
+	"admin/services/spike/operations": {
+		"title": "Operations",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "spike/operations"
+		}
+	},
 	"admin/services/spike/config": {
 		"title": "Service",
 		"order": 20,
