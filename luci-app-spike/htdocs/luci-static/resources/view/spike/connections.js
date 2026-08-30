@@ -13,6 +13,16 @@ function duration(ms) {
 	return '%dm %ds'.format(Math.floor(ms / 60000), Math.round((ms % 60000) / 1000));
 }
 
+function decisionTrace(row) {
+	const trace = row.decision_trace;
+	if (!trace)
+		return '—';
+	const chain = Array.isArray(trace.route?.policy_chain) ? trace.route.policy_chain.join(' → ') : (trace.rule_policy || '—');
+	const addresses = Array.isArray(trace.dns?.addresses) && trace.dns.addresses.length ? ' (%s)'.format(trace.dns.addresses.join(', ')) : '';
+	const underlying = Array.isArray(trace.route?.underlying_chain) && trace.route.underlying_chain.length ? ' · %s %s'.format(_('underlying'), trace.route.underlying_chain.join(' → ')) : '';
+	return '%s · DNS %s%s · %s%s'.format(trace.rule || _('unknown rule'), trace.dns?.mode || _('unknown'), addresses, chain, underlying);
+}
+
 function renderTable(title, rows, killable) {
 	const table = E('table', { 'class': 'table spike-data-table' });
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
@@ -20,6 +30,7 @@ function renderTable(title, rows, killable) {
 		E('th', { 'class': 'th' }, _('Peer')),
 		E('th', { 'class': 'th' }, _('Host')),
 		E('th', { 'class': 'th' }, _('Policy')),
+		E('th', { 'class': 'th' }, _('Decision')),
 		E('th', { 'class': 'th' }, _('Kind')),
 		E('th', { 'class': 'th' }, _('Duration')),
 		E('th', { 'class': 'th' }, _('Status')),
@@ -28,7 +39,7 @@ function renderTable(title, rows, killable) {
 
 	if (!rows.length) {
 		table.appendChild(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td', 'colspan': 8 }, _('None'))
+			E('td', { 'class': 'td', 'colspan': 9 }, _('None'))
 		]));
 	}
 
@@ -38,6 +49,7 @@ function renderTable(title, rows, killable) {
 			E('td', { 'class': 'td' }, row.peer || '—'),
 			E('td', { 'class': 'td' }, '%s:%s'.format(row.host || '', row.port || '')),
 			E('td', { 'class': 'td' }, row.policy || '—'),
+			E('td', { 'class': 'td' }, decisionTrace(row)),
 			E('td', { 'class': 'td' }, row.kind || '—'),
 			E('td', { 'class': 'td' }, duration(row.duration_ms)),
 			E('td', { 'class': 'td' }, row.ok === false ? (row.error || _('failed')) : _('ok')),
