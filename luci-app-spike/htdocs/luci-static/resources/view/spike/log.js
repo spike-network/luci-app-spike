@@ -29,6 +29,17 @@ function isProblem(entry) {
 	return level === 'warn' || level === 'error' || entry.fields?.error != null;
 }
 
+function filterFileLog(content, keyword, exclude) {
+	const source = String(content || '');
+	if (!keyword)
+		return source;
+
+	return source.split(/\r?\n/).filter(function (line) {
+		const matched = line.toLowerCase().includes(keyword);
+		return exclude ? !matched : matched;
+	}).join('\n');
+}
+
 function fieldMatches(entry, names, needle) {
 	if (!needle)
 		return true;
@@ -200,6 +211,9 @@ return view.extend({
 			return;
 		const keyword = (keywordNode?.value || '').trim().toLowerCase();
 		const exclude = matchNode?.value === 'exclude';
+		const fileOutput = document.getElementById('spike-file-log');
+		if (fileOutput)
+			fileOutput.value = filterFileLog(this.fileLog, keyword, exclude);
 		const level = levelNode?.value || 'all';
 		const status = statusNode?.value || 'all';
 		const connection = (connectionNode?.value || '').trim().toLowerCase();
@@ -235,8 +249,9 @@ return view.extend({
 		return this.load().then((data) => {
 			const file = document.getElementById('spike-file-log');
 			const api = document.getElementById('spike-api-log');
+			this.fileLog = data[0]?.content || '';
 			if (file)
-				file.value = data[0]?.content || '';
+				file.value = this.fileLog;
 			if (api)
 				this.apiLog = data[1]?.entries || [];
 			this.handleFilter();
