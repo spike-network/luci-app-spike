@@ -68,6 +68,10 @@ const callScriptEvaluate = declareSpike('script_evaluate', ['mode', 'name', 'scr
 const callRuleMatch = declareSpike('rule_match', [
 	'host', 'port', 'protocol', 'source_ip', 'in_port', 'destination_ip'
 ]);
+const callRouteExplain = declareSpike('route_explain', [
+	'host', 'port', 'protocol', 'source_ip', 'source_port', 'in_port',
+	'destination_ip', 'process_name', 'process_path', 'process_cgroup'
+]);
 const callLogs = declareSpike('logs', ['limit']);
 const callDoctor = declareSpike('doctor', ['gateway']);
 const callCheck = declareSpike('check', ['name']);
@@ -242,6 +246,15 @@ return baseclass.extend({
 	},
 	ruleMatch: function (host, port, protocol, sourceIp, inPort, destIp) {
 		return callRuleMatch(host, String(port || 443), protocol || 'TCP', sourceIp || '', inPort || '', destIp || '');
+	},
+	routeExplain: function (context) {
+		const value = context || {};
+		return callRouteExplain(
+			value.host || '', String(value.port || 443), value.protocol || 'TCP',
+			value.source_ip || '', String(value.source_port || ''), String(value.in_port || ''),
+			value.destination_ip || '', value.process_name || '', value.process_path || '',
+			value.process_cgroup || ''
+		);
 	},
 	logs: function (limit) { return callLogs(String(limit || 80)); },
 	doctor: function (gateway) { return callDoctor(!!gateway); },

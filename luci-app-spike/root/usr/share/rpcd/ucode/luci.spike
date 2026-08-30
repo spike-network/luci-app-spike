@@ -823,6 +823,38 @@ const methods = {
 		}
 	},
 
+	route_explain: {
+		args: {
+			host: '', port: '443', protocol: 'TCP', source_ip: '', source_port: '',
+			in_port: '', destination_ip: '', process_name: '', process_path: '', process_cgroup: ''
+		},
+		call: function (request) {
+			const args = req_args(request);
+			const host = sprintf('%s', args.host || '');
+			const port = int(args.port || 443) || 443;
+			if (host == '' || length(host) > 253 || match(host, /[\r\n\t]/))
+				return { ok: false, error: 'invalid route host' };
+			if (port < 1 || port > 65535)
+				return { ok: false, error: 'invalid route port' };
+			const body = {
+				host,
+				port,
+				protocol: sprintf('%s', args.protocol || 'TCP')
+			};
+			for (let key in [ 'source_ip', 'destination_ip', 'process_name', 'process_path', 'process_cgroup' ]) {
+				const value = sprintf('%s', args[key] || '');
+				if (value != '')
+					body[key] = value;
+			}
+			for (let key in [ 'source_port', 'in_port' ]) {
+				const value = int(args[key] || 0) || 0;
+				if (value > 0 && value <= 65535)
+					body[key] = value;
+			}
+			return call_api('POST', '/spike/rules/explain', body);
+		}
+	},
+
 	logs: {
 		args: { limit: '80' },
 		call: function (request) {

@@ -8,6 +8,81 @@ function pre(value) {
 		typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 }
 
+function table(headers, rows) {
+	const node = E('table', { 'class': 'table spike-data-table' }, [
+		E('tr', { 'class': 'tr table-titles' }, headers.map((header) => E('th', { 'class': 'th' }, header)))
+	]);
+	(rows || []).forEach((row, index) => node.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) },
+		row.map((value) => E('td', { 'class': 'td' }, value == null || value === '' ? '—' : String(value))))));
+	return node;
+}
+
+function renderRoute(result) {
+	if (!result?.ok)
+		return pre(result);
+	const resolution = result.resolution || {};
+	return E('div', { 'class': 'spike-diagnostic-result' }, [
+		E('h4', '%s → %s'.format(result.matched_rule?.id || _('Rule'), result.rule_policy || '—')),
+		table([ _('Field'), _('Value') ], [
+			[ _('Rule type'), result.matched_rule?.kind ],
+			[ _('Rule value'), result.matched_rule?.value ],
+			[ _('Resolved IP'), result.matched_rule?.resolved_ip ],
+			[ _('Policy chain'), (resolution.policy_chain || []).join(' → ') ],
+			[ _('Final node'), resolution.final_node ],
+			[ _('Outbound type'), resolution.outbound_type || resolution.builtin_action ],
+			[ _('Underlying'), (resolution.underlying_chain || []).join(' → ') ],
+			[ _('Resolution error'), resolution.error ]
+		]),
+		(resolution.groups || []).length ? E('div', [
+			E('h4', _('Group decisions')),
+			table([ _('Group'), _('Type'), _('Selected'), _('Stage'), _('Basis') ],
+				resolution.groups.map((group) => [ group.name, group.kind, group.selected, group.stage, group.basis ]))
+		]) : ''
+	]);
+}
+
+function renderDns(result) {
+	if (!result?.ok)
+		return pre(result);
+	return E('div', { 'class': 'spike-diagnostic-result' }, [
+		E('h4', '%s %s'.format(result.name || '', result.qtype || '')),
+		table([ _('Mode'), _('Source'), _('Cached'), _('Addresses') ], [[
+			result.mode, result.source, result.cached ? _('Yes') : _('No'), (result.addresses || []).join(', ')
+		]]),
+		(result.steps || []).length ? table([ _('DNS stage'), _('Status'), _('Latency') ],
+			result.steps.map((step) => [ step.stage, step.status, '%d ms'.format(step.latency_ms || 0) ])) : ''
+	]);
+}
+
+function renderDoctor(result) {
+	if (!result?.checks)
+		return pre(result);
+	return E('div', { 'class': 'spike-diagnostic-result' }, [
+		E('h4', _('Doctor: %d passed, %d warnings, %d failures').format(
+			result.summary?.passed || 0, result.summary?.warnings || 0, result.summary?.failures || 0
+		)),
+		table([ _('Check'), _('Category'), _('Status'), _('Summary'), _('Remediation') ],
+			result.checks.map((check) => [
+				check.id, check.category, check.status, check.summary,
+				(check.remediation || []).join(' · ')
+			]))
+	]);
+}
+
+function renderReload(result) {
+	if (!result?.classification)
+		return pre(result);
+	const changes = [
+		...(result.hot_applied || []).map((change) => [ change.field, change.before, change.after, _('Hot applied') ]),
+		...(result.restart_required || []).map((change) => [ change.field, change.before, change.after, _('Restart required') ])
+	];
+	return E('div', { 'class': 'spike-diagnostic-result' }, [
+		E('h4', _('Reload classification: %s').format(result.classification)),
+		changes.length ? table([ _('Field'), _('Before'), _('After'), _('Action') ], changes) : E('p', _('No effective runtime changes.')),
+		(result.errors || []).length ? table([ _('Code'), _('Error') ], result.errors.map((error) => [ error.code, error.message ])) : ''
+	]);
+}
+
 return view.extend({
 	render: function () {
 		const box = E('div', { 'class': 'cbi-map spike-diagnostics' }, [
@@ -32,6 +107,15 @@ return view.extend({
 						'class': 'btn cbi-button-apply',
 						'click': ui.createHandlerFn(this, 'handleExplain')
 					}, _('Explain'))
+				]),
+				E('details', { 'class': 'spike-diagnostic-context' }, [
+					E('summary', _('Advanced request context')),
+					E('div', { 'class': 'spike-tool-row' }, [
+						E('input', { 'id': 'diag-src-port', 'placeholder': _('source port'), 'style': 'width:8em;margin-right:8px' }),
+						E('input', { 'id': 'diag-in-port', 'placeholder': _('inbound port'), 'style': 'width:8em;margin-right:8px' }),
+						E('input', { 'id': 'diag-dest-ip', 'placeholder': _('destination IP'), 'style': 'width:12em;margin-right:8px' }),
+						E('input', { 'id': 'diag-process', 'placeholder': _('process name'), 'style': 'width:12em' })
+					])
 				]),
 				E('div', { 'id': 'diag-explain-out' })
 			]),
@@ -96,10 +180,17 @@ return view.extend({
 		const port = document.getElementById('diag-port').value.trim();
 		const proto = document.getElementById('diag-proto').value;
 		const src = document.getElementById('diag-src').value.trim();
+		const srcPort = document.getElementById('diag-src-port').value.trim();
+		const inPort = document.getElementById('diag-in-port').value.trim();
+		const destIp = document.getElementById('diag-dest-ip').value.trim();
+		const processName = document.getElementById('diag-process').value.trim();
 		const out = document.getElementById('diag-explain-out');
 		out.replaceChildren(E('p', _('Querying…')));
-		return spike.ruleMatch(host, port, proto, src).then((result) => {
-			out.replaceChildren(pre(result));
+		return spike.routeExplain({
+			host, port, protocol: proto, source_ip: src, source_port: srcPort,
+			in_port: inPort, destination_ip: destIp, process_name: processName
+		}).then((result) => {
+			out.replaceChildren(renderRoute(result));
 		});
 	},
 
@@ -110,7 +201,7 @@ return view.extend({
 		const out = document.getElementById('diag-dns-out');
 		out.replaceChildren(E('p', _('Querying…')));
 		return spike.dnsQuery(name, qtype, client).then((result) => {
-			out.replaceChildren(pre(result));
+			out.replaceChildren(renderDns(result));
 		});
 	},
 
@@ -137,13 +228,13 @@ return view.extend({
 		const gateway = document.getElementById('diag-gateway').checked;
 		const out = document.getElementById('diag-misc-out');
 		out.replaceChildren(E('p', _('Running doctor…')));
-		return spike.doctor(gateway).then((result) => out.replaceChildren(pre(result)));
+		return spike.doctor(gateway).then((result) => out.replaceChildren(renderDoctor(result)));
 	},
 
 	handlePreview: function () {
 		const out = document.getElementById('diag-misc-out');
 		out.replaceChildren(E('p', _('Previewing…')));
-		return spike.reloadPreview().then((result) => out.replaceChildren(pre(result)));
+		return spike.reloadPreview().then((result) => out.replaceChildren(renderReload(result)));
 	},
 
 	handleProviders: function () {
