@@ -64,8 +64,9 @@ ssh_ow() {
 
 rsync_ow() {
 	# Dropbear has no SFTP; rsync still works over ssh exec.
-	# Do not pass --delete against /.
-	rsync -a -e "$SSH_WRAP" "$@"
+	# Do not preserve staging root ownership or mode onto `/`, and do not pass
+	# --delete against the target filesystem.
+	rsync -rlt --omit-dir-times -e "$SSH_WRAP" "$@"
 }
 
 STAGE="$(mktemp -d)"
