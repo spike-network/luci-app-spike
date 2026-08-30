@@ -205,6 +205,7 @@
 .spike-dashboard > .spike-controls { grid-column: 1 / -1; border-top-color: var(--spike-cyan); }
 .spike-dashboard > .spike-listeners { grid-column: span 5; }
 .spike-dashboard > .spike-runtime { grid-column: span 7; border-top-color: var(--spike-lime); }
+.spike-dashboard > .spike-session-pools-section { grid-column: 1 / -1; min-width: 0; }
 
 .spike-status-pill,
 .spike-selected-pill {
