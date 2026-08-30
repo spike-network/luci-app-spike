@@ -586,6 +586,35 @@ const methods = {
 		}
 	},
 
+	devices: {
+		call: function () {
+			return call_api('GET', '/spike/devices');
+		}
+	},
+
+	device_set: {
+		args: { mac: '', name: '' },
+		call: function (request) {
+			const mac = sprintf('%s', req_args(request).mac || '');
+			const name = sprintf('%s', req_args(request).name || '');
+			if (!match(mac, /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/))
+				return { ok: false, error: 'invalid MAC address' };
+			if (name == '' || length(name) > 64 || match(name, /[\r\n\t]/))
+				return { ok: false, error: 'invalid device name' };
+			return call_api('PUT', '/spike/devices/' + mac, { name });
+		}
+	},
+
+	device_clear: {
+		args: { mac: '' },
+		call: function (request) {
+			const mac = sprintf('%s', req_args(request).mac || '');
+			if (!match(mac, /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/))
+				return { ok: false, error: 'invalid MAC address' };
+			return call_api('DELETE', '/spike/devices/' + mac);
+		}
+	},
+
 	connection_kill: {
 		args: { id: '0' },
 		call: function (request) {

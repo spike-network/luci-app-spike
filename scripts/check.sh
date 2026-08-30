@@ -9,6 +9,8 @@ python3 "$ROOT/scripts/test_control_api_contract.py"
 echo "ok  Control API contract"
 python3 "$ROOT/scripts/test_gateway_contract.py"
 echo "ok  gateway UI contract"
+python3 "$ROOT/scripts/test_clients_contract.py"
+echo "ok  LAN clients contract"
 
 check_sh() {
 	if ! sh -n "$1"; then

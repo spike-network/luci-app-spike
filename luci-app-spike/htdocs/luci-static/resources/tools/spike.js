@@ -43,6 +43,9 @@ const callGroupTestTasks = declareSpike('group_test_tasks', ['limit']);
 const callGroupTestCancel = declareSpike('group_test_cancel', ['id']);
 const callConnections = declareSpike('connections');
 const callConnectionKill = declareSpike('connection_kill', ['id']);
+const callDevices = declareSpike('devices');
+const callDeviceSet = declareSpike('device_set', ['mac', 'name']);
+const callDeviceClear = declareSpike('device_clear', ['mac']);
 const callOutbound = declareSpike('outbound');
 const callOutboundSet = declareSpike('outbound_set', ['mode', 'policy']);
 const callPolicies = declareSpike('policies');
@@ -213,6 +216,9 @@ return baseclass.extend({
 	groupTestCancel: function (id) { return callGroupTestCancel(String(id)); },
 	connections: function () { return callConnections(); },
 	connectionKill: function (id) { return callConnectionKill(String(id)); },
+	devices: function () { return callDevices(); },
+	deviceSet: function (mac, name) { return callDeviceSet(mac, name); },
+	deviceClear: function (mac) { return callDeviceClear(mac); },
 	outbound: function () { return callOutbound(); },
 	outboundSet: function (mode, policy) { return callOutboundSet(mode, policy || ''); },
 	policies: function () { return callPolicies(); },

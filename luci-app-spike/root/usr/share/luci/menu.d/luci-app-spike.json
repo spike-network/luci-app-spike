@@ -90,6 +90,14 @@
 			"path": "spike/connections"
 		}
 	},
+	"admin/services/spike/clients": {
+		"title": "LAN Clients",
+		"order": 52,
+		"action": {
+			"type": "view",
+			"path": "spike/clients"
+		}
+	},
 	"admin/services/spike/diagnostics": {
 		"title": "Diagnostics",
 		"order": 60,
