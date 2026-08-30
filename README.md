@@ -141,7 +141,7 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 | DNS | DNS 延迟、cache 查看与 flush |
 | Scripts | 脚本列表、命名/cron/临时文本执行 |
 | 诊断 | 结构化 `rules/explain`、DNS stages、doctor remediation、reload classification |
-| 日志 | `/var/log/spike/spike.log` 与 Control API logs |
+| 日志 | 文件/API 日志、connection/client/policy 关联筛选、脱敏支持包 |
 
 ### Core 升级与回退
 

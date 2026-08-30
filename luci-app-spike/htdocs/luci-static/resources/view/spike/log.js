@@ -29,6 +29,49 @@ function isProblem(entry) {
 	return level === 'warn' || level === 'error' || entry.fields?.error != null;
 }
 
+function fieldMatches(entry, names, needle) {
+	if (!needle)
+		return true;
+	const fields = entry.fields || {};
+	return names.some((name) => fields[name] != null &&
+		String(fields[name]).toLowerCase().includes(needle));
+}
+
+function redactText(value) {
+	return String(value)
+		.replace(/\b(?:Bearer|Basic)\s+[^\s,;]+/gi, '<authorization>')
+		.replace(/\b(?:token|password|passwd|secret|psk|credential)=([^\s&]+)/gi, (raw) =>
+			raw.slice(0, raw.indexOf('=')) + '=<redacted>')
+		.replace(/https?:\/\/[^\s"'<>]+/gi, (raw) => {
+			try {
+				const parsed = new URL(raw);
+				return '%s//%s/<redacted>'.format(parsed.protocol, parsed.host);
+			}
+			catch (err) {
+				return '<url>';
+			}
+		})
+		.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, '<uuid>')
+		.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>');
+}
+
+function redact(value, key) {
+	if (/(?:auth|password|passwd|token|secret|cookie|private.?key|psk|credential|subscription|url|host|domain|address|peer|client.?ip)/i.test(key || ''))
+		return '<redacted>';
+	if (Array.isArray(value))
+		return value.map((item) => redact(item, ''));
+	if (value && typeof value === 'object')
+		return Object.fromEntries(Object.entries(value).map(([ childKey, childValue ]) =>
+			[ childKey, redact(childValue, childKey) ]));
+	return typeof value === 'string' ? redactText(value) : value;
+}
+
+function settled(result) {
+	return result.status === 'fulfilled'
+		? result.value
+		: { unavailable: true, error: redactText(result.reason?.message || result.reason || 'unknown error') };
+}
+
 return view.extend({
 	load: function () {
 		return Promise.all([
@@ -67,7 +110,12 @@ return view.extend({
 				E('button', {
 					'class': 'btn cbi-button-negative',
 					'click': ui.createHandlerFn(this, 'handleClear')
-				}, _('Clear service log'))
+				}, _('Clear service log')),
+				' ',
+				E('button', {
+					'class': 'btn cbi-button-neutral',
+					'click': ui.createHandlerFn(this, 'handleSupportBundle')
+				}, _('Download support bundle'))
 				, countNode
 			]),
 			E('div', { 'class': 'cbi-section spike-filter-bar' }, [
@@ -102,7 +150,25 @@ return view.extend({
 					E('option', { 'value': 'all' }, _('All statuses')),
 					E('option', { 'value': 'problem' }, _('Warnings / errors')),
 					E('option', { 'value': 'normal' }, _('Without warnings / errors'))
-				]) ])
+				]) ]),
+				E('label', [ _('Connection'), E('br'), E('input', {
+					'id': 'spike-log-connection',
+					'type': 'search',
+					'input': L.bind(this.handleFilter, this),
+					'placeholder': _('connection ID')
+				}) ]),
+				E('label', [ _('Client'), E('br'), E('input', {
+					'id': 'spike-log-client',
+					'type': 'search',
+					'input': L.bind(this.handleFilter, this),
+					'placeholder': _('source IP or client')
+				}) ]),
+				E('label', [ _('Policy'), E('br'), E('input', {
+					'id': 'spike-log-policy',
+					'type': 'search',
+					'input': L.bind(this.handleFilter, this),
+					'placeholder': _('policy, group or chain')
+				}) ])
 			]),
 			E('div', { 'class': 'cbi-section spike-log-card' }, [
 				E('h3', _('Service log')),
@@ -125,6 +191,9 @@ return view.extend({
 		const matchNode = document.getElementById('spike-log-match');
 		const levelNode = document.getElementById('spike-log-level');
 		const statusNode = document.getElementById('spike-log-status');
+		const connectionNode = document.getElementById('spike-log-connection');
+		const clientNode = document.getElementById('spike-log-client');
+		const policyNode = document.getElementById('spike-log-policy');
 		const output = document.getElementById('spike-api-log') || this.apiLogNode;
 		const count = document.getElementById('spike-log-count') || this.apiLogCountNode;
 		if (!output)
@@ -133,6 +202,9 @@ return view.extend({
 		const exclude = matchNode?.value === 'exclude';
 		const level = levelNode?.value || 'all';
 		const status = statusNode?.value || 'all';
+		const connection = (connectionNode?.value || '').trim().toLowerCase();
+		const client = (clientNode?.value || '').trim().toLowerCase();
+		const policy = (policyNode?.value || '').trim().toLowerCase();
 		const filtered = (this.apiLog || []).filter((entry) => {
 			if (level !== 'all' && (entry.level || '').toLowerCase() !== level)
 				return false;
@@ -140,6 +212,12 @@ return view.extend({
 			if (status === 'problem' && !problem)
 				return false;
 			if (status === 'normal' && problem)
+				return false;
+			if (!fieldMatches(entry, [ 'connection', 'connection_id' ], connection))
+				return false;
+			if (!fieldMatches(entry, [ 'client', 'client_ip', 'source', 'source_ip', 'peer' ], client))
+				return false;
+			if (!fieldMatches(entry, [ 'policy', 'group', 'chain', 'policy_chain', 'selected' ], policy))
 				return false;
 			if (!keyword)
 				return true;
@@ -167,6 +245,42 @@ return view.extend({
 
 	handleClear: function () {
 		return spike.clearLog().then(() => this.handleRefresh());
+	},
+
+	handleSupportBundle: function () {
+		return Promise.allSettled([
+			spike.version(),
+			spike.runtimeStatus(),
+			spike.ready(),
+			spike.metrics(),
+			spike.doctor(false),
+			spike.configurationDiff(),
+			spike.gatewayStatus(),
+			spike.logs(200)
+		]).then((results) => {
+			const bundle = redact({
+				schema_version: 1,
+				generated_at: new Date().toISOString(),
+				version: settled(results[0]),
+				status: settled(results[1]),
+				readiness: settled(results[2]),
+				metrics: settled(results[3]),
+				doctor: settled(results[4]),
+				configuration: settled(results[5]),
+				gateway: settled(results[6]),
+				logs: settled(results[7])
+			}, '');
+			const blob = new Blob([ JSON.stringify(bundle, null, 2) + '\n' ], { type: 'application/json' });
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = 'spike-support-%s.json'.format(new Date().toISOString().replace(/[:.]/g, '-'));
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
+			ui.addNotification(null, E('p', _('A redacted support bundle was downloaded.')), 'info');
+		});
 	},
 
 	handleSaveApply: null,
