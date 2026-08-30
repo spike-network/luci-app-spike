@@ -14,6 +14,7 @@ UPSTREAM="${UPSTREAM_GW:-10.0.0.1}"
 CLIENT_HOST="${CLIENT_HOST:-${CLIENT##*@}}"
 FAILSAFE="${FAILSAFE_SEC:-180}"
 CAPTURE_MODE="${EXPECTED_CAPTURE_MODE:-tproxy}"
+MIXED_PORT="${MIXED_PORT:-}"
 export SPIKE_PROXY="${SPIKE_PROXY:-127.0.0.1:2080}"
 
 case "$CAPTURE_MODE" in
@@ -33,6 +34,21 @@ log() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 spike() { "$SSH" "$SPIKE" "$@"; }
 client() { "$SSH" "$CLIENT" "$@"; }
+
+if [ -z "$MIXED_PORT" ]; then
+	MIXED_PORT="$(spike 'ubus call luci.spike status' | python3 -c '
+import json, sys
+listeners = json.load(sys.stdin).get("listeners", [])
+address = next((item.get("address", "") for item in listeners if item.get("kind") == "mixed"), "")
+print(address.rsplit(":", 1)[-1] if ":" in address else "")
+')"
+fi
+case "$MIXED_PORT" in
+""|*[!0-9]*)
+	echo "could not discover a numeric mixed listener port" >&2
+	exit 2
+	;;
+esac
 
 shell_quote() {
 	printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
@@ -158,7 +174,7 @@ for spec in \
 	capture_https "$case_id" "$site"
 done
 must_probe ping 1.1.1.1
-must_probe https-proxy example.com "http://$GW:6152"
+must_probe https-proxy example.com "http://$GW:$MIXED_PORT"
 
 log "snapshot spike after"
 spike 'ubus call luci.spike metrics' > "$OUT/metrics_after.json"
@@ -177,7 +193,8 @@ must_probe route-get 1.1.1.1
 cp "$HERE/dataset.json" "$OUT/dataset.json"
 grade_rc=0
 python3 "$HERE/grade.py" --out "$OUT" --gw "$GW" --upstream "$UPSTREAM" \
-	--client "$CLIENT_HOST" --capture-mode "$CAPTURE_MODE" || grade_rc=$?
+	--client "$CLIENT_HOST" --capture-mode "$CAPTURE_MODE" \
+	--mixed-port "$MIXED_PORT" || grade_rc=$?
 log "results in $OUT"
 python3 -m json.tool "$OUT/report.json" | head -n 80
 echo "full report: $OUT/report.json"

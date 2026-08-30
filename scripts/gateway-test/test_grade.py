@@ -169,6 +169,24 @@ class GatewayGradeTests(unittest.TestCase):
         )
         self.assertEqual(actual["expected_capture_mode"], "tproxy")
 
+    def test_topology_materialization_sets_mixed_port(self):
+        dataset = {
+            "spike_host": "10.0.0.2",
+            "upstream_gateway": "10.0.0.1",
+            "client_host": "10.0.0.6",
+            "mixed_port": 6152,
+            "cases": [{"proxy": "http://10.0.0.2:6152"}],
+        }
+        actual = materialize_dataset(
+            dataset,
+            "203.0.113.2",
+            "203.0.113.1",
+            "203.0.113.6",
+            mixed_port=2080,
+        )
+        self.assertEqual(actual["mixed_port"], 2080)
+        self.assertEqual(actual["cases"][0]["proxy"], "http://203.0.113.2:2080")
+
 
 if __name__ == "__main__":
     unittest.main()

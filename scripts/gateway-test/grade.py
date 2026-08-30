@@ -68,13 +68,17 @@ def materialize_dataset(
     upstream: str,
     client: str,
     capture_mode: str | None = None,
+    mixed_port: int | None = None,
 ) -> dict:
     materialized = copy.deepcopy(dataset)
+    original_mixed_port = materialized.get("mixed_port")
     replacements = {
         materialized["spike_host"]: gw,
         materialized["upstream_gateway"]: upstream,
         materialized["client_host"]: client,
     }
+    if mixed_port is not None and original_mixed_port is not None:
+        replacements[f":{original_mixed_port}"] = f":{mixed_port}"
 
     def replace(value):
         if isinstance(value, dict):
@@ -87,6 +91,8 @@ def materialize_dataset(
         return value
 
     materialized = replace(materialized)
+    if mixed_port is not None:
+        materialized["mixed_port"] = mixed_port
     if capture_mode is not None:
         materialized["expected_capture_mode"] = capture_mode
     return materialized
@@ -347,13 +353,19 @@ def main() -> int:
     parser.add_argument("--upstream", required=True)
     parser.add_argument("--client", required=True)
     parser.add_argument("--capture-mode", choices=("tun", "tproxy"))
+    parser.add_argument("--mixed-port", type=int)
     args = parser.parse_args()
     out: Path = args.out
 
     source_dataset = load_json(out / "dataset.json")
     capture_mode = args.capture_mode or source_dataset.get("expected_capture_mode", "tproxy")
     dataset = materialize_dataset(
-        source_dataset, args.gw, args.upstream, args.client, capture_mode
+        source_dataset,
+        args.gw,
+        args.upstream,
+        args.client,
+        capture_mode,
+        args.mixed_port,
     )
     (out / "dataset.json").write_text(json.dumps(dataset, indent=2) + "\n")
     probes = load_jsonl(out / "probes.jsonl")
