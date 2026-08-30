@@ -447,15 +447,23 @@ const methods = {
 			const uci = cursor();
 			uci.load('spike');
 			const source = uci.get('spike', 'main', 'core_download_source') || 'direct';
+			const channel = uci.get('spike', 'main', 'core_release_channel') || 'stable';
 			const token_configured = (uci.get('spike', 'main', 'core_github_token') || '') != '';
 			uci.unload('spike');
+			const api = call_api('GET', '/spike/api');
+			const api_version = int(api?.api_version || 0) || 0;
+			const api_minimum = int(api?.minimum_supported_api_version || 0) || 0;
 			return {
 				ok: true,
 				installed: installed.code == 0 ? trim(installed.stdout) : '',
 				architecture: trim(machine.stdout),
 				supported: match(trim(machine.stdout), /^(x86_64|aarch64|arm64)$/) != null,
 				download_source: source,
+				release_channel: channel,
 				token_configured,
+				control_api: api,
+				ui_api_version: 1,
+				api_compatible: api?.ok == true && api_minimum <= 1 && api_version >= 1,
 				rollback_available: rollback != null && rollback.code == 0,
 				rollback: rollback != null && rollback.code == 0 ? trim(rollback.stdout) : ''
 			};
@@ -468,6 +476,16 @@ const methods = {
 			const version = sprintf('%s', req_args(request).version || '');
 			if (!match(version, /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$/))
 				return { ok: false, error: 'invalid Core version' };
+			const uci = cursor();
+			uci.load('spike');
+			const channel = uci.get('spike', 'main', 'core_release_channel') || 'stable';
+			uci.unload('spike');
+			if (!match(channel, /^(stable|beta|manual)$/))
+				return { ok: false, error: 'invalid Core release channel' };
+			if (channel == 'stable' && match(version, /[-+]/))
+				return { ok: false, error: 'stable channel requires a stable Core version' };
+			if (channel == 'beta' && match(version, /\+/))
+				return { ok: false, error: 'beta channel does not accept build metadata' };
 			return submit_apply('core-install', version);
 		}
 	},

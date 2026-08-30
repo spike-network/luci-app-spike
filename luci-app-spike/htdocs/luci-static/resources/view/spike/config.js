@@ -133,6 +133,13 @@ return view.extend({
 		applyTimeout.datatype = 'range(10,600)';
 		applyTimeout.default = '120';
 
+		const coreChannel = s.option(form.ListValue, 'core_release_channel', _('Core release channel'),
+			_('Controls which exact semantic versions may be installed. It does not automatically replace Core.'));
+		coreChannel.value('stable', _('Stable releases'));
+		coreChannel.value('beta', _('Stable and pre-release'));
+		coreChannel.value('manual', _('Any exact semantic version'));
+		coreChannel.default = 'stable';
+
 		const coreSource = s.option(form.ListValue, 'core_download_source', _('Core download path'),
 			_('Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub.'));
 		coreSource.value('direct', _('Direct GitHub'));

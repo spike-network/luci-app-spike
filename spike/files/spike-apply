@@ -1195,6 +1195,21 @@ submit_operation() {
 			printf '%s\n' '{"ok":false,"error":"invalid Core version"}'
 			exit 2
 		fi
+		channel="$(uci -q get spike.main.core_release_channel || echo stable)"
+		case "$channel" in
+		stable)
+			case "$argument" in
+			*-*|*+*) printf '%s\n' '{"ok":false,"error":"stable channel requires a stable Core version"}'; exit 2 ;;
+			esac
+			;;
+		beta)
+			case "$argument" in
+			*+*) printf '%s\n' '{"ok":false,"error":"beta channel does not accept build metadata"}'; exit 2 ;;
+			esac
+			;;
+		manual) ;;
+		*) printf '%s\n' '{"ok":false,"error":"invalid Core release channel"}'; exit 2 ;;
+		esac
 		;;
 	subscription)
 		case "$argument" in
