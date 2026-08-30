@@ -253,14 +253,14 @@ return view.extend({
 				]));
 			});
 			const details = E('details', { 'class': 'cbi-section spike-group-card', 'open': open ? '' : null }, [
-				E('summary', E('h3', [
+				E('summary', [ E('h3', [
 					group.name,
 					group.hidden ? E('span', { 'class': 'spike-selected-pill' }, _('hidden')) : '',
 					E('span', { 'class': 'spike-group-selection' }, [
 						E('strong', current),
 						selectionBasis ? E('small', { 'class': 'spike-group-selection-basis' }, selectionBasis) : ''
 					])
-				])),
+				]) ]),
 				E('div', { 'class': 'spike-action-row spike-group-actions' }, [
 					E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleTest', group.name, '') }, _('Test all')), ' ',
 					E('button', { 'class': 'btn cbi-button-reset', 'click': ui.createHandlerFn(this, 'handleAuto', group.name) }, _('Resume automatic'))
