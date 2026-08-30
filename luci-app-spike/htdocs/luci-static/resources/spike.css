@@ -434,6 +434,28 @@
 	border-top-color: var(--spike-cyan);
 }
 
+.spike-group-card > summary {
+	min-height: 2.75rem;
+	padding: 0.55rem 0;
+	cursor: pointer;
+}
+
+.spike-group-card > summary::marker {
+	color: var(--spike-cyan);
+}
+
+.spike-group-card > summary h3 {
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: baseline;
+	margin: 0 0 0 0.35rem;
+	color: var(--spike-ink);
+	font-family: "Avenir Next Condensed", "DIN Condensed", "Bahnschrift Condensed", sans-serif;
+	font-size: 1.15rem;
+	font-weight: 800;
+	vertical-align: middle;
+}
+
 .spike-group-actions {
 	margin-bottom: 0.8rem;
 }
@@ -538,14 +560,54 @@
 }
 
 @media (max-width: 600px) {
+	#maincontent > ul.tabs > li > a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding-block: 0.65rem;
+	}
+
 	.spike-app {
-		padding: 0.8rem;
+		padding:
+		0.75rem max(0.75rem, env(safe-area-inset-right))
+		max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		border-radius: 16px;
+	}
+
+	.spike-page-head {
+		min-height: 0;
+		padding-bottom: 1.1rem;
 	}
 
 	.spike-app > h2,
 	.spike-page-head h2 {
 		font-size: 2.35rem;
+	}
+
+	.spike-app .cbi-section,
+	.spike-card {
+		margin-top: 0.75rem;
+		padding: 0.9rem;
+		border-radius: 12px;
+		-webkit-overflow-scrolling: touch;
+	}
+
+	.spike-app :is(button, .btn, .cbi-button),
+	#maincontent .cbi-page-actions :is(button, .btn, .cbi-button) {
+		min-height: 44px !important;
+		padding: 0.65rem 0.9rem !important;
+		font-size: 0.78rem;
+	}
+
+	#maincontent .cbi-page-actions {
+		padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+	}
+
+	.spike-app input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+	.spike-app select,
+	.spike-app textarea:not(.spike-log-console) {
+		min-height: 44px;
+		font-size: 16px !important;
 	}
 
 	.spike-action-row,
@@ -560,6 +622,49 @@
 	.spike-editor-toolbar > * {
 		width: 100% !important;
 		margin: 0 !important;
+	}
+
+	.spike-filter-bar {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+		align-items: end;
+	}
+
+	.spike-filter-bar > label {
+		min-width: 0;
+	}
+
+	.spike-filter-bar > label > input,
+	.spike-filter-bar > label > select {
+		width: 100% !important;
+	}
+
+	.spike-log-count {
+		grid-column: 1 / -1;
+		width: 100%;
+		margin-left: 0;
+		text-align: right;
+	}
+
+	.spike-group-card > summary h3 {
+		flex-wrap: wrap;
+		font-size: 1.05rem;
+	}
+
+	.spike-group-selection {
+		flex-basis: 100%;
+		margin: 0.15rem 0 0 1.1rem;
+	}
+
+	.spike-log-console {
+		min-height: 17rem !important;
+		font-size: 0.8125rem !important;
+		line-height: 1.65;
+	}
+
+	.spike-output {
+		font-size: 0.8125rem;
 	}
 
 	.spike-profile-text {
@@ -578,6 +683,8 @@
 }
 
 /* Visual QA: preserve contrast in the dark status hero and stack signals on phones. */
+.spike-operations .spike-page-head h2,
+.spike-operations .spike-page-head p,
 .spike-dashboard .spike-page-head h2,
 .spike-dashboard .spike-page-head p {
 	color: #f7f1e6;
