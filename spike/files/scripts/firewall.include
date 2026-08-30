@@ -1,6 +1,7 @@
 #!/bin/sh
-# fw4 zone and DNS redirect for TUN forwarding only.
-# Managed TPROXY owns its DNS redirect in Spike's private nftables table.
+# fw4 zone and DNS redirect for gateway forwarding.
+# Managed TPROXY owns forwarded DNS capture; this table only fills the local
+# destination gap for queries sent to the gateway's own port 53.
 
 set -e
 
@@ -102,21 +103,31 @@ apply_rules() {
 	tun_name="$(uci -q get $CONF.main.tun_name || echo spike0)"
 	lan_if="$(uci -q get $CONF.main.gateway_interface || echo br-lan)"
 
-	if ! is_true "$enabled" || ! is_true "$gateway" || [ "$capture" != "tun" ]; then
+	if ! is_true "$enabled" || ! is_true "$gateway" \
+		|| { [ "$capture" != "tun" ] && [ "$capture" != "tproxy" ]; }; then
 		clear_fw4_zone
 		clear_rules
 		return 0
 	fi
 
-	ensure_fw4_zone "$tun_name"
+	if [ "$capture" = "tun" ]; then
+		ensure_fw4_zone "$tun_name"
+	else
+		clear_fw4_zone
+	fi
 
 	clear_rules
 	nft add table $TABLE
 	nft add chain $TABLE dstnat '{ type nat hook prerouting priority dstnat; policy accept; }'
 	for iface in $lan_if; do
 		[ -n "$iface" ] || continue
-		nft add rule $TABLE dstnat iifname "$iface" udp dport 53 redirect to :"$DNS_HIJACK_PORT"
-		nft add rule $TABLE dstnat iifname "$iface" tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+		if [ "$capture" = "tproxy" ]; then
+			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local udp dport 53 redirect to :"$DNS_HIJACK_PORT"
+			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+		else
+			nft add rule $TABLE dstnat iifname "$iface" udp dport 53 redirect to :"$DNS_HIJACK_PORT"
+			nft add rule $TABLE dstnat iifname "$iface" tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+		fi
 	done
 }
 
