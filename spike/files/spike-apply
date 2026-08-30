@@ -7,6 +7,8 @@ SPIKE_CTL="${SPIKE_CTL:-/usr/libexec/spike-ctl}"
 SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
 SPIKE_INIT="${SPIKE_INIT:-/etc/init.d/spike}"
 SPIKE_BINARY="${SPIKE_BINARY:-/usr/bin/spike}"
+SPIKE_CACHE="${SPIKE_CACHE:-/var/cache/spike}"
+SPIKE_RUNTIME="${SPIKE_RUNTIME:-/run/spike}"
 SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
 SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
 SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
@@ -905,6 +907,78 @@ run_core_rollback() {
 	fi
 }
 
+json_file_or_null() {
+	local path="$1"
+	if [ -s "$path" ]; then
+		cat "$path"
+	else
+		printf '%s' 'null'
+	fi
+}
+
+preflight_operation() {
+	local candidate ok=true capture_file
+	prepare_dirs
+	if lock_is_live; then
+		printf '%s\n' '{"ok":false,"busy":true,"error":"another Spike transition is active"}'
+		exit 3
+	fi
+	operation_dir="$SPIKE_RUN/preflight.$$"
+	mkdir -p "$operation_dir"
+	chmod 0700 "$operation_dir"
+	candidate="$operation_dir/candidate.conf"
+	if ! render_candidate "$candidate"; then
+		ok=false
+	elif ! check_candidate "$candidate"; then
+		ok=false
+	elif ! capture_plan_candidate "$candidate"; then
+		ok=false
+	elif ! doctor_candidate "$candidate"; then
+		ok=false
+	fi
+	capture_file="$operation_dir/capture-plan.json"
+	[ -s "$capture_file" ] || capture_file="$operation_dir/tproxy-plan.json"
+	printf '{"ok":%s,"check":' "$ok"
+	json_file_or_null "$operation_dir/check.json"
+	printf ',"capture":'
+	if [ -s "$capture_file" ]; then
+		cat "$capture_file"
+	else
+		printf '%s' '{"mode":"none"}'
+	fi
+	printf ',"doctor":'
+	json_file_or_null "$operation_dir/doctor.json"
+	printf '}\n'
+	rm -rf "$operation_dir"
+	[ "$ok" = true ]
+}
+
+run_capture_recover() {
+	local state_root
+	if is_running; then
+		fail_operation "Spike must be stopped before capture recovery"
+		return
+	fi
+	if [ ! -f "$EFFECTIVE_PROFILE" ]; then
+		fail_operation "No effective Profile is available for capture recovery"
+		return
+	fi
+	state_root="${SPIKE_STATE%/control}"
+	write_state "recovering_capture" "running" "Recovering owner-scoped capture resources" "recover"
+	if "$SPIKE_BINARY" \
+		--cache-dir "$SPIKE_CACHE" \
+		--state-dir "$state_root" \
+		--runtime-dir "$SPIKE_RUNTIME" \
+		capture-recover --file "$EFFECTIVE_PROFILE" --json \
+		> "$operation_dir/capture-recovery.json" 2>> "$operation_dir/detail.log"; then
+		write_state "committed" "succeeded" "Capture recovery completed" "recover"
+	else
+		fail_operation "Capture recovery failed"
+		return
+	fi
+	operation_finished=1
+}
+
 fail_operation() {
 	local message="$1"
 	if rollback; then
@@ -1115,7 +1189,7 @@ run_operation() {
 submit_operation() {
 	local action="${1:-apply}" argument="${2:-}" id pid current
 	case "$action" in
-	apply|start|stop|restart|reload|uci-apply|core-rollback) ;;
+	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover) ;;
 	core-install)
 		if ! printf '%s' "$argument" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
 			printf '%s\n' '{"ok":false,"error":"invalid Core version"}'
@@ -1192,6 +1266,8 @@ worker_main() {
 		run_core_install "$argument"
 	elif [ "$operation_action" = "core-rollback" ]; then
 		run_core_rollback
+	elif [ "$operation_action" = "capture-recover" ]; then
+		run_capture_recover
 	elif [ "$operation_action" = "uci-apply" ]; then
 		run_uci_apply
 	elif [ "$operation_action" = "profile-write" ]; then
@@ -1284,6 +1360,9 @@ history)
 	shift
 	history_operations "$@"
 	;;
+preflight)
+	preflight_operation
+	;;
 confirm)
 	shift
 	confirm_operation "$@"
@@ -1293,7 +1372,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | confirm operation-id" >&2
+	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | preflight | confirm operation-id" >&2
 	exit 2
 	;;
 esac

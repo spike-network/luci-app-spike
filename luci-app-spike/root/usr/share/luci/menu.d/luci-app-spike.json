@@ -34,6 +34,14 @@
 			"path": "spike/config"
 		}
 	},
+	"admin/services/spike/gateway": {
+		"title": "Gateway",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "spike/gateway"
+		}
+	},
 	"admin/services/spike/profile": {
 		"title": "Profile",
 		"order": 30,

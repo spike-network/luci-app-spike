@@ -397,6 +397,41 @@ const methods = {
 		}
 	},
 
+	gateway_status: {
+		call: function () {
+			const uci = cursor();
+			uci.load('spike');
+			const result = {
+				ok: true,
+				running: is_running(),
+				capture: uci.get('spike', 'main', 'capture') || 'none',
+				gateway_enabled: uci.get('spike', 'main', 'gateway_enabled') == '1',
+				gateway_interface: uci.get('spike', 'main', 'gateway_interface') || '',
+				ipv4_forwarding: trim(nonempty(readfile('/proc/sys/net/ipv4/ip_forward'), '0')) == '1',
+				ipv6_forwarding: trim(nonempty(readfile('/proc/sys/net/ipv6/conf/all/forwarding'), '0')) == '1',
+				guard_ready: stat('/run/spike/gateway-guard.ready') != null
+			};
+			uci.unload('spike');
+			return result;
+		}
+	},
+
+	gateway_preflight: {
+		call: function () {
+			const result = run(SPIKE_APPLY + ' preflight');
+			const parsed = parse_json_output(result.stdout, result.code);
+			if (result.code != 0)
+				parsed.exit_code = result.code;
+			return parsed;
+		}
+	},
+
+	capture_recover: {
+		call: function () {
+			return submit_apply('capture-recover');
+		}
+	},
+
 	configuration_diff: {
 		call: function () {
 			return configuration_diff();
