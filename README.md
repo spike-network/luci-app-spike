@@ -128,7 +128,7 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 | 页面 | 对应能力 |
 |------|----------|
 | 状态 | 启停、版本、listener、指标、outbound mode |
-| Operations | 全局事务锁、当前 phase、配置一致性和最近 20 次操作 |
+| Operations | 全局事务锁、当前 phase、配置一致性、操作历史和跨页面后台任务恢复 |
 | 服务 | UCI：端口、TUN/TPROXY、网关 |
 | Gateway | 待应用配置预检、capture plan、forwarding/guard 状态和 owner-scoped recovery |
 | Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |

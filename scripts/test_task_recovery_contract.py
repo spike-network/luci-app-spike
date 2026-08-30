@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+tasks = (ROOT / "luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js").read_text()
+providers = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/providers.js").read_text()
+operations = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/operations.js").read_text()
+
+assert "MAX_PROVIDER_TASKS = 20" in tasks
+assert "providerRefreshIds" in tasks
+assert "rememberProviderRefresh" in tasks
+assert "tools.spike_tasks as taskState" in providers
+assert "taskState.rememberProviderRefresh(task.id)" in providers
+assert "spike.groupTestTasks(100)" in operations
+assert "spike.providerRefreshTask(id)" in operations
+assert "Background tasks" in operations
+assert "Core-owned tests and refreshes continue" in operations
+
+print("ok  background task recovery contract")

@@ -3,6 +3,7 @@
 'require poll';
 'require ui';
 'require tools.spike as spike';
+'require tools.spike_tasks as taskState';
 
 function displayTime(value) {
 	const timestamp = Number(value);
@@ -35,13 +36,70 @@ function operationTable(operations) {
 	return table;
 }
 
+function backgroundTable(groupTasks, providerTasks) {
+	const rows = [
+		...(groupTasks || []).map((task) => ({
+			id: task.id,
+			kind: _('Group test'),
+			target: task.group || '—',
+			status: task.status || '—',
+			detail: '%d / %d'.format(task.completed || 0, task.total || 0),
+			page: 'groups'
+		})),
+		...(providerTasks || []).map((task) => ({
+			id: task.id,
+			kind: _('Provider refresh'),
+			target: task.provider_id || _('All providers'),
+			status: task.status || '—',
+			detail: task.error || (task.provider_results || [])
+				.map((item) => '%s: %s'.format(item.provider_id, item.status)).join(', ') || '—',
+			page: 'providers'
+		}))
+	].sort((a, b) => {
+		const aRunning = a.status === 'running' ? 1 : 0;
+		const bRunning = b.status === 'running' ? 1 : 0;
+		return bRunning - aRunning || b.id - a.id;
+	}).slice(0, 20);
+	const table = E('table', { 'class': 'table spike-data-table' }, [
+		E('tr', { 'class': 'tr table-titles' }, [
+			E('th', { 'class': 'th' }, _('Task')),
+			E('th', { 'class': 'th' }, _('Type')),
+			E('th', { 'class': 'th' }, _('Target')),
+			E('th', { 'class': 'th' }, _('Status')),
+			E('th', { 'class': 'th' }, _('Detail')),
+			E('th', { 'class': 'th' }, _('Open'))
+		])
+	]);
+	rows.forEach((task, index) => table.appendChild(E('tr', {
+		'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1)
+	}, [
+		E('td', { 'class': 'td' }, '#%d'.format(task.id)),
+		E('td', { 'class': 'td' }, task.kind),
+		E('td', { 'class': 'td' }, task.target),
+		E('td', { 'class': 'td' }, task.status),
+		E('td', { 'class': 'td' }, task.detail),
+		E('td', { 'class': 'td' }, E('a', {
+			'href': L.url('admin/services/spike/' + task.page)
+		}, _('Details')))
+	])));
+	return rows.length ? table : E('p', _('No recoverable background tasks.'));
+}
+
+function providerTasks() {
+	return Promise.all(taskState.providerRefreshIds().map((id) =>
+		spike.providerRefreshTask(id).catch(() => null)
+	)).then((tasks) => tasks.filter(Boolean));
+}
+
 return view.extend({
 	load: function () {
 		return Promise.all([
 			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' })),
 			spike.applyHistory(20).catch(() => ({ operations: [] })),
 			spike.configurationDiff().catch(() => null),
-			spike.ready().catch(() => null)
+			spike.ready().catch(() => null),
+			spike.groupTestTasks(100).catch(() => ({ tasks: [] })),
+			providerTasks()
 		]);
 	},
 
@@ -50,6 +108,8 @@ return view.extend({
 		const operations = data[1]?.operations || [];
 		const diff = data[2];
 		const readiness = data[3];
+		this.groupTasks = data[4]?.tasks || [];
+		this.providerTasks = data[5] || [];
 		const transitioning = current.result === 'running';
 		const body = E('div', { 'class': 'cbi-map spike-operations' }, [
 			spike.pageHeader(
@@ -73,6 +133,11 @@ return view.extend({
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [
+				E('h3', _('Background tasks')),
+				E('p', _('Core-owned tests and refreshes continue after their source page closes.')),
+				E('div', { 'id': 'spike-background-tasks' }, backgroundTable(this.groupTasks, this.providerTasks))
+			]),
+			E('div', { 'class': 'cbi-section' }, [
 				E('h3', _('Recent operations')),
 				operations.length ? operationTable(operations) : E('p', _('No operation history.'))
 			])
@@ -83,7 +148,21 @@ return view.extend({
 					location.reload();
 			}), 1);
 		}
+		poll.add(L.bind(this.refreshBackgroundTasks, this));
 		return body;
+	},
+
+	refreshBackgroundTasks: function () {
+		return Promise.all([
+			spike.groupTestTasks(100).catch(() => ({ tasks: [] })),
+			providerTasks()
+		]).then((data) => {
+			this.groupTasks = data[0]?.tasks || [];
+			this.providerTasks = data[1] || [];
+			const box = document.getElementById('spike-background-tasks');
+			if (box)
+				box.replaceChildren(backgroundTable(this.groupTasks, this.providerTasks));
+		});
 	},
 
 	button: function (label, action, disabled, style) {

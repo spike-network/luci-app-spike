@@ -13,6 +13,7 @@ python3 "$ROOT/scripts/test_clients_contract.py"
 echo "ok  LAN clients contract"
 python3 "$ROOT/scripts/test_diagnostics_contract.py"
 echo "ok  diagnostics contract"
+python3 "$ROOT/scripts/test_task_recovery_contract.py"
 
 check_sh() {
 	if ! sh -n "$1"; then

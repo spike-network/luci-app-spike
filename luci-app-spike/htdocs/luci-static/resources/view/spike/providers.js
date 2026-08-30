@@ -3,27 +3,7 @@
 'require ui';
 'require poll';
 'require tools.spike as spike';
-
-const TASK_IDS_KEY = 'spike.luci.provider-refresh-task-ids';
-
-function storedTaskIds() {
-	try {
-		const ids = JSON.parse(window.localStorage.getItem(TASK_IDS_KEY) || '[]');
-		return Array.isArray(ids) ? ids.filter((id) => Number.isSafeInteger(id) && id > 0).slice(-20) : [];
-	}
-	catch (err) {
-		return [];
-	}
-}
-
-function persistTaskIds(ids) {
-	try {
-		window.localStorage.setItem(TASK_IDS_KEY, JSON.stringify(ids.slice(-20)));
-	}
-	catch (err) {
-		/* Recovery remains available for the lifetime of this page. */
-	}
-}
+'require tools.spike_tasks as taskState';
 
 function table(headers, rows) {
 	return E('table', { 'class': 'table spike-data-table' }, [
@@ -34,7 +14,7 @@ function table(headers, rows) {
 
 return view.extend({
 	load: function () {
-		this.taskIds = storedTaskIds();
+		this.taskIds = taskState.providerRefreshIds();
 		return Promise.all([
 			spike.providers().catch(() => ({ providers: [], refreshing: false })),
 			Promise.all(this.taskIds.map((id) => spike.providerRefreshTask(id).catch(() => null)))
@@ -137,7 +117,7 @@ return view.extend({
 			});
 			this.tasks = Array.from(byId.values());
 			this.taskIds = this.tasks.map((task) => task.id).slice(-20);
-			persistTaskIds(this.taskIds);
+			taskState.persistProviderRefreshIds(this.taskIds);
 			this.renderTasks();
 			if (completed)
 				return this.reloadInventory();
@@ -151,10 +131,9 @@ return view.extend({
 				return ui.addNotification(null, E('p', err), 'danger');
 			if (!task?.id)
 				return;
-			this.taskIds = Array.from(new Set([ ...(this.taskIds || []), task.id ])).slice(-20);
+			this.taskIds = taskState.rememberProviderRefresh(task.id);
 			this.tasks = [ ...(this.tasks || []).filter((item) => item.id !== task.id), task ];
 			this.activeTaskIds.add(task.id);
-			persistTaskIds(this.taskIds);
 			this.renderTasks();
 		});
 	},
