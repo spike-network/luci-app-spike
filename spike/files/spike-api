@@ -34,7 +34,7 @@ if ! command -v curl >/dev/null 2>&1; then
 	exit 127
 fi
 
-CURL_ARGS="-sS --max-time $TIMEOUT -X $METHOD -H Accept:application/json"
+CURL_ARGS="-sS --max-time $TIMEOUT -X $METHOD -H Accept:application/json -H Spike-Control-Api-Version:1"
 if [ -z "${SPIKE_API_BEARER+x}" ] && [ -f /etc/spike/effective.conf ]; then
 	SPIKE_API_BEARER="$(awk -F= '
 		BEGIN { IGNORECASE = 1 }

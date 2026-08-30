@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / 'scripts/fixtures/control-api-v1.json'
+CLI = ROOT / 'spike/files/spike-api'
+
+
+def main():
+    contract = json.loads(FIXTURE.read_text())
+    assert contract['schema_version'] == 1
+    assert contract['api_version'] == 1
+    assert contract['minimum_supported_api_version'] == 1
+    assert contract['ok'] is True
+    required = {
+        'connection_decision_trace',
+        'group_test_tasks',
+        'provider_refresh_tasks',
+        'reload_preview',
+        'runtime_event_stream',
+        'runtime_log_stream',
+        'session_pool_metrics',
+    }
+    assert required <= contract['features'].keys()
+    assert 'Spike-Control-Api-Version:1' in CLI.read_text()
+
+
+if __name__ == '__main__':
+    main()

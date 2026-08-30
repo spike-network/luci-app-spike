@@ -5,6 +5,9 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
 
+python3 "$ROOT/scripts/test_control_api_contract.py"
+echo "ok  Control API contract"
+
 check_sh() {
 	if ! sh -n "$1"; then
 		echo "FAIL sh -n $1" >&2
