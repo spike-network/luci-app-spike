@@ -20,13 +20,15 @@ return view.extend({
 	load: function () {
 		return Promise.all([
 			uci.load('spike'),
-			spike.listProfiles()
+			spike.listProfiles(),
+			spike.subscriptions()
 		]);
 	},
 
 	render: function (data) {
 		const profiles = data[1]?.profiles || [];
 		const active = uci.get('spike', 'main', 'profile') || 'example.conf';
+		const subscriptionStatus = new Map((data[2]?.subscriptions || []).map((item) => [item.id, item]));
 		const m = new form.Map('spike', _('Profile'),
 			_('Spike reads a Surge .conf. This page does not invent a second policy format.'));
 
@@ -66,6 +68,55 @@ return view.extend({
 						ui.addNotification(null, E('p', _('Subscription downloaded and applied.')), 'info');
 					else
 						ui.addNotification(null, E('p', operation?.message || _('Subscription update failed')), 'danger');
+				});
+			});
+		};
+		const status = sub.option(form.DummyValue, '_status', _('Status'));
+		status.textvalue = function (sectionId) {
+			const item = subscriptionStatus.get(sectionId);
+			if (!item)
+				return _('Never updated');
+			const result = item.last_result == 'updated' ? _('Updated') :
+				item.last_result == 'unchanged' ? _('Unchanged') :
+				item.last_result == 'rolled_back' ? _('Rolled back') :
+				item.last_result == 'failed' ? _('Failed') : _('Never updated');
+			const quota = item.total > 0 ? '%s / %s'.format(
+				spike.formatBytes((item.upload || 0) + (item.download || 0)),
+				spike.formatBytes(item.total)) : '';
+			return quota ? '%s · %s'.format(result, quota) : result;
+		};
+		const inspect = sub.option(form.Button, '_inspect', _('Changes'));
+		inspect.inputstyle = 'neutral';
+		inspect.onclick = function () {
+			return spike.subscriptionDiff(this.section.section).then((result) => {
+				if (notifyError(result, _('Unable to compare subscription versions')))
+					return;
+				ui.showModal(_('Subscription changes'), [
+					E('pre', { 'class': 'spike-output', 'style': 'max-height:60vh;overflow:auto' },
+						result.diff || _('No content changes.')),
+					E('div', { 'class': 'right' }, E('button', {
+						'class': 'btn', 'click': ui.hideModal
+					}, _('Close')))
+				]);
+			});
+		};
+		const rollback = sub.option(form.Button, '_rollback', _('Roll back'));
+		rollback.inputstyle = 'negative';
+		rollback.onclick = function () {
+			const section = this.section.section;
+			const item = subscriptionStatus.get(section);
+			if (!item?.rollback_available)
+				return ui.addNotification(null, E('p', _('No previous subscription version is available.')), 'warning');
+			return spike.subscriptionRollback(section).then((result) => {
+				if ((!result || result.ok === false) && !result?.busy) {
+					notifyError(result, _('Unable to queue subscription rollback'));
+					return;
+				}
+				return spike.waitApply(result.operation_id).then((operation) => {
+					if (operation?.result === 'succeeded')
+						window.location.reload();
+					else
+						ui.addNotification(null, E('p', operation?.message || _('Subscription rollback failed')), 'danger');
 				});
 			});
 		};

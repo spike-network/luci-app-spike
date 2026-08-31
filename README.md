@@ -133,7 +133,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 | Operations | 全局事务锁、当前 phase、配置一致性、操作历史和跨页面后台任务恢复 |
 | 服务 | UCI：端口、TUN/TPROXY、网关 |
 | Gateway | 待应用配置预检、capture plan、forwarding/guard 状态和 owner-scoped recovery |
-| Profile | `.conf` 编辑、校验 `check --compat`、订阅下载 |
+| Profile | `.conf` 编辑、校验 `check --compat`、订阅条件更新、用量状态、差异与单级回退 |
 | Core | stable/beta/manual 通道约束、API 合同检查、release SHA-256、原子升级与单级回退 |
 | 组 | 搜索、智能 hidden 展示、展开状态、`group select/auto`、可恢复异步 group test |
 | Providers | 外部资源状态、单项/全部刷新、后台任务恢复 |

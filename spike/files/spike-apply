@@ -603,6 +603,45 @@ run_subscription() {
 	run_operation apply
 }
 
+run_subscription_rollback() {
+	local section="$1" name safe_name state previous old
+	name="$(uci -q get "spike.$section.name" || echo "$section")"
+	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
+	[ -n "$safe_name" ] || safe_name="$section"
+	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	previous="$state/previous.conf"
+	profile_target="$SPIKE_ETC/profiles/$safe_name.conf"
+	if [ ! -s "$previous" ] || [ ! -f "$profile_target" ]; then
+		fail_operation "No previous subscription Profile is available"
+		return
+	fi
+	write_state "validating" "running" "Validating the previous subscription Profile"
+	if ! "$SPIKE_CTL" check -f "$previous" > "$operation_dir/check.json" 2>> "$operation_dir/detail.log"; then
+		fail_operation "The previous subscription Profile is invalid"
+		return
+	fi
+	backup_profile_target "$profile_target"
+	cp "$previous" "$profile_target.rollback.$$"
+	chmod 0640 "$profile_target.rollback.$$"
+	mv "$profile_target.rollback.$$" "$profile_target"
+	profile_changed=1
+	old="$operation_dir/subscription-current.conf"
+	cp "$operation_dir/profile.backup" "$old"
+	chmod 0600 "$old"
+	run_operation apply
+	if [ "$(jsonfilter -i "$operation_dir/state.json" -e '@.result' 2>/dev/null || true)" = succeeded ]; then
+		mkdir -p "$state"
+		cp "$old" "$state/previous.conf.tmp.$$"
+		chmod 0600 "$state/previous.conf.tmp.$$"
+		mv "$state/previous.conf.tmp.$$" "$state/previous.conf"
+		printf '%s\n' "$(date +%s)" > "$state/last_success"
+		printf '%s\n' rolled_back > "$state/last_result"
+		printf '%s\n' "$(wc -c < "$profile_target" | tr -d ' ')" > "$state/size_bytes"
+		sha256sum "$profile_target" | awk '{ print $1 }' > "$state/sha256"
+		chmod 0600 "$state"/* 2>/dev/null || true
+	fi
+}
+
 core_target() {
 	case "$(uname -m)" in
 	x86_64) printf '%s\n' x86_64-unknown-linux-musl ;;
@@ -1219,6 +1258,14 @@ submit_operation() {
 			;;
 		esac
 		;;
+	subscription-rollback)
+		case "$argument" in
+		*[!A-Za-z0-9_]*|"")
+			printf '%s\n' '{"ok":false,"error":"invalid subscription section"}'
+			exit 2
+			;;
+		esac
+		;;
 	profile-write|profile-delete)
 		case "$argument" in
 		*[!A-Za-z0-9._-]*|""|.*|*..*|*.conf.conf)
@@ -1277,6 +1324,8 @@ worker_main() {
 	trap worker_cleanup EXIT INT TERM HUP
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
+	elif [ "$operation_action" = "subscription-rollback" ]; then
+		run_subscription_rollback "$argument"
 	elif [ "$operation_action" = "core-install" ]; then
 		run_core_install "$argument"
 	elif [ "$operation_action" = "core-rollback" ]; then
@@ -1387,7 +1436,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | preflight | confirm operation-id" >&2
+	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | preflight | confirm operation-id" >&2
 	exit 2
 	;;
 esac

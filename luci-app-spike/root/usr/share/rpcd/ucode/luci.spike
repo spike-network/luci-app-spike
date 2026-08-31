@@ -14,6 +14,7 @@ const MAX_PROFILE_BYTES = 2 * 1024 * 1024;
 const APPLY_OPERATIONS_DIR = '/run/spike/apply/operations';
 const APPLY_CURRENT_FILE = '/run/spike/apply/current';
 const ACTIVE_UCI_DIR = '/var/lib/spike/control';
+const SUBSCRIPTION_STATE_DIR = '/var/lib/spike/subscriptions';
 
 function nonempty(value, fallback) {
 	if (value == null || value == '')
@@ -79,6 +80,55 @@ function profile_path(name) {
 	if (!safe)
 		return null;
 	return PROFILE_DIR + '/' + safe;
+}
+
+function safe_subscription_section(section) {
+	section = sprintf('%s', section || '');
+	return match(section, /^[A-Za-z0-9_]+$/) ? section : null;
+}
+
+function subscription_profile_name(section, name) {
+	name = sprintf('%s', name || section || '');
+	name = replace(name, /[^A-Za-z0-9._-]/g, '_');
+	return name != '' ? name + '.conf' : null;
+}
+
+function state_text(section, name) {
+	if (!safe_subscription_section(section))
+		return '';
+	const value = readfile(SUBSCRIPTION_STATE_DIR + '/' + section + '/' + name);
+	return trim(nonempty(value, ''));
+}
+
+function state_number(section, name) {
+	const value = state_text(section, name);
+	return match(value, /^[0-9]+$/) ? int(value) : null;
+}
+
+function subscription_record(section) {
+	const id = safe_subscription_section(section['.name']);
+	if (!id)
+		return null;
+	const profile = subscription_profile_name(id, section.name);
+	const current = profile ? stat(PROFILE_DIR + '/' + profile) : null;
+	const previous = stat(SUBSCRIPTION_STATE_DIR + '/' + id + '/previous.conf');
+	return {
+		id,
+		name: sprintf('%s', section.name || id),
+		enabled: section.enabled == '1',
+		profile,
+		last_attempt: state_number(id, 'last_attempt'),
+		last_success: state_number(id, 'last_success'),
+		last_result: state_text(id, 'last_result') || 'never',
+		last_error: state_text(id, 'last_error') || null,
+		size_bytes: state_number(id, 'size_bytes') || current?.size || null,
+		sha256: state_text(id, 'sha256') || null,
+		upload: state_number(id, 'upload'),
+		download: state_number(id, 'download'),
+		total: state_number(id, 'total'),
+		expire: state_number(id, 'expire'),
+		rollback_available: previous != null && previous.type == 'file' && previous.size > 0
+	};
 }
 
 function is_running() {
@@ -1015,6 +1065,50 @@ const methods = {
 			if (!section || !match(section, /^[A-Za-z0-9_]+$/))
 				return { ok: false, error: 'invalid subscription section' };
 			return submit_apply('subscription', section);
+		}
+	},
+
+	subscriptions: {
+		call: function () {
+			const uci = cursor();
+			const subscriptions = [];
+			uci.load('spike');
+			uci.foreach('spike', 'subscription', function (section) {
+				const record = subscription_record(section);
+				if (record)
+					subscriptions.push(record);
+			});
+			uci.unload();
+			return { ok: true, subscriptions };
+		}
+	},
+
+	subscription_diff: {
+		args: { section: '' },
+		call: function (request) {
+			const section = safe_subscription_section(req_args(request).section);
+			if (!section)
+				return { ok: false, error: 'invalid subscription section' };
+			const uci = cursor();
+			uci.load('spike');
+			const profile = subscription_profile_name(section, uci.get('spike', section, 'name'));
+			uci.unload();
+			const previous = SUBSCRIPTION_STATE_DIR + '/' + section + '/previous.conf';
+			const current = profile ? PROFILE_DIR + '/' + profile : '';
+			if (!stat(previous) || !stat(current))
+				return { ok: false, error: 'no previous subscription Profile is available' };
+			const result = run('diff -u --label previous --label current ' + quote(previous) + ' ' + quote(current) + ' | head -c 131072');
+			return { ok: true, changed: result.code != 0, diff: result.stdout };
+		}
+	},
+
+	subscription_rollback: {
+		args: { section: '' },
+		call: function (request) {
+			const section = safe_subscription_section(req_args(request).section);
+			if (!section)
+				return { ok: false, error: 'invalid subscription section' };
+			return submit_apply('subscription-rollback', section);
 		}
 	},
 

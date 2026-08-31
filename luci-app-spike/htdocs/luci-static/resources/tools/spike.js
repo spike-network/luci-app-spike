@@ -80,6 +80,9 @@ const callReadProfile = declareSpike('read_profile', ['name']);
 const callWriteProfile = declareSpike('write_profile', ['name', 'content']);
 const callDeleteProfile = declareSpike('delete_profile', ['name']);
 const callUpdateSubscription = declareSpike('update_subscription', ['section']);
+const callSubscriptions = declareSpike('subscriptions');
+const callSubscriptionDiff = declareSpike('subscription_diff', ['section']);
+const callSubscriptionRollback = declareSpike('subscription_rollback', ['section']);
 const callReadLog = declareSpike('read_log', ['bytes']);
 const callClearLog = declareSpike('clear_log');
 
@@ -264,6 +267,9 @@ return baseclass.extend({
 	writeProfile: function (name, content) { return callWriteProfile(name, content); },
 	deleteProfile: function (name) { return callDeleteProfile(name); },
 	updateSubscription: function (section) { return callUpdateSubscription(section); },
+	subscriptions: function () { return callSubscriptions(); },
+	subscriptionDiff: function (section) { return callSubscriptionDiff(section); },
+	subscriptionRollback: function (section) { return callSubscriptionRollback(section); },
 	readLog: function (bytes) { return callReadLog(String(bytes || 65536)); },
 	clearLog: function () { return callClearLog(); },
 

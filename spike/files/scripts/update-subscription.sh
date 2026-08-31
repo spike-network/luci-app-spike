@@ -5,14 +5,20 @@ set -eu
 
 SECTION="${1:-}"
 CONF="spike"
-PROFILE_DIR="/etc/spike/profiles"
-LOG_FILE="/var/log/spike/spike.log"
-SPIKE_CTL="/usr/libexec/spike-ctl"
-SPIKE_APPLY="/usr/libexec/spike-apply"
+PROFILE_DIR="${PROFILE_DIR:-/etc/spike/profiles}"
+LOG_FILE="${LOG_FILE:-/var/log/spike/spike.log}"
+SPIKE_CTL="${SPIKE_CTL:-/usr/libexec/spike-ctl}"
+SPIKE_APPLY="${SPIKE_APPLY:-/usr/libexec/spike-apply}"
+SUBSCRIPTION_STATE_ROOT="${SUBSCRIPTION_STATE_ROOT:-/var/lib/spike/subscriptions}"
 MAX_PROFILE_BYTES=2097152
 URL_HOST=""
 URL_PORT=""
 URL_AUTHORITY=""
+DOWNLOAD_HEADERS=""
+DOWNLOAD_UNCHANGED=0
+STATE_DIR=""
+UPDATE_RESULT="failed"
+UPDATE_ERROR="download_failed"
 
 log() {
 	logger -t spike "$*"
@@ -103,7 +109,7 @@ resolve_public_ips() {
 }
 
 download_https() {
-	local url="$1" output="$2" redirects=0 addresses ip resolve code location part headers downloaded
+	local url="$1" output="$2" redirects=0 addresses ip resolve code location part headers downloaded etag modified
 	part="$output.part"
 	headers="$output.headers"
 	while [ "$redirects" -le 3 ]; do
@@ -113,6 +119,12 @@ download_https() {
 			--connect-timeout 15 --max-time 60 --max-filesize "$MAX_PROFILE_BYTES" \
 			--proto '=https' --proto-redir '=https' --max-redirs 0 \
 			--dump-header "$headers" --output "$part" --write-out '%{http_code}'
+		if [ "$redirects" -eq 0 ] && [ -n "$STATE_DIR" ]; then
+			etag="$(cat "$STATE_DIR/etag" 2>/dev/null || true)"
+			modified="$(cat "$STATE_DIR/last_modified" 2>/dev/null || true)"
+			[ -z "$etag" ] || set -- "$@" --header "If-None-Match: $etag"
+			[ -z "$modified" ] || set -- "$@" --header "If-Modified-Since: $modified"
+		fi
 		downloaded=0
 		for ip in $addresses; do
 			rm -f "$part" "$headers"
@@ -129,7 +141,13 @@ download_https() {
 		case "$code" in
 		200)
 			mv "$part" "$output"
-			rm -f "$headers"
+			DOWNLOAD_HEADERS="$headers"
+			return 0
+			;;
+		304)
+			rm -f "$part"
+			DOWNLOAD_HEADERS="$headers"
+			DOWNLOAD_UNCHANGED=1
 			return 0
 			;;
 		301|302|303|307|308)
@@ -146,6 +164,52 @@ download_https() {
 		esac
 	done
 	return 1
+}
+
+safe_header_value() {
+	tr -d '\r\n' | cut -c 1-256
+}
+
+header_value() {
+	local name="$1"
+	[ -f "$DOWNLOAD_HEADERS" ] || return 0
+	awk -v wanted="$name" '
+		tolower($1) == wanted ":" {
+			sub(/^[^:]*:[[:space:]]*/, "")
+			value = $0
+		}
+		END { print value }
+	' "$DOWNLOAD_HEADERS" | safe_header_value
+}
+
+write_state_value() {
+	local name="$1" value="$2" tmp="$STATE_DIR/.$name.$$"
+	printf '%s\n' "$value" > "$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$STATE_DIR/$name"
+}
+
+record_update_state() {
+	[ -n "$STATE_DIR" ] || return 0
+	write_state_value last_attempt "$(date +%s)"
+	write_state_value last_result "$UPDATE_RESULT"
+	write_state_value last_error "$UPDATE_ERROR"
+}
+
+record_response_metadata() {
+	local value userinfo key number
+	value="$(header_value etag)"
+	[ -z "$value" ] || write_state_value etag "$value"
+	value="$(header_value last-modified)"
+	[ -z "$value" ] || write_state_value last_modified "$value"
+	userinfo="$(header_value subscription-userinfo)"
+	for key in upload download total expire; do
+		number="$(printf '%s' "$userinfo" | tr ';' '\n' | awk -F= -v wanted="$key" '
+			{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2) }
+			tolower($1) == wanted && $2 ~ /^[0-9]+$/ { print $2; exit }
+		')"
+		[ -z "$number" ] || write_state_value "$key" "$number"
+	done
 }
 
 if [ -z "$SECTION" ]; then
@@ -193,9 +257,13 @@ safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_' )"
 [ -n "$safe_name" ] || safe_name="$SECTION"
 dest="$PROFILE_DIR/${safe_name}.conf"
 tmp="$dest.tmp.$$"
+STATE_DIR="$SUBSCRIPTION_STATE_ROOT/$SECTION"
+mkdir -p "$STATE_DIR"
+chmod 0700 "$SUBSCRIPTION_STATE_ROOT" "$STATE_DIR" 2>/dev/null || true
 
 cleanup() {
 	rm -f "$tmp" "$tmp.part" "$tmp.headers"
+	record_update_state
 }
 trap cleanup EXIT INT TERM HUP
 
@@ -203,6 +271,14 @@ mkdir -p "$PROFILE_DIR"
 if ! download_https "$url" "$tmp"; then
 	log "subscription $SECTION download failed"
 	exit 1
+fi
+
+record_response_metadata
+if [ "$DOWNLOAD_UNCHANGED" -eq 1 ]; then
+	UPDATE_RESULT="unchanged"
+	UPDATE_ERROR=""
+	log "subscription $SECTION is unchanged"
+	exit 0
 fi
 
 if [ ! -s "$tmp" ]; then
@@ -213,11 +289,31 @@ fi
 
 if ! "$SPIKE_CTL" check -f "$tmp" >/dev/null 2>&1; then
 	rm -f "$tmp"
+	UPDATE_ERROR="validation_failed"
 	log "subscription $SECTION rejected: profile validation failed"
 	exit 1
 fi
 
+if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
+	UPDATE_RESULT="unchanged"
+	UPDATE_ERROR=""
+	rm -f "$tmp"
+	log "subscription $SECTION content is unchanged"
+	exit 0
+fi
+
+if [ -f "$dest" ]; then
+	cp "$dest" "$STATE_DIR/previous.conf.tmp.$$"
+	chmod 0600 "$STATE_DIR/previous.conf.tmp.$$"
+	mv "$STATE_DIR/previous.conf.tmp.$$" "$STATE_DIR/previous.conf"
+fi
 mv "$tmp" "$dest"
 chmod 0640 "$dest"
+write_state_value last_success "$(date +%s)"
+write_state_value size_bytes "$(wc -c < "$dest" | tr -d ' ')"
+write_state_value sha256 "$(sha256sum "$dest" | awk '{ print $1 }')"
+UPDATE_RESULT="updated"
+UPDATE_ERROR=""
+record_update_state
 trap - EXIT INT TERM HUP
 log "subscription $SECTION saved as $(basename "$dest")"
