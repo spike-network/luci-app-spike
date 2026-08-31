@@ -142,6 +142,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 | LAN Clients | 按 MAC/IP 聚合连接与流量、设备命名 override、跳转筛选连接 |
 | DNS | DNS 延迟、cache 查看与 flush |
 | Scripts | 脚本列表、命名/cron/临时文本执行 |
+| Events | Core 分类的有界操作事件时间线与关键字/严重性筛选 |
 | 诊断 | 结构化 `rules/explain`、DNS stages、doctor remediation、reload classification |
 | 日志 | 文件/API 日志、connection/client/policy 关联筛选、脱敏支持包 |
 

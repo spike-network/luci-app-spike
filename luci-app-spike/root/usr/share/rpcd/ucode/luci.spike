@@ -932,6 +932,26 @@ const methods = {
 		}
 	},
 
+	events: {
+		args: { limit: '200', category: '', severity: '' },
+		call: function (request) {
+			let limit = int(req_args(request).limit || 200) || 200;
+			limit = max(1, min(limit, 1000));
+			const category = sprintf('%s', req_args(request).category || '');
+			const severity = sprintf('%s', req_args(request).severity || '');
+			if (category != '' && !match(category, /^[a-z-]+$/))
+				return { ok: false, error: 'invalid event category' };
+			if (severity != '' && !match(severity, /^(debug|info|warning|error)$/))
+				return { ok: false, error: 'invalid event severity' };
+			let path = '/spike/events?limit=' + limit;
+			if (category != '')
+				path += '&category=' + category;
+			if (severity != '')
+				path += '&severity=' + severity;
+			return call_api('GET', path);
+		}
+	},
+
 	doctor: {
 		args: { gateway: false },
 		call: function (request) {

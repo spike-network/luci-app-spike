@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
+tools = (ROOT / "luci-app-spike/htdocs/luci-static/resources/tools/spike.js").read_text()
+view = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/events.js").read_text()
+
+assert "events:" in rpc and "/spike/events?limit=" in rpc
+assert "callEvents" in tools and "events: function" in tools
+for field in ("category", "severity", "summary", "action"):
+    assert field in view
+assert "event.kind !== 'log'" in view
+print("event center contract tests passed")

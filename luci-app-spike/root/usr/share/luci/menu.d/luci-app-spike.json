@@ -129,5 +129,13 @@
 			"type": "view",
 			"path": "spike/log"
 		}
+	},
+	"admin/services/spike/events": {
+		"title": "Events",
+		"order": 68,
+		"action": {
+			"type": "view",
+			"path": "spike/events"
+		}
 	}
 }
