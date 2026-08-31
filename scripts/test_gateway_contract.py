@@ -15,6 +15,13 @@ def main():
     assert 'capture_recover:' in rpcd
     assert 'spike.gatewayPreflight()' in view
     assert 'spike.captureRecover()' in view
+    assert 'GATEWAY_RECIPES' in view
+    assert "'tproxy-fake-ip'" in view
+    assert "'tproxy-redir-host'" in view
+    assert "'tun-fake-ip'" in view
+    assert 'this.map.save()' in view
+    assert 'spike.gatewayPreflight()' in view
+    assert 'it does not apply or bypass preflight' in view
 
 
 if __name__ == '__main__':

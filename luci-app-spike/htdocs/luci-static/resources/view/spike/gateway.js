@@ -10,6 +10,29 @@ function output(value) {
 	return E('pre', { 'class': 'spike-output' }, JSON.stringify(value, null, 2));
 }
 
+const GATEWAY_RECIPES = {
+	'tproxy-fake-ip': {
+		label: _('TPROXY · Fake IP'),
+		description: _('Recommended transparent gateway. Managed capture with fake-IP DNS responses.'),
+		values: { capture: 'tproxy', gateway_enabled: '1', tproxy_mode: 'managed', dns_mode: 'fake-ip', ensure_forwarding: '1', disable_skip_proxy: '1' }
+	},
+	'tproxy-redir-host': {
+		label: _('TPROXY · Redir Host'),
+		description: _('Managed transparent capture while LAN clients receive real DNS addresses.'),
+		values: { capture: 'tproxy', gateway_enabled: '1', tproxy_mode: 'managed', dns_mode: 'redir-host', ensure_forwarding: '1', disable_skip_proxy: '1' }
+	},
+	'tun-fake-ip': {
+		label: _('TUN · Fake IP'),
+		description: _('Route admitted LAN clients through the Core-managed TUN policy routes.'),
+		values: { capture: 'tun', gateway_enabled: '1', tun_auto_route: '1', dns_mode: 'fake-ip', ensure_forwarding: '1', disable_skip_proxy: '1' }
+	},
+	explicit: {
+		label: _('Explicit proxy only'),
+		description: _('Disable transparent capture and LAN gateway admission; keep explicit listeners.'),
+		values: { capture: 'none', gateway_enabled: '0', dns_mode: 'profile' }
+	}
+};
+
 return view.extend({
 	handleSaveApply: function (ev, mode) {
 		return spike.handleSaveApply(this, ev, mode);
@@ -65,8 +88,33 @@ return view.extend({
 		tproxyMode.depends('capture', 'tproxy');
 		tproxyMode.value('managed', _('Managed by Spike'));
 		tproxyMode.value('manual', _('External owner'));
+		const dnsMode = s.option(form.ListValue, 'dns_mode', _('DNS response mode'));
+		dnsMode.value('profile', _('Use Profile setting'));
+		dnsMode.value('fake-ip', _('Fake IP'));
+		dnsMode.value('redir-host', _('Redir host'));
 
 		return m.render().then((node) => {
+			const recipeSelect = E('select', { 'id': 'spike-gateway-recipe' },
+				Object.entries(GATEWAY_RECIPES).map(([ value, recipe ]) =>
+					E('option', { 'value': value }, recipe.label)));
+			const recipeChanges = E('div', { 'id': 'spike-gateway-recipe-changes', 'class': 'spike-recipe-changes' });
+			const recipePanel = E('div', { 'class': 'cbi-section spike-tool-card spike-gateway-wizard' }, [
+				E('div', { 'class': 'spike-kicker' }, _('Guided setup')),
+				E('h3', _('Gateway mode wizard')),
+				E('p', _('Choose a known-safe starting point. The wizard stages existing UCI fields only; it does not apply or bypass preflight.')),
+				E('div', { 'class': 'spike-recipe-controls' }, [
+					recipeSelect,
+					E('button', {
+						'class': 'btn cbi-button-action',
+						'disabled': transitioning ? '' : null,
+						'click': ui.createHandlerFn(this, 'handleStageRecipe')
+					}, _('Stage recipe'))
+				]),
+				recipeChanges,
+				E('p', { 'class': 'spike-recipe-next' }, _('Next: run preflight below, inspect the evidence, then Save & Apply.'))
+			]);
+			recipeSelect.addEventListener('change', L.bind(this.renderRecipeChanges, this));
+			node.insertBefore(recipePanel, node.firstChild);
 			const panel = E('div', { 'class': 'cbi-section spike-tool-card' }, [
 				E('h3', _('Preflight and recovery')),
 				E('p', _('Preflight renders the pending UCI values and runs Core validation, capture planning and host doctor checks without activating them.')),
@@ -92,7 +140,40 @@ return view.extend({
 					: '')
 			]);
 			node.appendChild(panel);
+			this.renderRecipeChanges();
 			return spike.decorate(node, _('Safe gateway activation'));
+		});
+	},
+
+	renderRecipeChanges: function () {
+		const select = document.getElementById('spike-gateway-recipe');
+		const target = document.getElementById('spike-gateway-recipe-changes');
+		const recipe = GATEWAY_RECIPES[select?.value || 'tproxy-fake-ip'];
+		if (!target || !recipe)
+			return;
+		const changes = Object.entries(recipe.values).map(([ key, value ]) => {
+			const current = String(uci.get('spike', 'main', key) ?? '');
+			return E('li', { 'class': current === value ? 'is-same' : 'is-change' }, [
+				E('code', key),
+				E('span', current || '—'),
+				E('strong', '→'),
+				E('span', value)
+			]);
+		});
+		target.replaceChildren(E('p', recipe.description), E('ul', changes));
+	},
+
+	handleStageRecipe: function () {
+		const select = document.getElementById('spike-gateway-recipe');
+		const recipe = GATEWAY_RECIPES[select?.value || 'tproxy-fake-ip'];
+		if (!recipe)
+			return;
+		return this.map.save().then(() => {
+			Object.entries(recipe.values).forEach(([ key, value ]) => uci.set('spike', 'main', key, value));
+			return uci.save();
+		}).then(() => {
+			ui.addNotification(null, E('p', _('Gateway recipe staged. Run preflight before applying.')), 'info');
+			window.setTimeout(() => location.reload(), 350);
 		});
 	},
 

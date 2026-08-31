@@ -968,3 +968,52 @@
 	background: rgba(142, 50, 31, 0.18);
 	border-color: #d06d55;
 }
+
+.spike-app .spike-gateway-wizard {
+	border-left: 4px solid var(--spike-accent, #16756f);
+}
+
+.spike-app .spike-recipe-controls {
+	display: grid;
+	grid-template-columns: minmax(14rem, 1fr) auto;
+	gap: 0.65rem;
+	align-items: center;
+	margin: 1rem 0;
+}
+
+.spike-app .spike-recipe-changes ul {
+	display: grid;
+	gap: 0.35rem;
+	margin: 0.75rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.spike-app .spike-recipe-changes li {
+	display: grid;
+	grid-template-columns: minmax(11rem, 1fr) minmax(5rem, auto) auto minmax(5rem, auto);
+	gap: 0.6rem;
+	align-items: center;
+	padding: 0.45rem 0.65rem;
+	border: 1px solid rgba(91, 113, 105, 0.35);
+	border-radius: 0.45rem;
+}
+
+.spike-app .spike-recipe-changes li.is-same {
+	opacity: 0.58;
+}
+
+.spike-app .spike-recipe-changes li.is-change {
+	border-left: 3px solid #c87922;
+}
+
+.spike-app .spike-recipe-next {
+	font-weight: 600;
+}
+
+@media (max-width: 640px) {
+	.spike-app .spike-recipe-controls,
+	.spike-app .spike-recipe-changes li {
+		grid-template-columns: 1fr;
+	}
+}
