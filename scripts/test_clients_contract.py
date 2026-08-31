@@ -13,6 +13,13 @@ def main():
     assert "call_api('DELETE', '/spike/devices/' + mac)" in rpcd
     assert 'spike.deviceSet(mac' in view
     assert "get('client')" in connections
+    init = (ROOT / 'spike/files/spike.init').read_text()
+    assert 'config_foreach append_client_policy client_policy' in init
+    assert '#!spike-managed-client-policy=true' in init
+    assert 'SRC-IP,%s,%s' in init
+    assert "form.GridSection, 'client_policy'" in view
+    assert 'policySection.sortable = true' in view
+    assert 'They affect new connections only.' in view
 
 
 if __name__ == '__main__':

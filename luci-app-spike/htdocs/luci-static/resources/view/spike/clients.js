@@ -1,6 +1,8 @@
 'use strict';
 'require view';
+'require form';
 'require ui';
+'require uci';
 'require tools.spike as spike';
 
 function aggregate(devices, connections) {
@@ -52,13 +54,34 @@ function aggregate(devices, connections) {
 return view.extend({
 	load: function () {
 		return Promise.all([
+			uci.load('spike'),
 			spike.devices().catch(() => ({ devices: [] })),
-			spike.connections().catch(() => ({ live: [], recent: [] }))
+			spike.connections().catch(() => ({ live: [], recent: [] })),
+			spike.policies().catch(() => ({ policies: [] }))
 		]);
 	},
 
 	render: function (data) {
-		const rows = aggregate(data[0]?.devices || [], data[1] || {});
+		const rows = aggregate(data[1]?.devices || [], data[2] || {});
+		const policyNames = Array.from(new Set([
+			'DIRECT', 'REJECT', ...(data[3]?.policies || []).map((policy) => policy.name).filter(Boolean)
+		]));
+		const m = new form.Map('spike', _('LAN client policies'),
+			_('Ordered source policies are compiled into an auditable local Profile module. They affect new connections only.'));
+		const policySection = m.section(form.GridSection, 'client_policy', _('Source policies'));
+		policySection.anonymous = true;
+		policySection.addremove = true;
+		policySection.sortable = true;
+		policySection.nodescriptions = true;
+		policySection.option(form.Flag, 'enabled', _('Enable')).default = '1';
+		policySection.option(form.Value, 'name', _('Device label'));
+		const mac = policySection.option(form.Value, 'mac', _('MAC'), _('Inventory reference only; routing matches the source IP/CIDR.'));
+		mac.datatype = 'macaddr';
+		const source = policySection.option(form.Value, 'source', _('Source IP / CIDR'));
+		source.rmempty = false;
+		const policy = policySection.option(form.ListValue, 'policy', _('Policy'));
+		policy.rmempty = false;
+		policyNames.forEach((name) => policy.value(name, name));
 		const table = E('table', { 'class': 'table spike-data-table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Device')),
@@ -84,7 +107,7 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button-reset', 'disabled': row.source !== 'override' ? '' : null, 'click': ui.createHandlerFn(this, 'handleClear', row.mac) }, _('Clear override'))
 			])
 		])));
-		const body = E('div', { 'class': 'cbi-map' }, [
+		const inventory = E('div', { 'class': 'cbi-map' }, [
 			spike.pageHeader(
 				_('Gateway inventory'),
 				_('LAN clients'),
@@ -93,8 +116,12 @@ return view.extend({
 			),
 			E('div', { 'class': 'cbi-section' }, rows.length ? [ table ] : [ E('p', _('No LAN client metadata is available yet.')) ])
 		]);
-		spike.decorate(body);
-		return body;
+		spike.decorate(inventory);
+		return m.render().then((node) => {
+			spike.decorate(node, _('Policy source'));
+			node.appendChild(inventory);
+			return node;
+		});
 	},
 
 	handleRename: function (mac, current) {
@@ -126,7 +153,7 @@ return view.extend({
 		});
 	},
 
-	handleSaveApply: null,
-	handleSave: null,
-	handleReset: null
+	handleSaveApply: function (ev, mode) {
+		return spike.handleSaveApply(this, ev, mode);
+	}
 });

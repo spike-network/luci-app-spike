@@ -139,7 +139,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 | Providers | 外部资源状态、单项/全部刷新、后台任务恢复 |
 | Modules | 安装、启停、卸载 Profile module |
 | 连接 | 连接表、kill |
-| LAN Clients | 按 MAC/IP 聚合连接与流量、设备命名 override、跳转筛选连接 |
+| LAN Clients | 按 MAC/IP 聚合连接与流量、设备命名 override，以及编译为本地 module 的有序 `SRC-IP` 客户端策略 |
 | DNS | DNS 延迟、cache 查看与 flush |
 | Scripts | 脚本列表、命名/cron/临时文本执行 |
 | Events | Core 分类的有界操作事件时间线与关键字/严重性筛选 |

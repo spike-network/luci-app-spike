@@ -17,6 +17,8 @@ STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 LOG_DIR="/var/log/spike"
 LOG_FILE="$LOG_DIR/spike.log"
 DNS_HIJACK_PORT="5353"
+CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
+CLIENT_POLICY_MODULE_DIR="$STATE_DIR/modules"
 
 extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
 extra_command "update_subscription" "Download a subscription by UCI section id"
@@ -38,10 +40,10 @@ log() {
 }
 
 prepare_dirs() {
-	mkdir -p "$PROFILE_DIR" "$CACHE_DIR" "$STATE_DIR" "$RUNTIME_DIR" "$LOG_DIR"
+	mkdir -p "$PROFILE_DIR" "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" "$LOG_DIR"
 	chmod 0750 "$SPIKE_ETC" 2>/dev/null || true
 	chmod 0750 "$PROFILE_DIR" 2>/dev/null || true
-	chmod 0700 "$CACHE_DIR" "$STATE_DIR" "$RUNTIME_DIR" 2>/dev/null || true
+	chmod 0700 "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" 2>/dev/null || true
 }
 
 safe_profile_name() {
@@ -57,6 +59,9 @@ profile_path() {
 
 GENERAL_OVERRIDE_FILE=""
 GENERAL_OVERRIDE_INVALID=0
+CLIENT_POLICY_FILE=""
+CLIENT_POLICY_INVALID=0
+CLIENT_POLICY_COUNT=0
 
 append_general_override() {
 	local entry="$1" key value lower
@@ -103,15 +108,65 @@ build_general_overrides() {
 	[ "$GENERAL_OVERRIDE_INVALID" -eq 0 ]
 }
 
+append_client_policy() {
+	local section="$1" enabled source policy
+	config_get_bool enabled "$section" enabled 1
+	[ "$enabled" = 1 ] || return 0
+	config_get source "$section" source
+	config_get policy "$section" policy
+	case "$source" in
+	""|*[!0-9A-Fa-f:.\/]*) CLIENT_POLICY_INVALID=1; return 0 ;;
+	esac
+	case "$policy" in
+	""|*,*) CLIENT_POLICY_INVALID=1; return 0 ;;
+	esac
+	if printf '%s' "$policy" | grep -q '[[:cntrl:]]'; then
+		CLIENT_POLICY_INVALID=1
+		return 0
+	fi
+	printf 'SRC-IP,%s,%s\n' "$source" "$policy" >> "$CLIENT_POLICY_FILE"
+	CLIENT_POLICY_COUNT=$((CLIENT_POLICY_COUNT + 1))
+}
+
+build_client_policy_module() {
+	local target="$CLIENT_POLICY_MODULE_DIR/$CLIENT_POLICY_MODULE_NAME.sgmodule"
+	local temp="$CLIENT_POLICY_MODULE_DIR/.$CLIENT_POLICY_MODULE_NAME.$$"
+	CLIENT_POLICY_FILE="$temp"
+	CLIENT_POLICY_INVALID=0
+	CLIENT_POLICY_COUNT=0
+	cat > "$temp" <<-EOF
+	#!name=LAN Client Policies
+	#!desc=Generated from ordered OpenWrt client_policy sections
+	#!spike-managed-client-policy=true
+	[Rule]
+	EOF
+	chmod 0600 "$temp"
+	config_foreach append_client_policy client_policy
+	if [ "$CLIENT_POLICY_INVALID" -ne 0 ]; then
+		rm -f "$temp"
+		log "client policy generation rejected invalid source or policy"
+		return 1
+	fi
+	if [ "$CLIENT_POLICY_COUNT" -eq 0 ]; then
+		rm -f "$temp" "$target"
+		printf '0\n'
+		return 0
+	fi
+	mv "$temp" "$target"
+	printf '%s\n' "$CLIENT_POLICY_COUNT"
+}
+
 # Runtime copy. The user's uploaded profile is not modified.
 # Always strip colliding HTTP/SOCKS binds. Inject LAN restriction unless
 # proxy-auth is set. Inject the dedicated redirected DNS listener for capture.
 prepare_run_profile() {
 	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
 	local strip_re inject_lan=1 inject_dns=0 dns_mode=profile overrides="$RUNTIME_DIR/general-overrides.$$"
+	local client_policy_count
 
 	prepare_dirs
 	rm -f "$RUNTIME_DIR/profile.conf"
+	client_policy_count="$(build_client_policy_module)" || return 1
 
 	[ -n "$auth" ] && inject_lan=0
 	case "$capture" in
@@ -206,6 +261,13 @@ prepare_run_profile() {
 		return 1
 	fi
 	rm -f "$overrides"
+	if [ "$client_policy_count" -gt 0 ]; then
+		cat >> "$dest" <<-EOF
+
+		[Module]
+		$CLIENT_POLICY_MODULE_NAME = $CLIENT_POLICY_MODULE_NAME.sgmodule
+		EOF
+	fi
 	chmod 0600 "$dest"
 	echo "$dest"
 }
