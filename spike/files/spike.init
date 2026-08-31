@@ -18,7 +18,7 @@ LOG_DIR="/var/log/spike"
 LOG_FILE="$LOG_DIR/spike.log"
 DNS_HIJACK_PORT="5353"
 CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
-CLIENT_POLICY_MODULE_DIR="$STATE_DIR/modules"
+CLIENT_POLICY_MODULE_DIR=""
 
 extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
 extra_command "update_subscription" "Download a subscription by UCI section id"
@@ -40,6 +40,7 @@ log() {
 }
 
 prepare_dirs() {
+	CLIENT_POLICY_MODULE_DIR="$STATE_DIR/modules"
 	mkdir -p "$PROFILE_DIR" "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" "$LOG_DIR"
 	chmod 0750 "$SPIKE_ETC" 2>/dev/null || true
 	chmod 0750 "$PROFILE_DIR" 2>/dev/null || true

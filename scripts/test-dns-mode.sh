@@ -8,6 +8,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 
 extra_command() { :; }
 config_list_foreach() { :; }
+config_foreach() { :; }
 uci() {
 	case "$*" in
 	*spike.main.dns_mode*) printf '%s\n' "${DNS_MODE:-profile}" ;;
