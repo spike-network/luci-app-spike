@@ -66,6 +66,17 @@ is_running() {
 	pidof spike >/dev/null 2>&1
 }
 
+active_listener_owner_pid() {
+	local pids
+	pids="$(pidof spike 2>/dev/null || true)"
+	set -- $pids
+	[ "$#" -eq 1 ] || return 1
+	case "$1" in
+	*[!0-9]*|"") return 1 ;;
+	esac
+	printf '%s\n' "$1"
+}
+
 current_epoch() {
 	date +%s
 }
@@ -318,11 +329,15 @@ check_candidate() {
 }
 
 doctor_candidate() {
-	local candidate="$1" gateway
+	local candidate="$1" gateway owner_pid
 	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
 	set -- doctor -f "$candidate" --json
 	if bool_true "$gateway"; then
 		set -- "$@" --gateway
+	fi
+	owner_pid="$(active_listener_owner_pid || true)"
+	if [ -n "$owner_pid" ]; then
+		set -- "$@" --allow-listener-owner-pid "$owner_pid"
 	fi
 	"$SPIKE_CTL" "$@" > "$operation_dir/doctor.json" 2>> "$operation_dir/detail.log"
 }
