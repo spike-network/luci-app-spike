@@ -1,0 +1,75 @@
+#!/bin/sh
+
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+mkdir -p "$TMP/bin" "$TMP/cache" "$TMP/runtime" "$TMP/state" "$TMP/etc" "$TMP/log"
+cat >"$TMP/bin/spike" <<'EOF'
+#!/bin/sh
+count="$(cat "$FAKE_COUNT_FILE" 2>/dev/null || echo 0)"
+count=$((count + 1))
+printf '%s\n' "$count" >"$FAKE_COUNT_FILE"
+if [ "${FAKE_FAILURE_MODE:-owner}" = nonowner ]; then
+	echo 'capture journal is malformed'
+	exit 1
+fi
+if [ "$count" -lt "${FAKE_SUCCESS_ATTEMPT:-1}" ]; then
+	echo 'another Spike process owns Linux route state'
+	exit 1
+fi
+echo '{"ok":true}'
+EOF
+cat >"$TMP/bin/logger" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_LOGGER_FILE"
+EOF
+cat >"$TMP/bin/sleep" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$TMP/bin/spike" "$TMP/bin/logger" "$TMP/bin/sleep"
+
+extra_command() {
+	:
+}
+
+# shellcheck disable=SC1090
+. "$ROOT/spike/files/spike.init"
+PROG="$TMP/bin/spike"
+SPIKE_ETC="$TMP/etc"
+CACHE_DIR="$TMP/cache"
+STATE_DIR="$TMP/state"
+RUNTIME_DIR="$TMP/runtime"
+STOPPING_FILE="$RUNTIME_DIR/service-stopping"
+LOG_DIR="$TMP/log"
+LOG_FILE="$LOG_DIR/spike.log"
+export PATH="$TMP/bin:$PATH"
+export FAKE_COUNT_FILE="$TMP/count"
+export FAKE_LOGGER_FILE="$TMP/logger.log"
+touch "$SPIKE_ETC/effective.conf" "$STOPPING_FILE" "$FAKE_LOGGER_FILE"
+
+FAKE_SUCCESS_ATTEMPT=8
+export FAKE_SUCCESS_ATTEMPT
+service_stopped
+[ "$(cat "$FAKE_COUNT_FILE")" -eq 8 ]
+grep -F '{"ok":true}' "$LOG_FILE" >/dev/null
+! grep -F 'capture recovery failed' "$LOG_FILE" >/dev/null
+[ ! -e "$STOPPING_FILE" ]
+
+: >"$FAKE_COUNT_FILE"
+: >"$LOG_FILE"
+: >"$FAKE_LOGGER_FILE"
+touch "$STOPPING_FILE"
+FAKE_FAILURE_MODE=nonowner
+export FAKE_FAILURE_MODE
+service_stopped
+[ "$(cat "$FAKE_COUNT_FILE")" -eq 1 ]
+grep -F 'capture journal is malformed' "$LOG_FILE" >/dev/null
+grep -F 'capture recovery failed' "$LOG_FILE" >/dev/null
+grep -F 'capture recovery failed' "$FAKE_LOGGER_FILE" >/dev/null
+[ ! -e "$STOPPING_FILE" ]
+
+printf 'init recovery tests passed\n'
