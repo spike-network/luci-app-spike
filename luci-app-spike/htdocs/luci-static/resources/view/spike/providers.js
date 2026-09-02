@@ -12,6 +12,27 @@ function table(headers, rows) {
 	]);
 }
 
+function providerAvailability(provider) {
+	if (provider.availability)
+		return provider.availability;
+	return provider.status === 'missing' ? 'missing' : 'available';
+}
+
+function providerFreshness(provider) {
+	return provider.freshness || 'unknown';
+}
+
+function stateLabel(state) {
+	if (state === 'available') return _('Available');
+	if (state === 'missing') return _('Missing');
+	if (state === 'fresh') return _('Fresh');
+	if (state === 'stale') return _('Stale');
+	if (state === 'unmanaged') return _('Unmanaged');
+	if (state === 'refreshing') return _('Updating');
+	if (state === 'idle') return _('Idle');
+	return _('Unknown');
+}
+
 return view.extend({
 	load: function () {
 		this.taskIds = taskState.providerRefreshIds();
@@ -55,7 +76,9 @@ return view.extend({
 		const rows = providers.map((provider, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td' }, provider.id),
 			E('td', { 'class': 'td' }, provider.type || '—'),
-			E('td', { 'class': 'td' }, provider.status || '—'),
+			E('td', { 'class': 'td' }, stateLabel(providerAvailability(provider))),
+			E('td', { 'class': 'td' }, stateLabel(providerFreshness(provider))),
+			E('td', { 'class': 'td' }, stateLabel(provider.refreshing || provider.status === 'refreshing' ? 'refreshing' : 'idle')),
 			E('td', { 'class': 'td' }, provider.last_updated_unix ? new Date(provider.last_updated_unix * 1000).toLocaleString() : '—'),
 			E('td', { 'class': 'td' }, provider.source || '—'),
 			E('td', { 'class': 'td' }, E('button', {
@@ -66,7 +89,7 @@ return view.extend({
 		this.providerBox.replaceChildren(
 			E('h3', _('Provider inventory')),
 			providers.length
-				? table([ _('ID'), _('Type'), _('Status'), _('Last updated'), _('Source'), _('Action') ], rows)
+				? table([ _('ID'), _('Type'), _('Availability'), _('Freshness'), _('Activity'), _('Last updated'), _('Source'), _('Action') ], rows)
 				: E('p', _('No external providers.'))
 		);
 	},

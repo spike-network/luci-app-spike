@@ -583,3 +583,36 @@ msgstr "创建 / 重建 / 淘汰"
 
 msgid "Failures"
 msgstr "失败"
+
+msgid "Activity"
+msgstr "活动"
+
+msgid "Availability"
+msgstr "可用性"
+
+msgid "Available"
+msgstr "可用"
+
+msgid "Freshness"
+msgstr "新鲜度"
+
+msgid "Fresh"
+msgstr "新鲜"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Missing"
+msgstr "缺失"
+
+msgid "Stale"
+msgstr "已过期"
+
+msgid "Unmanaged"
+msgstr "未托管"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Updating"
+msgstr "更新中"

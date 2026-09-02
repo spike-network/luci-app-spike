@@ -68,3 +68,36 @@ msgstr ""
 
 msgid "Failures"
 msgstr ""
+
+msgid "Activity"
+msgstr ""
+
+msgid "Availability"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "Freshness"
+msgstr ""
+
+msgid "Fresh"
+msgstr ""
+
+msgid "Idle"
+msgstr ""
+
+msgid "Missing"
+msgstr ""
+
+msgid "Stale"
+msgstr ""
+
+msgid "Unmanaged"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Updating"
+msgstr ""
