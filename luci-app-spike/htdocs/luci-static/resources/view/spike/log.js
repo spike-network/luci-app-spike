@@ -127,9 +127,31 @@ return view.extend({
 					'class': 'btn cbi-button-neutral',
 					'click': ui.createHandlerFn(this, 'handleSupportBundle')
 				}, _('Download support bundle'))
-				, countNode
 			]),
-			E('div', { 'class': 'cbi-section spike-filter-bar' }, [
+			E('div', { 'class': 'cbi-section spike-log-card' }, [
+				E('h3', _('Service lifecycle log')),
+				E('p', {}, _('Startup, validation, apply and recovery messages. Runtime log levels do not filter this source.')),
+				E('div', { 'class': 'spike-filter-bar' }, [
+					E('label', [ _('Keyword'), E('br'), E('input', {
+						'id': 'spike-service-log-keyword',
+						'type': 'search',
+						'input': L.bind(this.handleFilter, this),
+						'placeholder': _('message text')
+					}) ]),
+					E('label', [ _('Text match'), E('br'), E('select', {
+						'id': 'spike-service-log-match',
+						'change': L.bind(this.handleFilter, this)
+					}, [
+						E('option', { 'value': 'include' }, _('Include matches')),
+						E('option', { 'value': 'exclude' }, _('Exclude matches'))
+					]) ])
+				]),
+				fileNode
+			]),
+			E('div', { 'class': 'cbi-section spike-log-card' }, [
+				E('h3', _('Runtime structured log')),
+				E('p', {}, _('Collected from the running Spike process. Level, status and field filters apply only to this source.')),
+				E('div', { 'class': 'spike-filter-bar' }, [
 				E('label', [ _('Keyword'), E('br'), E('input', {
 					'id': 'spike-log-keyword',
 					'type': 'search',
@@ -180,13 +202,8 @@ return view.extend({
 					'input': L.bind(this.handleFilter, this),
 					'placeholder': _('policy, group or chain')
 				}) ])
-			]),
-			E('div', { 'class': 'cbi-section spike-log-card' }, [
-				E('h3', _('Service log')),
-				fileNode
-			]),
-			E('div', { 'class': 'cbi-section spike-log-card' }, [
-				E('h3', _('Control API log')),
+				]),
+				countNode,
 				apiNode
 			])
 		]);
@@ -198,6 +215,8 @@ return view.extend({
 	},
 
 	handleFilter: function () {
+		const serviceKeywordNode = document.getElementById('spike-service-log-keyword');
+		const serviceMatchNode = document.getElementById('spike-service-log-match');
 		const keywordNode = document.getElementById('spike-log-keyword');
 		const matchNode = document.getElementById('spike-log-match');
 		const levelNode = document.getElementById('spike-log-level');
@@ -209,11 +228,13 @@ return view.extend({
 		const count = document.getElementById('spike-log-count') || this.apiLogCountNode;
 		if (!output)
 			return;
-		const keyword = (keywordNode?.value || '').trim().toLowerCase();
-		const exclude = matchNode?.value === 'exclude';
+		const serviceKeyword = (serviceKeywordNode?.value || '').trim().toLowerCase();
+		const serviceExclude = serviceMatchNode?.value === 'exclude';
 		const fileOutput = document.getElementById('spike-file-log');
 		if (fileOutput)
-			fileOutput.value = filterFileLog(this.fileLog, keyword, exclude);
+			fileOutput.value = filterFileLog(this.fileLog, serviceKeyword, serviceExclude);
+		const keyword = (keywordNode?.value || '').trim().toLowerCase();
+		const exclude = matchNode?.value === 'exclude';
 		const level = levelNode?.value || 'all';
 		const status = statusNode?.value || 'all';
 		const connection = (connectionNode?.value || '').trim().toLowerCase();

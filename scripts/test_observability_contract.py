@@ -15,5 +15,10 @@ assert "<ip>" in log
 assert "connection_id" in log
 assert "policy_chain" in log
 assert "source_ip" in log
+assert "Service lifecycle log" in log
+assert "Runtime structured log" in log
+assert "spike-service-log-keyword" in log
+assert "filterFileLog(this.fileLog, serviceKeyword, serviceExclude)" in log
+assert "Runtime log levels do not filter this source" in log
 
 print("ok  observability contract")

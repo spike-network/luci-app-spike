@@ -207,6 +207,9 @@ msgstr "JSON"
 msgid "Log level"
 msgstr "日志级别"
 
+msgid "Controls runtime tracing after Apply restarts Spike. The service lifecycle log on the Log page is a separate source."
+msgstr "控制点击“保存并应用”并重启 Spike 后的运行时追踪级别。日志页面中的服务生命周期日志来自独立数据源。"
+
 msgid "Profile default"
 msgstr "使用 Profile 默认"
 
@@ -519,11 +522,20 @@ msgstr "正在运行 doctor…"
 msgid "Previewing…"
 msgstr "正在预览…"
 
-msgid "Service log"
-msgstr "服务日志"
+msgid "Service lifecycle log"
+msgstr "服务生命周期日志"
 
-msgid "Control API log"
-msgstr "Control API 日志"
+msgid "Startup, validation, apply and recovery messages. Runtime log levels do not filter this source."
+msgstr "启动、校验、应用和恢复消息。运行日志级别不会过滤此数据源。"
+
+msgid "message text"
+msgstr "消息文本"
+
+msgid "Runtime structured log"
+msgstr "运行时结构化日志"
+
+msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
+msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅作用于此数据源。"
 
 msgid "Clear service log"
 msgstr "清空服务日志"

@@ -73,7 +73,8 @@ return view.extend({
 		logFormat.value('text', _('Text'));
 		logFormat.value('json', _('JSON'));
 
-		const logLevel = s.option(form.ListValue, 'log_level', _('Log level'));
+		const logLevel = s.option(form.ListValue, 'log_level', _('Log level'),
+			_('Controls runtime tracing after Apply restarts Spike. The service lifecycle log on the Log page is a separate source.'));
 		logLevel.value('', _('Profile default'));
 		logLevel.value('verbose', 'verbose');
 		logLevel.value('info', 'info');
