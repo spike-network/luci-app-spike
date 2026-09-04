@@ -574,16 +574,22 @@
   border-top-color: var(--spike-cyan);
 }
 
-.spike-group-grid {
+.spike-app .spike-groups > .spike-filter-bar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
-  align-items: start;
+  grid-template-columns: minmax(18rem, 2fr) repeat(2, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  padding: 0.8rem 1rem;
+}
+
+.spike-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
   margin-top: 0.75rem;
 }
 
-.spike-group-grid > .spike-group-card {
-  align-self: start;
+.spike-group-list > .spike-group-card {
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -593,8 +599,8 @@
 .spike-group-card > summary {
   display: flex;
   align-items: center;
-  min-height: 3.25rem;
-  padding: 0.55rem 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.42rem 0.7rem;
   cursor: pointer;
 }
 
@@ -608,7 +614,9 @@
 
 .spike-group-heading {
   display: grid;
-  gap: 0.28rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
   min-width: 0;
   width: calc(100% - 1rem);
   margin-left: 0.35rem;
@@ -655,6 +663,7 @@
 }
 
 .spike-group-meta {
+  justify-content: flex-end;
   overflow: hidden;
   font-size: 0.66rem;
   opacity: 0.78;
@@ -694,7 +703,7 @@
 
 .spike-member-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
   gap: 0.4rem;
   padding: 0.5rem;
 }
@@ -767,12 +776,6 @@
   display: flex;
   gap: 0.3rem;
   align-items: center;
-}
-
-.spike-member-actions .spike-selected-pill {
-  min-height: 1.35rem;
-  padding: 0.15rem 0.4rem;
-  font-size: 0.52rem;
 }
 
 .spike-data-section {
@@ -851,8 +854,12 @@
     grid-column: 1 / -1;
   }
 
-  .spike-group-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .spike-app .spike-groups > .spike-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .spike-groups .spike-group-search {
+    grid-column: 1 / -1;
   }
 }
 
@@ -952,6 +959,15 @@
     font-size: 1rem;
   }
 
+  .spike-group-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.22rem;
+  }
+
+  .spike-group-meta {
+    justify-content: flex-start;
+  }
+
   .spike-group-actions {
     flex-direction: row;
   }
@@ -1011,6 +1027,10 @@
 
   .spike-filter-bar > * {
     width: 100% !important;
+  }
+
+  .spike-groups .spike-group-search {
+    grid-column: auto;
   }
 }
 

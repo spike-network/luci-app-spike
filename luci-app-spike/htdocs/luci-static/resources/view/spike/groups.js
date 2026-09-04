@@ -175,7 +175,7 @@ return view.extend({
     spike.decorate(box, _("Policy control"));
 
     const controls = E("div", { class: "cbi-section spike-filter-bar" }, [
-      E("label", { class: "spike-field-grow" }, [
+      E("label", { class: "spike-field-grow spike-group-search" }, [
         _("Search"),
         E("br"),
         E("input", {
@@ -259,7 +259,7 @@ return view.extend({
     box.appendChild(controls);
 
     this.taskBox = E("div", { class: "cbi-section spike-group-task-panel" });
-    this.groupBox = E("div", { class: "spike-group-grid" });
+    this.groupBox = E("div", { class: "spike-group-list" });
     box.appendChild(this.taskBox);
     box.appendChild(this.groupBox);
     this.renderTasks();
@@ -359,7 +359,6 @@ return view.extend({
               ]),
             ]),
             E("div", { class: "spike-member-actions" }, [
-              selected ? E("span", { class: "spike-selected-pill" }, _("selected")) : "",
               E(
                 "button",
                 {
