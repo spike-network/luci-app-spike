@@ -8,6 +8,16 @@ latency_css = css.split(".spike-app button.spike-member-latency {", 1)[1].split(
 groups = (ASSETS / "view/spike/groups.js").read_text()
 status = (ASSETS / "view/spike/status.js").read_text()
 diagnostics = (ASSETS / "view/spike/diagnostics.js").read_text()
+desktop_member_grid = css.split(".spike-member-list {", 1)[1].split("}", 1)[0]
+three_column_member_grid = css.split("@media (max-width: 1200px)", 1)[1].split(
+    "@media", 1
+)[0]
+two_column_member_grid = css.split("@media (max-width: 900px)", 1)[1].split(
+    "@media", 1
+)[0]
+single_column_member_grid = css.split("@media (max-width: 600px)", 1)[1].split(
+    "@media", 1
+)[0]
 
 assert "--spike-control-height" in css
 assert ".spike-field," in css
@@ -41,7 +51,10 @@ assert "this.syncGroupSelection(groupName)" in groups
 assert "return this.refreshGroups(group)" in groups
 assert 'class: "spike-group-current"' in groups
 assert 'class: "spike-group-selection-basis"' in groups
-assert "grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr))" in css
+assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in desktop_member_grid
+assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in three_column_member_grid
+assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in two_column_member_grid
+assert "grid-template-columns: minmax(0, 1fr)" in single_column_member_grid
 assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
 assert ".spike-member-row:not(.is-selected):hover" in css

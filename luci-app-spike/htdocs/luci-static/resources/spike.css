@@ -734,7 +734,7 @@
 
 .spike-member-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4rem;
   padding: 0.5rem;
 }
@@ -934,6 +934,12 @@
   }
 }
 
+@media (max-width: 1200px) {
+  .spike-member-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .spike-page-head {
     align-items: flex-start;
@@ -960,6 +966,10 @@
 
   .spike-groups .spike-group-search {
     grid-column: 1 / -1;
+  }
+
+  .spike-member-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
