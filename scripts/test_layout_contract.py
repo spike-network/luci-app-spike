@@ -39,6 +39,8 @@ assert "this.syncTestState()" in groups
 assert "grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr))" in css
 assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
+assert ".spike-member-row:not(.is-selected):hover" in css
+assert "box-shadow: inset 2px 0 0 rgba(22, 139, 134, 0.72)" in css
 assert ".spike-member-latency.is-testing" in css
 assert ".spike-member-row:hover .spike-member-latency.is-empty" in css
 assert 'content: "\\26a1"' in css
