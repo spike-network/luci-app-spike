@@ -25,6 +25,11 @@ assert "spike-group-search" in groups
 assert 'class: "spike-member-list"' in groups
 assert 'class: "spike-member-row%s"' in groups
 assert 'class: "spike-member-choice"' in groups
+assert 'role: "button"' in groups
+assert 'tabindex: "0"' in groups
+assert "ev.target !== ev.currentTarget" in groups
+assert "ev.stopPropagation()" in groups
+assert "disabled: selected" not in groups
 assert 'class: "spike-member-latency"' in groups
 assert 'class: "spike-group-test%s"' in groups
 assert "this.taskBox" not in groups

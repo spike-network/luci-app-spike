@@ -322,7 +322,11 @@ return view.extend({
           type: "button",
           class: "spike-member-latency",
           "aria-label": _("Test") + ": " + member,
-          click: ui.createHandlerFn(this, "handleTest", group.name, member),
+          click: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            return this.handleTest(group.name, member);
+          },
         });
         paintLatency(
           latency,
@@ -337,24 +341,25 @@ return view.extend({
               class: "spike-member-row%s".format(selected ? " is-selected" : ""),
               "data-group": group.name,
               "data-member": member,
+              role: "button",
+              tabindex: "0",
+              "aria-label": _("Select") + ": " + member,
+              "aria-pressed": selected ? "true" : "false",
+              click: () => (selected ? null : this.handleSelect(group.name, member)),
+              keydown: (ev) => {
+                if (ev.target !== ev.currentTarget || selected) return;
+                if (ev.key !== "Enter" && ev.key !== " ") return;
+                ev.preventDefault();
+                return this.handleSelect(group.name, member);
+              },
             },
             [
-              E(
-                "button",
-                {
-                  type: "button",
-                  class: "spike-member-choice",
-                  disabled: selected ? "disabled" : null,
-                  "aria-pressed": selected ? "true" : "false",
-                  click: ui.createHandlerFn(this, "handleSelect", group.name, member),
-                },
-                [
-                  E("strong", { class: "spike-member-name", title: member }, member),
-                  E("div", { class: "spike-member-meta" }, [
-                    E("span", { class: "spike-member-type" }, type),
-                  ]),
-                ],
-              ),
+              E("div", { class: "spike-member-choice" }, [
+                E("strong", { class: "spike-member-name", title: member }, member),
+                E("div", { class: "spike-member-meta" }, [
+                  E("span", { class: "spike-member-type" }, type),
+                ]),
+              ]),
               latency,
             ],
           ),
