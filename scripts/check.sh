@@ -15,6 +15,7 @@ python3 "$ROOT/scripts/test_diagnostics_contract.py"
 echo "ok  diagnostics contract"
 python3 "$ROOT/scripts/test_task_recovery_contract.py"
 python3 "$ROOT/scripts/test_observability_contract.py"
+python3 "$ROOT/scripts/test_layout_contract.py"
 python3 "$ROOT/scripts/test_core_channel_contract.py"
 
 check_sh() {

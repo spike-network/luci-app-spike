@@ -129,6 +129,12 @@ msgstr "刷新"
 msgid "Outbound"
 msgstr "出站"
 
+msgid "Global policy"
+msgstr "全局策略"
+
+msgid "Search"
+msgstr "搜索"
+
 msgid "Rule"
 msgstr "规则"
 

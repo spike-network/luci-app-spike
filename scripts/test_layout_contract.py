@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "luci-app-spike/htdocs/luci-static/resources"
+css = (ASSETS / "spike.css").read_text()
+groups = (ASSETS / "view/spike/groups.js").read_text()
+status = (ASSETS / "view/spike/status.js").read_text()
+diagnostics = (ASSETS / "view/spike/diagnostics.js").read_text()
+
+assert "--spike-control-height" in css
+assert ".spike-field," in css
+assert ".spike-control-wide" in css
+assert ".spike-check-field" in css
+assert "grid-template-columns: minmax(11rem, 24%) minmax(0, 1fr)" in css
+assert "@media (max-width: 480px)" in css
+assert "cbi-section spike-filter-bar" in groups
+assert "spike-field-grow" in groups
+assert "spike-filter-bar spike-outbound-controls" in status
+assert "Global policy" in status
+assert "margin-right:8px" not in diagnostics
+
+print("ok  layout contract")

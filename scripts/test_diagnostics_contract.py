@@ -10,7 +10,7 @@ def main():
     assert "call_api('POST', '/spike/rules/explain', body)" in rpcd
     for field in ('policy_chain', 'underlying_chain', 'groups', 'steps', 'remediation', 'restart_required'):
         assert field in view
-    assert 'spike.routeExplain({' in view
+    assert ".routeExplain({" in view
 
 
 if __name__ == '__main__':
