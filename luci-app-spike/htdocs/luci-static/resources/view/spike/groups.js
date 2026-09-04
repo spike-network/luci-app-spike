@@ -258,8 +258,8 @@ return view.extend({
     ]);
     box.appendChild(controls);
 
-    this.taskBox = E("div", { class: "cbi-section" });
-    this.groupBox = E("div");
+    this.taskBox = E("div", { class: "cbi-section spike-group-task-panel" });
+    this.groupBox = E("div", { class: "spike-group-grid" });
     box.appendChild(this.taskBox);
     box.appendChild(this.groupBox);
     this.renderTasks();
@@ -271,6 +271,11 @@ return view.extend({
   renderTasks: function () {
     if (!this.taskBox) return;
     const rows = displayedTasks(this.tasks);
+    this.taskBox.hidden = !rows.length;
+    if (!rows.length) {
+      this.taskBox.replaceChildren();
+      return;
+    }
     const table = E("table", { class: "table spike-data-table" }, [
       E("tr", { class: "tr table-titles" }, [
         E("th", { class: "th" }, _("Task")),
@@ -310,10 +315,7 @@ return view.extend({
         ),
       ),
     );
-    this.taskBox.replaceChildren(
-      E("h3", _("Group test tasks")),
-      rows.length ? table : E("p", _("No group test tasks.")),
-    );
+    this.taskBox.replaceChildren(E("h3", _("Group test tasks")), table);
   },
 
   renderGroups: function () {
@@ -328,33 +330,36 @@ return view.extend({
         this.expandMode === "expand-all" ||
         (this.expandMode === "smart" && (group.members || []).length <= 8) ||
         (this.expandMode === "remember" && (remembered ?? (group.members || []).length <= 8));
-      const table = E("table", { class: "table spike-data-table" }, [
-        E("tr", { class: "tr table-titles" }, [
-          E("th", { class: "th" }, _("Member")),
-          E("th", { class: "th" }, _("Type")),
-          E("th", { class: "th" }, _("Latency")),
-          E("th", { class: "th" }, _("Action")),
-        ]),
-      ]);
+      const members = group.members || [];
+      const memberList = E("div", { class: "spike-member-list" });
       const current = selectedMember(group) || _("No active member");
       const selectionBasis = selectionBasisLabel(group.selection_basis);
-      (group.members || []).forEach((member, index) => {
+      members.forEach((member) => {
         const info = (group.member_info || []).find((item) => item.name === member);
         const selected = group.selected === member || group.override_member === member;
         const result = taskResults.get(group.name + "\0" + member);
-        table.appendChild(
-          E("tr", { class: "tr cbi-rowstyle-%d".format((index % 2) + 1) }, [
-            E("td", { class: "td" }, [
-              member,
-              selected ? E("span", { class: "spike-selected-pill" }, _("selected")) : "",
+        const type = info ? (info.udp ? "%s/UDP".format(info.type) : info.type) : "—";
+        const latency = result && !result.ok ? _("fail") : latencyLabel(result, info);
+        memberList.appendChild(
+          E("div", { class: "spike-member-row%s".format(selected ? " is-selected" : "") }, [
+            E("div", { class: "spike-member-copy" }, [
+              E("strong", { class: "spike-member-name", title: member }, member),
+              E("div", { class: "spike-member-meta" }, [
+                E("span", { class: "spike-member-type" }, type),
+                E(
+                  "span",
+                  {
+                    class: "spike-member-latency%s".format(
+                      result && !result.ok ? " is-failed" : "",
+                    ),
+                    title: result?.error || latency,
+                  },
+                  latency,
+                ),
+              ]),
             ]),
-            E(
-              "td",
-              { class: "td" },
-              info ? (info.udp ? "%s/UDP".format(info.type) : info.type) : "—",
-            ),
-            E("td", { class: "td" }, latencyLabel(result, info)),
-            E("td", { class: "td" }, [
+            E("div", { class: "spike-member-actions" }, [
+              selected ? E("span", { class: "spike-selected-pill" }, _("selected")) : "",
               E(
                 "button",
                 {
@@ -382,14 +387,16 @@ return view.extend({
         { class: "cbi-section spike-group-card", open: open ? "" : null },
         [
           E("summary", [
-            E("h3", [
-              group.name,
-              group.hidden ? E("span", { class: "spike-selected-pill" }, _("hidden")) : "",
-              E("span", { class: "spike-group-selection" }, [
-                E("strong", current),
-                selectionBasis
-                  ? E("small", { class: "spike-group-selection-basis" }, selectionBasis)
-                  : "",
+            E("div", { class: "spike-group-heading" }, [
+              E("div", { class: "spike-group-title-line" }, [
+                E("h3", { title: group.name }, group.name),
+                E("span", { class: "spike-group-kind" }, group.kind || "—"),
+                group.hidden ? E("span", { class: "spike-selected-pill" }, _("hidden")) : "",
+              ]),
+              E("div", { class: "spike-group-meta" }, [
+                E("strong", { title: current }, current),
+                selectionBasis ? E("small", selectionBasis) : "",
+                E("small", _("%d members").format(members.length)),
               ]),
             ]),
           ]),
@@ -412,7 +419,7 @@ return view.extend({
               _("Resume automatic"),
             ),
           ]),
-          table,
+          memberList,
         ],
       );
       details.addEventListener("toggle", () => {

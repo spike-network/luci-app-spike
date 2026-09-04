@@ -19,5 +19,11 @@ assert "spike-field-grow" in groups
 assert "spike-filter-bar spike-outbound-controls" in status
 assert "Global policy" in status
 assert "margin-right:8px" not in diagnostics
+assert 'class: "spike-group-grid"' in groups
+assert 'class: "spike-member-list"' in groups
+assert 'class: "spike-member-row%s"' in groups
+assert "this.taskBox.hidden = !rows.length" in groups
+assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in css
+assert ".spike-member-actions .btn" in css
 
 print("ok  layout contract")

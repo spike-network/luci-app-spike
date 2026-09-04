@@ -12,6 +12,8 @@
   --spike-danger: #b7352b;
   --spike-shadow: 0 18px 44px rgba(31, 47, 41, 0.11);
   --spike-control-height: 2.5rem;
+  --spike-compact-surface: rgba(20, 35, 31, 0.035);
+  --spike-compact-line: rgba(20, 35, 31, 0.12);
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
@@ -572,50 +574,205 @@
   border-top-color: var(--spike-cyan);
 }
 
+.spike-group-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  align-items: start;
+  margin-top: 0.75rem;
+}
+
+.spike-group-grid > .spike-group-card {
+  align-self: start;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-top-width: 1px;
+}
+
 .spike-group-card > summary {
-  min-height: 2.75rem;
-  padding: 0.55rem 0;
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.55rem 0.75rem;
   cursor: pointer;
+}
+
+.spike-group-card[open] > summary {
+  border-bottom: 1px solid var(--spike-compact-line);
 }
 
 .spike-group-card > summary::marker {
   color: var(--spike-cyan);
 }
 
-.spike-group-card > summary h3 {
-  display: inline-flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  margin: 0 0 0 0.35rem;
+.spike-group-heading {
+  display: grid;
+  gap: 0.28rem;
+  min-width: 0;
+  width: calc(100% - 1rem);
+  margin-left: 0.35rem;
+}
+
+.spike-group-title-line,
+.spike-group-meta {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.spike-group-title-line h3 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   color: var(--spike-ink);
   font-family: "Avenir Next Condensed", "DIN Condensed", "Bahnschrift Condensed", sans-serif;
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 800;
-  vertical-align: middle;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spike-group-kind {
+  flex: 0 0 auto;
+  padding: 0.18rem 0.38rem;
+  border-radius: 4px;
+  background: var(--spike-compact-surface);
+  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
+  font-size: 0.58rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+  text-transform: uppercase;
+}
+
+.spike-group-title-line .spike-selected-pill {
+  flex: 0 0 auto;
+  min-height: 1.35rem;
+  padding: 0.15rem 0.42rem;
+  font-size: 0.55rem;
+}
+
+.spike-group-meta {
+  overflow: hidden;
+  font-size: 0.66rem;
+  opacity: 0.78;
+  white-space: nowrap;
+}
+
+.spike-group-meta strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--spike-cyan);
+  text-overflow: ellipsis;
+}
+
+.spike-group-meta small {
+  flex: 0 0 auto;
+  font-size: inherit;
+}
+
+.spike-group-meta small::before {
+  margin-right: 0.45rem;
+  content: "·";
 }
 
 .spike-group-actions {
-  margin-bottom: 0.8rem;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid var(--spike-compact-line);
 }
 
-.spike-group-selection {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  margin-left: 0.75rem;
-  color: var(--spike-ink-soft);
-  font-size: 0.72rem;
-  font-weight: 500;
+.spike-app .spike-group-actions .btn,
+.spike-app .spike-member-actions .btn {
+  min-height: 2rem;
+  padding: 0.34rem 0.52rem !important;
+  font-size: 0.62rem;
 }
 
-.spike-group-selection strong {
-  color: var(--spike-cyan);
-  font-weight: 700;
+.spike-member-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.5rem;
 }
 
-.spike-group-selection-basis::before {
-  margin-right: 0.45rem;
-  content: "·";
+.spike-member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 3.3rem;
+  padding: 0.42rem 0.5rem;
+  border: 1px solid var(--spike-compact-line);
+  border-radius: 7px;
+  background: var(--spike-compact-surface);
+}
+
+.spike-member-row.is-selected {
+  border-color: rgba(22, 139, 134, 0.48);
+  background: rgba(22, 139, 134, 0.1);
+  box-shadow: inset 3px 0 0 var(--spike-cyan);
+}
+
+.spike-member-copy,
+.spike-member-name {
+  min-width: 0;
+}
+
+.spike-member-name {
+  display: block;
+  overflow: hidden;
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spike-member-meta {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-width: 0;
+  margin-top: 0.25rem;
+  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
+  font-size: 0.6rem;
+  opacity: 0.72;
+}
+
+.spike-member-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spike-member-latency {
+  flex: 0 0 auto;
+  max-width: 7rem;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spike-member-latency.is-failed {
+  color: var(--spike-danger);
+  opacity: 1;
+}
+
+.spike-member-actions {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.spike-member-actions .spike-selected-pill {
+  min-height: 1.35rem;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.52rem;
 }
 
 .spike-data-section {
@@ -692,6 +849,10 @@
   .spike-dashboard > .cbi-section,
   .spike-diagnostics > .cbi-section {
     grid-column: 1 / -1;
+  }
+
+  .spike-group-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -787,14 +948,30 @@
     text-align: right;
   }
 
-  .spike-group-card > summary h3 {
-    flex-wrap: wrap;
-    font-size: 1.05rem;
+  .spike-group-title-line h3 {
+    font-size: 1rem;
   }
 
-  .spike-group-selection {
-    flex-basis: 100%;
-    margin: 0.15rem 0 0 1.1rem;
+  .spike-group-actions {
+    flex-direction: row;
+  }
+
+  .spike-group-actions > * {
+    flex: 1 1 0;
+    width: auto !important;
+  }
+
+  .spike-app .spike-group-actions .btn,
+  .spike-app .spike-member-actions .btn {
+    min-height: 44px;
+  }
+
+  .spike-member-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spike-member-row {
+    min-height: 4rem;
   }
 
   .spike-log-console {
@@ -867,6 +1044,8 @@
 
 @media (prefers-color-scheme: dark) {
   .spike-app {
+    --spike-compact-surface: rgba(237, 243, 237, 0.045);
+    --spike-compact-line: rgba(237, 243, 237, 0.14);
     color-scheme: dark;
     color: #edf3ed;
     background-color: #111816;
@@ -1002,6 +1181,8 @@
 }
 
 :is(:root[data-darkmode="true"], :root.spike-theme-dark) .spike-app {
+  --spike-compact-surface: rgba(237, 243, 237, 0.045);
+  --spike-compact-line: rgba(237, 243, 237, 0.14);
   color-scheme: dark;
   color: #edf3ed;
   background-color: #111816;

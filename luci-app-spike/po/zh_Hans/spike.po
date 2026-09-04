@@ -135,6 +135,9 @@ msgstr "全局策略"
 msgid "Search"
 msgstr "搜索"
 
+msgid "%d members"
+msgstr "%d 个成员"
+
 msgid "Rule"
 msgstr "规则"
 
