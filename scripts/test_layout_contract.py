@@ -34,5 +34,8 @@ assert "grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr))" 
 assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
 assert ".spike-member-latency.is-testing" in css
+assert ".spike-member-row:hover .spike-member-latency.is-empty" in css
+assert "--spike-control-surface" in css
+assert "box-sizing: border-box" in css
 
 print("ok  layout contract")
