@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "luci-app-spike/htdocs/luci-static/resources"
 css = (ASSETS / "spike.css").read_text()
+latency_css = css.split(".spike-member-latency {", 1)[1].split("}", 1)[0]
 groups = (ASSETS / "view/spike/groups.js").read_text()
 status = (ASSETS / "view/spike/status.js").read_text()
 diagnostics = (ASSETS / "view/spike/diagnostics.js").read_text()
@@ -35,6 +36,14 @@ assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
 assert ".spike-member-latency.is-testing" in css
 assert ".spike-member-row:hover .spike-member-latency.is-empty" in css
+assert 'content: "\\26a1"' in css
+assert "border: 0 !important" in latency_css
+assert "border-radius: 0 !important" in latency_css
+assert "background: transparent !important" in latency_css
+assert "function testIcon()" not in groups
+assert 'E("svg"' not in groups
+assert "this.testTargets = new Map()" in groups
+assert "Number(value)" in groups
 assert "--spike-control-surface" in css
 assert "box-sizing: border-box" in css
 

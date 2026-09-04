@@ -20,6 +20,8 @@ assert "Core-owned tests and refreshes continue" in operations
 assert "spike.groupTestTasks(100)" in groups
 assert "activeGroupTask" in groups
 assert "memberTestPending" in groups
+assert "rememberTaskTargets" in groups
+assert "this.testTargets.set(String(task.id), member)" in groups
 assert "this.syncTestState()" in groups
 
 print("ok  background task recovery contract")

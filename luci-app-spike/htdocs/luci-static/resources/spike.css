@@ -647,20 +647,22 @@
   color: var(--spike-cyan) !important;
 }
 
-.spike-test-icon {
-  width: 0.9rem;
-  height: 0.9rem;
+.spike-group-test::before,
+.spike-member-latency.is-empty::before,
+.spike-member-latency.is-testing::before {
+  line-height: 1;
+  content: "\26a1";
 }
 
-.spike-group-test.is-testing .spike-test-icon,
-.spike-member-latency.is-testing .spike-test-icon {
-  animation: spike-test-spin 0.8s linear infinite;
+.spike-group-test.is-testing::before,
+.spike-member-latency.is-testing::before {
+  animation: spike-test-pulse 0.8s ease-in-out infinite alternate;
   color: var(--spike-cyan);
 }
 
-@keyframes spike-test-spin {
+@keyframes spike-test-pulse {
   to {
-    transform: rotate(360deg);
+    opacity: 0.35;
   }
 }
 
@@ -817,11 +819,12 @@
   min-width: 3rem;
   min-height: 1.65rem !important;
   margin: 0;
-  padding: 0.18rem 0.45rem !important;
+  padding: 0 !important;
   overflow: hidden;
-  border: 1px solid var(--spike-compact-line) !important;
-  border-radius: 999px !important;
-  background: var(--spike-compact-surface) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
   color: var(--spike-cyan) !important;
   cursor: pointer;
   font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
@@ -836,10 +839,6 @@
 }
 
 .spike-app button.spike-member-latency.is-empty {
-  min-width: 1.5rem;
-  padding-inline: 0 !important;
-  border-color: transparent !important;
-  background: transparent !important;
   opacity: 0;
   transition:
     opacity 0.15s ease,
@@ -849,11 +848,6 @@
 .spike-member-row:hover .spike-member-latency.is-empty,
 .spike-member-latency.is-empty:focus-visible {
   opacity: 1;
-}
-
-.spike-member-latency.is-empty .spike-test-icon {
-  width: 0.75rem;
-  height: 0.75rem;
 }
 
 .spike-member-latency.is-slow {
@@ -867,14 +861,6 @@
 }
 
 :is(:root[data-darkmode="true"], :root.spike-theme-dark) .spike-app button.spike-member-latency {
-  border-color: var(--spike-compact-line) !important;
-  background: var(--spike-compact-surface) !important;
-}
-
-:is(:root[data-darkmode="true"], :root.spike-theme-dark)
-  .spike-app
-  button.spike-member-latency.is-empty {
-  border-color: transparent !important;
   background: transparent !important;
 }
 

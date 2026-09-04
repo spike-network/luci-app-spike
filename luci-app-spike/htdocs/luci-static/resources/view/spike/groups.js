@@ -34,24 +34,6 @@ function persist(key, value) {
   }
 }
 
-function testIcon() {
-  return E(
-    "svg",
-    {
-      class: "spike-test-icon",
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-      "aria-hidden": "true",
-      focusable: "false",
-    },
-    [E("path", { d: "M13 2 3 14h9l-1 8 10-12h-9l1-8Z" })],
-  );
-}
-
 function selectedMember(group) {
   return String(group?.override_member || group?.selected || "").trim();
 }
@@ -132,12 +114,30 @@ function latestTaskResults(tasks) {
   return results;
 }
 
-function memberTestPending(tasks, group, member) {
+function taskMember(task, targets) {
+  const member = String(task?.member || "").trim();
+  return member || targets?.get(String(task?.id)) || "";
+}
+
+function rememberTaskTargets(targets, tasks) {
+  const retained = new Set();
+  (tasks || []).forEach((task) => {
+    const id = String(task?.id);
+    retained.add(id);
+    const member = String(task?.member || "").trim();
+    if (member) targets.set(id, member);
+  });
+  Array.from(targets.keys()).forEach((id) => {
+    if (!retained.has(id)) targets.delete(id);
+  });
+}
+
+function memberTestPending(tasks, targets, group, member) {
   return (tasks || []).some(
     (task) =>
       task.group === group &&
       !terminal(task.status) &&
-      (!task.member || task.member === member) &&
+      (!taskMember(task, targets) || taskMember(task, targets) === member) &&
       !(task.results || []).some((result) => result.member === member),
   );
 }
@@ -146,7 +146,7 @@ function paintLatency(button, result, info, pending) {
   if (pending) {
     button.className = "spike-member-latency is-testing";
     button.title = _("Testing...");
-    button.replaceChildren(testIcon());
+    button.replaceChildren();
     return;
   }
 
@@ -158,17 +158,18 @@ function paintLatency(button, result, info, pending) {
   }
 
   const value = result?.latency_ms ?? info?.last_test_ms;
-  if (Number.isFinite(value)) {
-    const state = value < 120 ? "is-fast" : value < 300 ? "is-medium" : "is-slow";
+  const latency = value === null || value === undefined || value === "" ? NaN : Number(value);
+  if (Number.isFinite(latency)) {
+    const state = latency < 120 ? "is-fast" : latency < 300 ? "is-medium" : "is-slow";
     button.className = "spike-member-latency %s".format(state);
-    button.title = "%d ms".format(value);
-    button.textContent = "%dms".format(value);
+    button.title = "%d ms".format(latency);
+    button.textContent = "%dms".format(latency);
     return;
   }
 
   button.className = "spike-member-latency is-empty";
   button.title = _("Test");
-  button.replaceChildren(testIcon());
+  button.replaceChildren();
 }
 
 return view.extend({
@@ -182,6 +183,8 @@ return view.extend({
   render: function (data) {
     this.groups = data[0]?.groups || [];
     this.tasks = data[1]?.tasks || [];
+    this.testTargets = new Map();
+    rememberTaskTargets(this.testTargets, this.tasks);
     this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, ["hide", "smart", "show"], "hide");
     this.expandMode = storageChoice(
       EXPAND_MODE_KEY,
@@ -321,7 +324,12 @@ return view.extend({
           "aria-label": _("Test") + ": " + member,
           click: ui.createHandlerFn(this, "handleTest", group.name, member),
         });
-        paintLatency(latency, result, info, memberTestPending(this.tasks, group.name, member));
+        paintLatency(
+          latency,
+          result,
+          info,
+          memberTestPending(this.tasks, this.testTargets, group.name, member),
+        );
         memberList.appendChild(
           E(
             "div",
@@ -353,23 +361,19 @@ return view.extend({
         );
       });
       const activeTask = activeGroupTask(this.tasks, group.name);
-      const groupTest = E(
-        "button",
-        {
-          type: "button",
-          class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
-          "data-group": group.name,
-          title: activeTask ? _("Cancel") : _("Test all"),
-          "aria-label": activeTask ? _("Cancel") : _("Test all"),
-          click: (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const running = activeGroupTask(this.tasks, group.name);
-            return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
-          },
+      const groupTest = E("button", {
+        type: "button",
+        class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
+        "data-group": group.name,
+        title: activeTask ? _("Cancel") : _("Test all"),
+        "aria-label": activeTask ? _("Cancel") : _("Test all"),
+        click: (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const running = activeGroupTask(this.tasks, group.name);
+          return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
         },
-        testIcon(),
-      );
+      });
       const details = E(
         "details",
         { class: "cbi-section spike-group-card", open: open ? "" : null },
@@ -422,6 +426,7 @@ return view.extend({
       .groupTestTasks(100)
       .then((result) => {
         this.tasks = result?.tasks || [];
+        rememberTaskTargets(this.testTargets, this.tasks);
         this.syncTestState();
       })
       .catch(() => null);
@@ -437,7 +442,12 @@ return view.extend({
       if (!group || !member || !button) return;
       const info = (group.member_info || []).find((candidate) => candidate.name === member);
       const result = taskResults.get(group.name + "\0" + member);
-      paintLatency(button, result, info, memberTestPending(this.tasks, group.name, member));
+      paintLatency(
+        button,
+        result,
+        info,
+        memberTestPending(this.tasks, this.testTargets, group.name, member),
+      );
     });
     this.groupBox.querySelectorAll(".spike-group-test").forEach((button) => {
       const active = activeGroupTask(this.tasks, button.dataset.group);
@@ -461,6 +471,7 @@ return view.extend({
       const err = spike.errorText(task);
       if (err) return ui.addNotification(null, E("p", err), "danger");
       if (task?.id != null) {
+        if (member) this.testTargets.set(String(task.id), member);
         this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
         this.syncTestState();
       }
