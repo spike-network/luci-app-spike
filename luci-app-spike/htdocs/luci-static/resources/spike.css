@@ -650,6 +650,7 @@
 .spike-group-test::before,
 .spike-member-latency.is-empty::before,
 .spike-member-latency.is-testing::before {
+  font-size: 0.9rem;
   line-height: 1;
   content: "\26a1";
 }
@@ -821,7 +822,7 @@
   margin: 0;
   padding: 0 !important;
   overflow: hidden;
-  border: 0 !important;
+  border: 1px solid transparent !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -831,6 +832,13 @@
   font-size: 0.6rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.spike-app button.spike-member-latency:hover,
+.spike-app button.spike-member-latency:focus-visible {
+  border-color: var(--spike-compact-line) !important;
+  border-radius: 25% !important;
+  background: var(--spike-compact-surface) !important;
 }
 
 .spike-member-latency.is-failed {

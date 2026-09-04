@@ -37,9 +37,12 @@ assert ".spike-member-choice" in css
 assert ".spike-member-latency.is-testing" in css
 assert ".spike-member-row:hover .spike-member-latency.is-empty" in css
 assert 'content: "\\26a1"' in css
-assert "border: 0 !important" in latency_css
+assert "border: 1px solid transparent !important" in latency_css
 assert "border-radius: 0 !important" in latency_css
 assert "background: transparent !important" in latency_css
+assert ".spike-app button.spike-member-latency:hover" in css
+assert "border-radius: 25% !important" in css
+assert "font-size: 0.9rem" in css
 assert "function testIcon()" not in groups
 assert 'E("svg"' not in groups
 assert "this.testTargets = new Map()" in groups
