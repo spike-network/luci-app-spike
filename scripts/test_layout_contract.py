@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "luci-app-spike/htdocs/luci-static/resources"
 css = (ASSETS / "spike.css").read_text()
-latency_css = css.split(".spike-member-latency {", 1)[1].split("}", 1)[0]
+latency_css = css.split(".spike-app button.spike-member-latency {", 1)[1].split("}", 1)[0]
 groups = (ASSETS / "view/spike/groups.js").read_text()
 status = (ASSETS / "view/spike/status.js").read_text()
 diagnostics = (ASSETS / "view/spike/diagnostics.js").read_text()
@@ -37,11 +37,12 @@ assert ".spike-member-choice" in css
 assert ".spike-member-latency.is-testing" in css
 assert ".spike-member-row:hover .spike-member-latency.is-empty" in css
 assert 'content: "\\26a1"' in css
-assert "border: 1px solid transparent !important" in latency_css
+assert "border: 0 !important" in latency_css
 assert "border-radius: 0 !important" in latency_css
 assert "background: transparent !important" in latency_css
 assert ".spike-app button.spike-member-latency:hover" in css
-assert "border-radius: 25% !important" in css
+assert "border-radius: 6px !important" in css
+assert "box-shadow: inset 0 0 0 1px var(--spike-compact-line) !important" in css
 assert "font-size: 0.9rem" in css
 assert "function testIcon()" not in groups
 assert 'E("svg"' not in groups
