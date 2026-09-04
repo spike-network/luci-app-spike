@@ -345,9 +345,16 @@ return view.extend({
               tabindex: "0",
               "aria-label": _("Select") + ": " + member,
               "aria-pressed": selected ? "true" : "false",
-              click: () => (selected ? null : this.handleSelect(group.name, member)),
+              click: (ev) =>
+                ev.currentTarget.classList.contains("is-selected")
+                  ? null
+                  : this.handleSelect(group.name, member),
               keydown: (ev) => {
-                if (ev.target !== ev.currentTarget || selected) return;
+                if (
+                  ev.target !== ev.currentTarget ||
+                  ev.currentTarget.classList.contains("is-selected")
+                )
+                  return;
                 if (ev.key !== "Enter" && ev.key !== " ") return;
                 ev.preventDefault();
                 return this.handleSelect(group.name, member);
@@ -381,7 +388,11 @@ return view.extend({
       });
       const details = E(
         "details",
-        { class: "cbi-section spike-group-card", open: open ? "" : null },
+        {
+          class: "cbi-section spike-group-card",
+          "data-group": group.name,
+          open: open ? "" : null,
+        },
         [
           E("summary", [
             E("div", { class: "spike-group-heading" }, [
@@ -391,8 +402,8 @@ return view.extend({
                 group.hidden ? E("span", { class: "spike-selected-pill" }, _("hidden")) : "",
               ]),
               E("div", { class: "spike-group-meta" }, [
-                E("strong", { title: current }, current),
-                selectionBasis ? E("small", selectionBasis) : "",
+                E("strong", { class: "spike-group-current", title: current }, current),
+                E("small", { class: "spike-group-selection-basis" }, selectionBasis),
                 E("small", _("%d members").format(members.length)),
               ]),
             ]),
@@ -419,11 +430,39 @@ return view.extend({
     );
   },
 
-  refreshGroups: function () {
+  refreshGroups: function (groupName) {
     return spike.groups().then((result) => {
       this.groups = result?.groups || [];
-      this.renderGroups();
+      if (groupName) this.syncGroupSelection(groupName);
+      else this.renderGroups();
     });
+  },
+
+  syncGroupSelection: function (groupName) {
+    if (!this.groupBox) return;
+    const group = this.groups.find((candidate) => candidate.name === groupName);
+    if (!group) return;
+
+    this.groupBox.querySelectorAll(".spike-member-row").forEach((row) => {
+      if (row.dataset.group !== groupName) return;
+      const selected =
+        group.selected === row.dataset.member || group.override_member === row.dataset.member;
+      row.classList.toggle("is-selected", selected);
+      row.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+
+    const card = Array.from(this.groupBox.querySelectorAll(".spike-group-card")).find(
+      (candidate) => candidate.dataset.group === groupName,
+    );
+    if (!card) return;
+    const current = selectedMember(group) || _("No active member");
+    const currentNode = card.querySelector(".spike-group-current");
+    if (currentNode) {
+      currentNode.textContent = current;
+      currentNode.title = current;
+    }
+    const basisNode = card.querySelector(".spike-group-selection-basis");
+    if (basisNode) basisNode.textContent = selectionBasisLabel(group.selection_basis);
   },
 
   refreshTasks: function () {
@@ -467,7 +506,7 @@ return view.extend({
     return spike.groupSelect(group, member).then((result) => {
       const err = spike.errorText(result);
       if (err) return ui.addNotification(null, E("p", err), "danger");
-      return this.refreshGroups();
+      return this.refreshGroups(group);
     });
   },
 

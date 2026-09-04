@@ -28,6 +28,7 @@ assert 'class: "spike-member-choice"' in groups
 assert 'role: "button"' in groups
 assert 'tabindex: "0"' in groups
 assert "ev.target !== ev.currentTarget" in groups
+assert 'ev.currentTarget.classList.contains("is-selected")' in groups
 assert "ev.stopPropagation()" in groups
 assert "disabled: selected" not in groups
 assert 'class: "spike-member-latency"' in groups
@@ -36,6 +37,10 @@ assert "this.taskBox" not in groups
 assert "handleAuto" not in groups
 assert "if (resultsChanged) this.renderGroups()" not in groups
 assert "this.syncTestState()" in groups
+assert "this.syncGroupSelection(groupName)" in groups
+assert "return this.refreshGroups(group)" in groups
+assert 'class: "spike-group-current"' in groups
+assert 'class: "spike-group-selection-basis"' in groups
 assert "grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr))" in css
 assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
