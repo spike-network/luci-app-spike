@@ -18,7 +18,19 @@ assert "source_ip" in log
 assert "Service lifecycle log" in log
 assert "Runtime structured log" in log
 assert "spike-service-log-keyword" in log
-assert "filterFileLog(this.fileLog, serviceKeyword, serviceExclude)" in log
+assert 'id: "spike-service-log-match"' in log
+assert 'id: "spike-log-match"' in log
+assert 'id: "spike-service-log-order"' in log
+assert 'id: "spike-log-order"' in log
+assert "Newest first" in log
+assert "Oldest first" in log
+assert "sortApiLog(" in log
+assert "handleClearView" in log
+assert "apiLogFloor" in log
+assert "appendFileLog(" in log
+assert "handleClearServiceLog" in log
+assert "spike.clearLog()" in log
+assert "Clear current view only hides logs loaded in this browser" in log
 assert "Runtime log levels do not filter this source" in log
 
 print("ok  observability contract")

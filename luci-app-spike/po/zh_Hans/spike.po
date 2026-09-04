@@ -537,8 +537,23 @@ msgstr "运行时结构化日志"
 msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
 msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅作用于此数据源。"
 
-msgid "Clear service log"
-msgstr "清空服务日志"
+msgid "Clear current view"
+msgstr "清空当前视图"
+
+msgid "Clear service log file"
+msgstr "清空服务日志文件"
+
+msgid "Clear current view only hides logs loaded in this browser. Clear service log file permanently deletes the lifecycle log stored on the router."
+msgstr "清空当前视图只会隐藏此浏览器中已加载的日志。清空服务日志文件会永久删除路由器上存储的生命周期日志。"
+
+msgid "Display order"
+msgstr "显示顺序"
+
+msgid "Newest first"
+msgstr "最新在前"
+
+msgid "Oldest first"
+msgstr "最早在前"
 
 msgid "No API log entries. Spike may be stopped, or logs are only in the service log."
 msgstr "没有 API 日志。Spike 可能未运行，或日志只在服务日志中。"

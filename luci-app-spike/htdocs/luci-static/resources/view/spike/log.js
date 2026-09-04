@@ -31,17 +31,46 @@ function isProblem(entry) {
   return level === "warn" || level === "error" || entry.fields?.error != null;
 }
 
-function filterFileLog(content, keyword, exclude) {
-  const source = String(content || "");
-  if (!keyword) return source;
+const FILE_LOG_LIMIT = 131072;
 
-  return source
-    .split(/\r?\n/)
-    .filter(function (line) {
-      const matched = line.toLowerCase().includes(keyword);
-      return exclude ? !matched : matched;
-    })
-    .join("\n");
+function filterFileLog(content, keyword, exclude, newestFirst) {
+  const source = String(content || "");
+  const lines = source.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  const filtered = lines.filter(function (line) {
+    if (!keyword) return true;
+    const matched = line.toLowerCase().includes(keyword);
+    return exclude ? !matched : matched;
+  });
+  if (newestFirst) filtered.reverse();
+  return filtered.join("\n");
+}
+
+function appendFileLog(previous, current) {
+  if (!current || current === previous) return "";
+  if (!previous) return current;
+  if (current.startsWith(previous)) return current.slice(previous.length);
+
+  const anchor = previous.slice(-Math.min(previous.length, 4096));
+  const anchorOffset = current.indexOf(anchor);
+  return anchorOffset >= 0 ? current.slice(anchorOffset + anchor.length) : current;
+}
+
+function apiSequence(response) {
+  return Math.max(
+    Number(response?.sequence || 0),
+    ...(response?.entries || []).map((entry) => Number(entry.sequence || 0)),
+  );
+}
+
+function sortApiLog(entries, newestFirst) {
+  return entries.sort((left, right) => {
+    const timeDifference =
+      Number(left.occurred_at_unix_ms || 0) - Number(right.occurred_at_unix_ms || 0);
+    const sequenceDifference = Number(left.sequence || 0) - Number(right.sequence || 0);
+    const comparison = timeDifference || sequenceDifference;
+    return newestFirst ? -comparison : comparison;
+  });
 }
 
 function fieldMatches(entry, names, needle) {
@@ -111,9 +140,13 @@ return view.extend({
 
   render: function (data) {
     const fileLog = data[0]?.content || "";
-    const apiLog = data[1]?.entries || [];
+    const apiResponse = data[1] || {};
+    const apiLog = apiResponse.entries || [];
+    this.fileLogRaw = fileLog;
     this.fileLog = fileLog;
     this.apiLog = apiLog;
+    this.apiLogSequence = apiSequence(apiResponse);
+    this.viewCleared = false;
     const fileNode = E("textarea", {
       id: "spike-file-log",
       class: "spike-log-console",
@@ -143,10 +176,19 @@ return view.extend({
         E(
           "button",
           {
-            class: "btn cbi-button-negative",
-            click: ui.createHandlerFn(this, "handleClear"),
+            class: "btn cbi-button-neutral",
+            click: ui.createHandlerFn(this, "handleClearView"),
           },
-          _("Clear service log"),
+          _("Clear current view"),
+        ),
+        " ",
+        E(
+          "button",
+          {
+            class: "btn cbi-button-negative",
+            click: ui.createHandlerFn(this, "handleClearServiceLog"),
+          },
+          _("Clear service log file"),
         ),
         " ",
         E(
@@ -158,6 +200,13 @@ return view.extend({
           _("Download support bundle"),
         ),
       ]),
+      E(
+        "p",
+        {},
+        _(
+          "Clear current view only hides logs loaded in this browser. Clear service log file permanently deletes the lifecycle log stored on the router.",
+        ),
+      ),
       E("div", { class: "cbi-section spike-log-card" }, [
         E("h3", _("Service lifecycle log")),
         E(
@@ -190,6 +239,21 @@ return view.extend({
               [
                 E("option", { value: "include" }, _("Include matches")),
                 E("option", { value: "exclude" }, _("Exclude matches")),
+              ],
+            ),
+          ]),
+          E("label", [
+            _("Display order"),
+            E("br"),
+            E(
+              "select",
+              {
+                id: "spike-service-log-order",
+                change: L.bind(this.handleFilter, this),
+              },
+              [
+                E("option", { value: "newest" }, _("Newest first")),
+                E("option", { value: "oldest" }, _("Oldest first")),
               ],
             ),
           ]),
@@ -228,6 +292,21 @@ return view.extend({
               [
                 E("option", { value: "include" }, _("Include matches")),
                 E("option", { value: "exclude" }, _("Exclude matches")),
+              ],
+            ),
+          ]),
+          E("label", [
+            _("Display order"),
+            E("br"),
+            E(
+              "select",
+              {
+                id: "spike-log-order",
+                change: L.bind(this.handleFilter, this),
+              },
+              [
+                E("option", { value: "newest" }, _("Newest first")),
+                E("option", { value: "oldest" }, _("Oldest first")),
               ],
             ),
           ]),
@@ -311,8 +390,10 @@ return view.extend({
   handleFilter: function () {
     const serviceKeywordNode = document.getElementById("spike-service-log-keyword");
     const serviceMatchNode = document.getElementById("spike-service-log-match");
+    const serviceOrderNode = document.getElementById("spike-service-log-order");
     const keywordNode = document.getElementById("spike-log-keyword");
     const matchNode = document.getElementById("spike-log-match");
+    const orderNode = document.getElementById("spike-log-order");
     const levelNode = document.getElementById("spike-log-level");
     const statusNode = document.getElementById("spike-log-status");
     const connectionNode = document.getElementById("spike-log-connection");
@@ -323,29 +404,40 @@ return view.extend({
     if (!output) return;
     const serviceKeyword = (serviceKeywordNode?.value || "").trim().toLowerCase();
     const serviceExclude = serviceMatchNode?.value === "exclude";
+    const serviceNewestFirst = serviceOrderNode?.value !== "oldest";
     const fileOutput = document.getElementById("spike-file-log");
-    if (fileOutput) fileOutput.value = filterFileLog(this.fileLog, serviceKeyword, serviceExclude);
+    if (fileOutput)
+      fileOutput.value = filterFileLog(
+        this.fileLog,
+        serviceKeyword,
+        serviceExclude,
+        serviceNewestFirst,
+      );
     const keyword = (keywordNode?.value || "").trim().toLowerCase();
     const exclude = matchNode?.value === "exclude";
+    const newestFirst = orderNode?.value !== "oldest";
     const level = levelNode?.value || "all";
     const status = statusNode?.value || "all";
     const connection = (connectionNode?.value || "").trim().toLowerCase();
     const client = (clientNode?.value || "").trim().toLowerCase();
     const policy = (policyNode?.value || "").trim().toLowerCase();
-    const filtered = (this.apiLog || []).filter((entry) => {
-      if (level !== "all" && (entry.level || "").toLowerCase() !== level) return false;
-      const problem = isProblem(entry);
-      if (status === "problem" && !problem) return false;
-      if (status === "normal" && problem) return false;
-      if (!fieldMatches(entry, ["connection", "connection_id"], connection)) return false;
-      if (!fieldMatches(entry, ["client", "client_ip", "source", "source_ip", "peer"], client))
-        return false;
-      if (!fieldMatches(entry, ["policy", "group", "chain", "policy_chain", "selected"], policy))
-        return false;
-      if (!keyword) return true;
-      const matches = formatEntry(entry).toLowerCase().includes(keyword);
-      return exclude ? !matches : matches;
-    });
+    const filtered = sortApiLog(
+      (this.apiLog || []).filter((entry) => {
+        if (level !== "all" && (entry.level || "").toLowerCase() !== level) return false;
+        const problem = isProblem(entry);
+        if (status === "problem" && !problem) return false;
+        if (status === "normal" && problem) return false;
+        if (!fieldMatches(entry, ["connection", "connection_id"], connection)) return false;
+        if (!fieldMatches(entry, ["client", "client_ip", "source", "source_ip", "peer"], client))
+          return false;
+        if (!fieldMatches(entry, ["policy", "group", "chain", "policy_chain", "selected"], policy))
+          return false;
+        if (!keyword) return true;
+        const matches = formatEntry(entry).toLowerCase().includes(keyword);
+        return exclude ? !matches : matches;
+      }),
+      newestFirst,
+    );
     output.textContent = filtered.length
       ? filtered.map(formatEntry).join("\n")
       : _("No Control API log entries match the filters.");
@@ -355,16 +447,34 @@ return view.extend({
 
   handleRefresh: function () {
     return this.load().then((data) => {
-      const file = document.getElementById("spike-file-log");
-      const api = document.getElementById("spike-api-log");
-      this.fileLog = data[0]?.content || "";
-      if (file) file.value = this.fileLog;
-      if (api) this.apiLog = data[1]?.entries || [];
+      const nextFileLog = data[0]?.content || "";
+      const apiResponse = data[1] || {};
+      const nextSequence = apiSequence(apiResponse);
+      if (this.viewCleared) {
+        const appended = appendFileLog(this.fileLogRaw, nextFileLog);
+        this.fileLog = (this.fileLog + appended).slice(-FILE_LOG_LIMIT);
+        this.apiLog = (apiResponse.entries || []).filter(
+          (entry) => Number(entry.sequence || 0) > this.apiLogFloor,
+        );
+      } else {
+        this.fileLog = nextFileLog;
+        this.apiLog = apiResponse.entries || [];
+      }
+      this.fileLogRaw = nextFileLog;
+      this.apiLogSequence = Math.max(this.apiLogSequence || 0, nextSequence);
       this.handleFilter();
     });
   },
 
-  handleClear: function () {
+  handleClearView: function () {
+    this.fileLog = "";
+    this.apiLog = [];
+    this.apiLogFloor = this.apiLogSequence || 0;
+    this.viewCleared = true;
+    this.handleFilter();
+  },
+
+  handleClearServiceLog: function () {
     return spike.clearLog().then(() => this.handleRefresh());
   },
 
