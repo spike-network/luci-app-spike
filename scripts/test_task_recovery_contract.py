@@ -17,9 +17,9 @@ assert "spike.groupTestTasks(100)" in operations
 assert "spike.providerRefreshTask(id)" in operations
 assert "Background tasks" in operations
 assert "Core-owned tests and refreshes continue" in operations
-assert "taskDisplaySignature" in groups
-assert "taskResultSignature" in groups
-assert "if (displayChanged)" in groups
-assert "if (resultsChanged)" in groups
+assert "spike.groupTestTasks(100)" in groups
+assert "activeGroupTask" in groups
+assert "memberTestPending" in groups
+assert "this.syncTestState()" in groups
 
 print("ok  background task recovery contract")

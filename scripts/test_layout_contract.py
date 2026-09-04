@@ -23,9 +23,16 @@ assert 'class: "spike-group-list"' in groups
 assert "spike-group-search" in groups
 assert 'class: "spike-member-list"' in groups
 assert 'class: "spike-member-row%s"' in groups
-assert "this.taskBox.hidden = !rows.length" in groups
+assert 'class: "spike-member-choice"' in groups
+assert 'class: "spike-member-latency"' in groups
+assert 'class: "spike-group-test%s"' in groups
+assert "this.taskBox" not in groups
+assert "handleAuto" not in groups
+assert "if (resultsChanged) this.renderGroups()" not in groups
+assert "this.syncTestState()" in groups
 assert "grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr))" in css
 assert "flex-direction: column" in css
-assert ".spike-member-actions .btn" in css
+assert ".spike-member-choice" in css
+assert ".spike-member-latency.is-testing" in css
 
 print("ok  layout contract")

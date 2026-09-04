@@ -417,11 +417,11 @@ msgstr "选择"
 msgid "Test"
 msgstr "测试"
 
+msgid "Testing..."
+msgstr "测速中..."
+
 msgid "Test all"
 msgstr "测试全部"
-
-msgid "Resume automatic"
-msgstr "恢复自动选择"
 
 msgid "fail"
 msgstr "失败"

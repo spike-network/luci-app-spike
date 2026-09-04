@@ -34,6 +34,24 @@ function persist(key, value) {
   }
 }
 
+function testIcon() {
+  return E(
+    "svg",
+    {
+      class: "spike-test-icon",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+      focusable: "false",
+    },
+    [E("path", { d: "M13 2 3 14h9l-1 8 10-12h-9l1-8Z" })],
+  );
+}
+
 function selectedMember(group) {
   return String(group?.override_member || group?.selected || "").trim();
 }
@@ -91,32 +109,14 @@ function searchFiltered(groups, query) {
   });
 }
 
-function latencyLabel(result, info) {
-  if (result) return result.ok ? "%d ms".format(result.latency_ms || 0) : result.error || _("fail");
-  return info?.last_test_ms == null ? "—" : "%d ms".format(info.last_test_ms);
-}
-
 function terminal(status) {
   return ["completed", "failed", "cancelled"].includes(status);
 }
 
-function displayedTasks(tasks) {
+function activeGroupTask(tasks, group) {
   return (tasks || [])
-    .slice()
-    .sort((a, b) => b.id - a.id)
-    .slice(0, 20);
-}
-
-function taskDisplaySignature(tasks) {
-  return JSON.stringify(
-    displayedTasks(tasks).map((task) => [
-      task.id,
-      task.group || "",
-      task.status || "",
-      task.completed || 0,
-      task.total || 0,
-    ]),
-  );
+    .filter((task) => task.group === group && !terminal(task.status))
+    .sort((left, right) => right.id - left.id)[0];
 }
 
 function latestTaskResults(tasks) {
@@ -132,12 +132,43 @@ function latestTaskResults(tasks) {
   return results;
 }
 
-function taskResultSignature(tasks) {
-  return JSON.stringify(
-    Array.from(latestTaskResults(tasks).entries())
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, result]) => [key, !!result.ok, result.latency_ms ?? null, result.error || ""]),
+function memberTestPending(tasks, group, member) {
+  return (tasks || []).some(
+    (task) =>
+      task.group === group &&
+      !terminal(task.status) &&
+      (!task.member || task.member === member) &&
+      !(task.results || []).some((result) => result.member === member),
   );
+}
+
+function paintLatency(button, result, info, pending) {
+  if (pending) {
+    button.className = "spike-member-latency is-testing";
+    button.title = _("Testing...");
+    button.replaceChildren(testIcon());
+    return;
+  }
+
+  if (result && !result.ok) {
+    button.className = "spike-member-latency is-failed";
+    button.title = result.error || _("fail");
+    button.textContent = "F";
+    return;
+  }
+
+  const value = result?.latency_ms ?? info?.last_test_ms;
+  if (Number.isFinite(value)) {
+    const state = value < 120 ? "is-fast" : value < 300 ? "is-medium" : "is-slow";
+    button.className = "spike-member-latency %s".format(state);
+    button.title = "%d ms".format(value);
+    button.textContent = "%dms".format(value);
+    return;
+  }
+
+  button.className = "spike-member-latency is-empty";
+  button.title = _("Test");
+  button.replaceChildren(testIcon());
 }
 
 return view.extend({
@@ -151,8 +182,6 @@ return view.extend({
   render: function (data) {
     this.groups = data[0]?.groups || [];
     this.tasks = data[1]?.tasks || [];
-    this.renderedTaskSignature = taskDisplaySignature(this.tasks);
-    this.renderedResultSignature = taskResultSignature(this.tasks);
     this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, ["hide", "smart", "show"], "hide");
     this.expandMode = storageChoice(
       EXPAND_MODE_KEY,
@@ -258,64 +287,11 @@ return view.extend({
     ]);
     box.appendChild(controls);
 
-    this.taskBox = E("div", { class: "cbi-section spike-group-task-panel" });
     this.groupBox = E("div", { class: "spike-group-list" });
-    box.appendChild(this.taskBox);
     box.appendChild(this.groupBox);
-    this.renderTasks();
     this.renderGroups();
     poll.add(L.bind(this.refreshTasks, this));
     return box;
-  },
-
-  renderTasks: function () {
-    if (!this.taskBox) return;
-    const rows = displayedTasks(this.tasks);
-    this.taskBox.hidden = !rows.length;
-    if (!rows.length) {
-      this.taskBox.replaceChildren();
-      return;
-    }
-    const table = E("table", { class: "table spike-data-table" }, [
-      E("tr", { class: "tr table-titles" }, [
-        E("th", { class: "th" }, _("Task")),
-        E("th", { class: "th" }, _("Group")),
-        E("th", { class: "th" }, _("Status")),
-        E("th", { class: "th" }, _("Progress")),
-        E("th", { class: "th" }, _("Action")),
-      ]),
-    ]);
-    rows.forEach((task, index) =>
-      table.appendChild(
-        E(
-          "tr",
-          {
-            class: "tr cbi-rowstyle-%d".format((index % 2) + 1),
-          },
-          [
-            E("td", { class: "td" }, "#%d".format(task.id)),
-            E("td", { class: "td" }, task.group || "—"),
-            E("td", { class: "td" }, task.status || "—"),
-            E("td", { class: "td" }, "%d / %d".format(task.completed || 0, task.total || 0)),
-            E(
-              "td",
-              { class: "td" },
-              terminal(task.status)
-                ? "—"
-                : E(
-                    "button",
-                    {
-                      class: "btn cbi-button-negative",
-                      click: ui.createHandlerFn(this, "handleCancel", task.id),
-                    },
-                    _("Cancel"),
-                  ),
-            ),
-          ],
-        ),
-      ),
-    );
-    this.taskBox.replaceChildren(E("h3", _("Group test tasks")), table);
   },
 
   renderGroups: function () {
@@ -339,48 +315,61 @@ return view.extend({
         const selected = group.selected === member || group.override_member === member;
         const result = taskResults.get(group.name + "\0" + member);
         const type = info ? (info.udp ? "%s/UDP".format(info.type) : info.type) : "—";
-        const latency = result && !result.ok ? _("fail") : latencyLabel(result, info);
+        const latency = E("button", {
+          type: "button",
+          class: "spike-member-latency",
+          "aria-label": _("Test") + ": " + member,
+          click: ui.createHandlerFn(this, "handleTest", group.name, member),
+        });
+        paintLatency(latency, result, info, memberTestPending(this.tasks, group.name, member));
         memberList.appendChild(
-          E("div", { class: "spike-member-row%s".format(selected ? " is-selected" : "") }, [
-            E("div", { class: "spike-member-copy" }, [
-              E("strong", { class: "spike-member-name", title: member }, member),
-              E("div", { class: "spike-member-meta" }, [
-                E("span", { class: "spike-member-type" }, type),
-                E(
-                  "span",
-                  {
-                    class: "spike-member-latency%s".format(
-                      result && !result.ok ? " is-failed" : "",
-                    ),
-                    title: result?.error || latency,
-                  },
-                  latency,
-                ),
-              ]),
-            ]),
-            E("div", { class: "spike-member-actions" }, [
+          E(
+            "div",
+            {
+              class: "spike-member-row%s".format(selected ? " is-selected" : ""),
+              "data-group": group.name,
+              "data-member": member,
+            },
+            [
               E(
                 "button",
                 {
-                  class: "btn cbi-button-apply",
+                  type: "button",
+                  class: "spike-member-choice",
                   disabled: selected ? "disabled" : null,
+                  "aria-pressed": selected ? "true" : "false",
                   click: ui.createHandlerFn(this, "handleSelect", group.name, member),
                 },
-                _("Select"),
+                [
+                  E("strong", { class: "spike-member-name", title: member }, member),
+                  E("div", { class: "spike-member-meta" }, [
+                    E("span", { class: "spike-member-type" }, type),
+                  ]),
+                ],
               ),
-              " ",
-              E(
-                "button",
-                {
-                  class: "btn cbi-button-action",
-                  click: ui.createHandlerFn(this, "handleTest", group.name, member),
-                },
-                _("Test"),
-              ),
-            ]),
-          ]),
+              latency,
+            ],
+          ),
         );
       });
+      const activeTask = activeGroupTask(this.tasks, group.name);
+      const groupTest = E(
+        "button",
+        {
+          type: "button",
+          class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
+          "data-group": group.name,
+          title: activeTask ? _("Cancel") : _("Test all"),
+          "aria-label": activeTask ? _("Cancel") : _("Test all"),
+          click: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const running = activeGroupTask(this.tasks, group.name);
+            return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
+          },
+        },
+        testIcon(),
+      );
       const details = E(
         "details",
         { class: "cbi-section spike-group-card", open: open ? "" : null },
@@ -398,25 +387,7 @@ return view.extend({
                 E("small", _("%d members").format(members.length)),
               ]),
             ]),
-          ]),
-          E("div", { class: "spike-action-row spike-group-actions" }, [
-            E(
-              "button",
-              {
-                class: "btn cbi-button-action",
-                click: ui.createHandlerFn(this, "handleTest", group.name, ""),
-              },
-              _("Test all"),
-            ),
-            " ",
-            E(
-              "button",
-              {
-                class: "btn cbi-button-reset",
-                click: ui.createHandlerFn(this, "handleAuto", group.name),
-              },
-              _("Resume automatic"),
-            ),
+            groupTest,
           ]),
           memberList,
         ],
@@ -450,20 +421,31 @@ return view.extend({
     return spike
       .groupTestTasks(100)
       .then((result) => {
-        const tasks = result?.tasks || [];
-        const nextTaskSignature = taskDisplaySignature(tasks);
-        const nextResultSignature = taskResultSignature(tasks);
-        const displayChanged = nextTaskSignature !== this.renderedTaskSignature;
-        const resultsChanged = nextResultSignature !== this.renderedResultSignature;
-
-        this.tasks = tasks;
-        this.renderedTaskSignature = nextTaskSignature;
-        this.renderedResultSignature = nextResultSignature;
-
-        if (displayChanged) this.renderTasks();
-        if (resultsChanged) this.renderGroups();
+        this.tasks = result?.tasks || [];
+        this.syncTestState();
       })
       .catch(() => null);
+  },
+
+  syncTestState: function () {
+    if (!this.groupBox) return;
+    const taskResults = latestTaskResults(this.tasks);
+    this.groupBox.querySelectorAll(".spike-member-row").forEach((row) => {
+      const group = this.groups.find((candidate) => candidate.name === row.dataset.group);
+      const member = row.dataset.member;
+      const button = row.querySelector(".spike-member-latency");
+      if (!group || !member || !button) return;
+      const info = (group.member_info || []).find((candidate) => candidate.name === member);
+      const result = taskResults.get(group.name + "\0" + member);
+      paintLatency(button, result, info, memberTestPending(this.tasks, group.name, member));
+    });
+    this.groupBox.querySelectorAll(".spike-group-test").forEach((button) => {
+      const active = activeGroupTask(this.tasks, button.dataset.group);
+      const label = active ? _("Cancel") : _("Test all");
+      button.classList.toggle("is-testing", !!active);
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    });
   },
 
   handleSelect: function (group, member) {
@@ -474,18 +456,14 @@ return view.extend({
     });
   },
 
-  handleAuto: function (group) {
-    return spike.groupAuto(group).then((result) => {
-      const err = spike.errorText(result);
-      if (err) return ui.addNotification(null, E("p", err), "danger");
-      return this.refreshGroups();
-    });
-  },
-
   handleTest: function (group, member) {
     return spike.groupTest(group, member).then((task) => {
       const err = spike.errorText(task);
       if (err) return ui.addNotification(null, E("p", err), "danger");
+      if (task?.id != null) {
+        this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
+        this.syncTestState();
+      }
       return this.refreshTasks();
     });
   },

@@ -622,6 +622,43 @@
   margin-left: 0.35rem;
 }
 
+.spike-group-test {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2rem;
+  min-width: 2rem;
+  min-height: 2rem !important;
+  padding: 0 !important;
+  border-color: transparent !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--spike-ink-soft) !important;
+  cursor: pointer;
+}
+
+.spike-group-test:hover {
+  background: var(--spike-compact-surface) !important;
+  color: var(--spike-cyan) !important;
+}
+
+.spike-test-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.spike-group-test.is-testing .spike-test-icon,
+.spike-member-latency.is-testing .spike-test-icon {
+  animation: spike-test-spin 0.8s linear infinite;
+  color: var(--spike-cyan);
+}
+
+@keyframes spike-test-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .spike-group-title-line,
 .spike-group-meta {
   display: flex;
@@ -687,20 +724,6 @@
   content: "·";
 }
 
-.spike-group-actions {
-  justify-content: flex-end;
-  margin: 0;
-  padding: 0.45rem 0.55rem;
-  border-bottom: 1px solid var(--spike-compact-line);
-}
-
-.spike-app .spike-group-actions .btn,
-.spike-app .spike-member-actions .btn {
-  min-height: 2rem;
-  padding: 0.34rem 0.52rem !important;
-  font-size: 0.62rem;
-}
-
 .spike-member-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
@@ -729,6 +752,30 @@
 .spike-member-copy,
 .spike-member-name {
   min-width: 0;
+}
+
+.spike-app button.spike-member-choice {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spike-app button.spike-member-choice:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.spike-app button.spike-member-choice:hover:not(:disabled) .spike-member-name {
+  color: var(--spike-cyan);
 }
 
 .spike-member-name {
@@ -760,22 +807,47 @@
 
 .spike-member-latency {
   flex: 0 0 auto;
-  max-width: 7rem;
-  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 3rem;
+  min-height: 1.65rem !important;
+  margin: 0;
+  padding: 0.18rem 0.45rem !important;
   overflow: hidden;
+  border: 1px solid var(--spike-compact-line) !important;
+  border-radius: 999px !important;
+  background: var(--spike-compact-surface) !important;
+  color: var(--spike-cyan) !important;
+  cursor: pointer;
+  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
+  font-size: 0.6rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .spike-member-latency.is-failed {
-  color: var(--spike-danger);
+  color: var(--spike-danger) !important;
   opacity: 1;
 }
 
-.spike-member-actions {
-  display: flex;
-  gap: 0.3rem;
-  align-items: center;
+.spike-member-latency.is-slow {
+  color: #b85f08 !important;
+}
+
+:is(:root[data-darkmode="true"], :root.spike-theme-dark) .spike-app button.spike-member-choice {
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+}
+
+:is(:root[data-darkmode="true"], :root.spike-theme-dark) .spike-app button.spike-member-latency {
+  border-color: var(--spike-compact-line) !important;
+  background: var(--spike-compact-surface) !important;
+}
+
+:is(:root[data-darkmode="true"], :root.spike-theme-dark) .spike-app button.spike-group-test {
+  border-color: transparent !important;
+  background: transparent !important;
 }
 
 .spike-data-section {
@@ -968,26 +1040,18 @@
     justify-content: flex-start;
   }
 
-  .spike-group-actions {
-    flex-direction: row;
-  }
-
-  .spike-group-actions > * {
-    flex: 1 1 0;
-    width: auto !important;
-  }
-
-  .spike-app .spike-group-actions .btn,
-  .spike-app .spike-member-actions .btn {
-    min-height: 44px;
-  }
-
   .spike-member-list {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .spike-member-row {
     min-height: 4rem;
+  }
+
+  .spike-group-test {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px !important;
   }
 
   .spike-log-console {
