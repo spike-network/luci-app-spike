@@ -21,6 +21,10 @@ assert "spike.groupTestTasks(100)" in groups
 assert "activeGroupTask" in groups
 assert "memberTestPending" in groups
 assert "rememberTaskTargets" in groups
+assert "requested_member || task?.member" in groups
+assert "active_tasks" in groups
+assert "tested_at_unix_ms" in groups
+assert "this.submittingTests" in groups
 assert "this.testTargets.set(String(task.id), member)" in groups
 assert "this.syncTestState()" in groups
 

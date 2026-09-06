@@ -107,15 +107,19 @@ function latestTaskResults(tasks) {
     .slice()
     .sort((a, b) => a.id - b.id)
     .forEach((task) => {
-      (task.results || []).forEach((result) =>
-        results.set(task.group + "\0" + result.member, result),
-      );
+      (task.results || []).forEach((result) => {
+        const key = task.group + "\0" + result.member;
+        const previous = results.get(key);
+        const previousAt = Number(previous?.tested_at_unix_ms || 0);
+        const nextAt = Number(result?.tested_at_unix_ms || 0);
+        if (!previous || !previousAt || !nextAt || nextAt >= previousAt) results.set(key, result);
+      });
     });
   return results;
 }
 
 function taskMember(task, targets) {
-  const member = String(task?.member || "").trim();
+  const member = String(task?.requested_member || task?.member || "").trim();
   return member || targets?.get(String(task?.id)) || "";
 }
 
@@ -124,7 +128,7 @@ function rememberTaskTargets(targets, tasks) {
   (tasks || []).forEach((task) => {
     const id = String(task?.id);
     retained.add(id);
-    const member = String(task?.member || "").trim();
+    const member = String(task?.requested_member || task?.member || "").trim();
     if (member) targets.set(id, member);
   });
   Array.from(targets.keys()).forEach((id) => {
@@ -150,25 +154,40 @@ function paintLatency(button, result, info, pending) {
     return;
   }
 
-  if (result && !result.ok) {
+  const resultAt = Number(result?.tested_at_unix_ms || 0);
+  const infoAt = Number(info?.last_test_at_unix_ms || 0);
+  const useResult = !!result && (!infoAt || !resultAt || resultAt >= infoAt);
+  const outcome = useResult ? result?.ok : info?.last_test_ok;
+  const udpInfoAt = Number(info?.last_udp_test_at_unix_ms || 0);
+  const useResultUdp =
+    typeof result?.udp_ok === "boolean" && (!udpInfoAt || !resultAt || resultAt >= udpInfoAt);
+  const udpOk = useResultUdp ? result?.udp_ok : info?.last_udp_test_ok;
+  const udpLatency = useResultUdp ? result?.udp_latency_ms : info?.last_udp_test_ms;
+  const udpSummary =
+    udpOk === true
+      ? " · UDP " + (udpLatency != null ? "%d ms".format(Number(udpLatency)) : "ok")
+      : udpOk === false
+        ? " · UDP " + _("fail")
+        : "";
+  if (outcome === false) {
     button.className = "spike-member-latency is-failed";
-    button.title = result.error || _("fail");
+    button.title = ((useResult ? result?.error : null) || _("fail")) + udpSummary;
     button.textContent = "F";
     return;
   }
 
-  const value = result?.latency_ms ?? info?.last_test_ms;
+  const value = useResult ? result?.latency_ms : info?.last_test_ms;
   const latency = value === null || value === undefined || value === "" ? NaN : Number(value);
   if (Number.isFinite(latency)) {
     const state = latency < 120 ? "is-fast" : latency < 300 ? "is-medium" : "is-slow";
     button.className = "spike-member-latency %s".format(state);
-    button.title = "%d ms".format(latency);
+    button.title = "%d ms".format(latency) + udpSummary;
     button.textContent = "%dms".format(latency);
     return;
   }
 
   button.className = "spike-member-latency is-empty";
-  button.title = _("Test");
+  button.title = _("Test") + udpSummary;
   button.replaceChildren();
 }
 
@@ -184,6 +203,10 @@ return view.extend({
     this.groups = data[0]?.groups || [];
     this.tasks = data[1]?.tasks || [];
     this.testTargets = new Map();
+    this.submittingTests = new Set();
+    this.taskNamespace = String(data[1]?.task_namespace || "");
+    this.taskRefresh = null;
+    this.taskMonitorFailed = false;
     rememberTaskTargets(this.testTargets, this.tasks);
     this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, ["hide", "smart", "show"], "hide");
     this.expandMode = storageChoice(
@@ -434,7 +457,10 @@ return view.extend({
     return spike.groups().then((result) => {
       this.groups = result?.groups || [];
       if (groupName) this.syncGroupSelection(groupName);
-      else this.renderGroups();
+      else if (groupName === "") {
+        this.groups.forEach((group) => this.syncGroupSelection(group.name));
+        this.syncTestState();
+      } else this.renderGroups();
     });
   },
 
@@ -466,14 +492,65 @@ return view.extend({
   },
 
   refreshTasks: function () {
-    return spike
+    if (this.taskRefresh) return this.taskRefresh;
+    this.taskRefresh = spike
       .groupTestTasks(100)
       .then((result) => {
-        this.tasks = result?.tasks || [];
+        const namespace = String(result?.task_namespace || "");
+        if (namespace && this.taskNamespace && namespace !== this.taskNamespace) {
+          this.testTargets.clear();
+          this.tasks = [];
+        }
+        if (namespace) this.taskNamespace = namespace;
+        const snapshots = [...(result?.tasks || []), ...(result?.active_tasks || [])];
+        const byId = new Map();
+        snapshots.forEach((task) => {
+          const key = String(task?.task_namespace || "legacy") + ":" + String(task?.id);
+          const previous = byId.get(key);
+          const previousSequence = Number(previous?.update_sequence || 0);
+          const nextSequence = Number(task?.update_sequence || 0);
+          if (
+            previous &&
+            ((previousSequence || nextSequence)
+              ? nextSequence < previousSequence
+              : (terminal(previous.status) && !terminal(task.status)) ||
+                Number(task.completed || 0) < Number(previous.completed || 0))
+          )
+            return;
+          byId.set(key, task);
+        });
+        const previouslyActive = new Set(
+          (this.tasks || []).filter((task) => !terminal(task.status)).map((task) => task.id),
+        );
+        this.tasks = Array.from(byId.values());
         rememberTaskTargets(this.testTargets, this.tasks);
         this.syncTestState();
+        if (this.taskMonitorFailed) {
+          this.taskMonitorFailed = false;
+          this.groupBox?.removeAttribute("data-task-monitor-error");
+        }
+        const settled = Array.from(previouslyActive).some(
+          (id) => !this.tasks.some((task) => task.id === id && !terminal(task.status)),
+        );
+        if (settled) return this.refreshGroups("");
+        return null;
       })
-      .catch(() => null);
+      .catch((error) => {
+        if (!this.taskMonitorFailed) {
+          this.taskMonitorFailed = true;
+          this.groupBox?.setAttribute("data-task-monitor-error", "true");
+          ui.addNotification(
+            null,
+            E("p", {}, _("Unable to update group test progress") + ": " + spike.errorText(error)),
+            "warning",
+          );
+        }
+        return null;
+      })
+      .finally(() => {
+        this.taskRefresh = null;
+      });
+    return this.taskRefresh;
   },
 
   syncTestState: function () {
@@ -511,16 +588,29 @@ return view.extend({
   },
 
   handleTest: function (group, member) {
-    return spike.groupTest(group, member).then((task) => {
-      const err = spike.errorText(task);
-      if (err) return ui.addNotification(null, E("p", err), "danger");
-      if (task?.id != null) {
-        if (member) this.testTargets.set(String(task.id), member);
-        this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
-        this.syncTestState();
-      }
-      return this.refreshTasks();
-    });
+    const key = group + "\0" + (member || "*");
+    if (this.submittingTests.has(key)) return Promise.resolve();
+    if (
+      this.tasks.some(
+        (task) =>
+          task.group === group && !terminal(task.status) && taskMember(task, this.testTargets) === member,
+      )
+    )
+      return Promise.resolve();
+    this.submittingTests.add(key);
+    return spike
+      .groupTest(group, member)
+      .then((task) => {
+        const err = spike.errorText(task);
+        if (err) return ui.addNotification(null, E("p", err), "danger");
+        if (task?.id != null) {
+          if (member) this.testTargets.set(String(task.id), member);
+          this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
+          this.syncTestState();
+        }
+        return this.refreshTasks();
+      })
+      .finally(() => this.submittingTests.delete(key));
   },
 
   handleCancel: function (id) {

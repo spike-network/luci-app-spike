@@ -423,6 +423,9 @@ msgstr "测速中..."
 msgid "Test all"
 msgstr "测试全部"
 
+msgid "Unable to update group test progress"
+msgstr "无法更新策略组测速进度"
+
 msgid "fail"
 msgstr "失败"
 
