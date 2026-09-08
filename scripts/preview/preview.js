@@ -66,20 +66,22 @@ const members = [
   "Long-node-name-with-regional-routing-details.example.test",
   "Backup D",
 ];
-const groups = ["Automatic", "Streaming", "Work"].map((name, index) => ({
-  name,
-  kind: index ? "select" : "smart",
-  members,
-  selected: members[0],
-  hidden: false,
-  selection_basis: index ? "manual" : "last_smart_selection",
-  member_info: members.map((name, i) => ({
+const groups =
+  window.SPIKE_DESIGN_FIXTURE?.groups ||
+  ["Automatic", "Streaming", "Work"].map((name, index) => ({
     name,
-    type: "shadowsocks",
-    last_test_ok: i !== 3,
-    last_test_ms: i === 3 ? null : 24 + i * 37,
-  })),
-}));
+    kind: index ? "select" : "smart",
+    members,
+    selected: members[0],
+    hidden: false,
+    selection_basis: index ? "manual" : "last_smart_selection",
+    member_info: members.map((name, i) => ({
+      name,
+      type: "shadowsocks",
+      last_test_ok: i !== 3,
+      last_test_ms: i === 3 ? null : 24 + i * 37,
+    })),
+  }));
 const connection = {
   id: 42,
   peer: "192.0.2.12:52000",
@@ -110,10 +112,10 @@ async function main() {
   spike.groupTestTasks = async () => ({ tasks: [] });
   spike.connectionKill = async () => ({ ok: true });
   const name = new URLSearchParams(location.search).get("view") || "status";
-  if (!["status", "groups", "connections"].includes(name))
+  if (!["status", "groups", "connections", "form"].includes(name))
     throw Error("Unknown fixture");
   const view = await moduleAt(
-    "view/spike/" + name + ".js",
+    "view/spike/" + (name === "form" ? "status" : name) + ".js",
     ["view", "ui", "uci", "poll", "spike"],
     [{ extend: (obj) => obj }, ui, uci, poll, spike],
   );
@@ -167,7 +169,41 @@ async function main() {
             { phase: "idle" },
             { in_sync: true },
           ];
-  document.getElementById("maincontent").append(await view.render(data));
+  if (name === "form") {
+    const section = E("div", { class: "cbi-section" }, []);
+    for (const [label, value, description] of [
+      [
+        "Listen address",
+        "127.0.0.1",
+        "Bind address for mixed, HTTP and SOCKS listeners.",
+      ],
+      ["Mixed port", "6152", ""],
+      ["HTTP port", "", ""],
+      [
+        "Profile",
+        "example.conf",
+        "Long descriptions must wrap within the form field without enlarging the page.",
+      ],
+    ]) {
+      const id = "fixture-" + label.replaceAll(" ", "-");
+      section.append(
+        E("div", { class: "cbi-value" }, [
+          E("label", { class: "cbi-value-title", for: id }, label),
+          E("div", { class: "cbi-value-field" }, [
+            E("input", { id, value }),
+            E("div", { class: "cbi-value-description" }, description),
+          ]),
+        ]),
+      );
+    }
+    document
+      .getElementById("maincontent")
+      .append(
+        spike.decorate(
+          E("div", { class: "cbi-map" }, [E("h2", "Service"), section]),
+        ),
+      );
+  } else document.getElementById("maincontent").append(await view.render(data));
   function report() {
     const app = document.querySelector(".spike-app");
     const overflow = document.documentElement.scrollWidth > innerWidth + 1;

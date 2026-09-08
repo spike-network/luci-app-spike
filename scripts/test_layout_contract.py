@@ -4,6 +4,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "luci-app-spike/htdocs/luci-static/resources"
 css = (ASSETS / "spike.css").read_text()
+assert '@import url("design-tokens.css")' in css
+tokens = (ASSETS / "design-tokens.css").read_text()
+assert '--sd-text-small: 13px' in tokens
+assert ':root.spike-theme-dark' in tokens
+assert 'resources/design-tokens.css' in (ROOT / "scripts/upload.sh").read_text()
 helper = (ASSETS / "tools/spike.js").read_text()
 assert "E('div', { 'class': 'spike-page-head' }" in helper
 assert "E('header', { 'class': 'spike-page-head' }" not in helper

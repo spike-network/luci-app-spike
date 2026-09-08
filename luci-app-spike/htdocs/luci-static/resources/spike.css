@@ -1,24 +1,26 @@
+@import url("design-tokens.css");
+
 .spike-app {
-  --spike-ink: #202427;
-  --spike-ink-soft: #58616a;
-  --spike-paper: #ffffff;
-  --spike-paper-deep: #f3f5f6;
-  --spike-card: #ffffff;
-  --spike-line: #dce1e5;
-  --spike-orange: #a56312;
-  --spike-orange-dark: #85500e;
-  --spike-cyan: #08786f;
-  --spike-lime: #598126;
-  --spike-danger: #b42332;
-  --spike-control-height: 2.25rem;
-  --spike-control-surface: #ffffff;
-  --spike-control-border: #a6afb7;
-  --spike-control-ink: var(--spike-ink);
-  --spike-compact-surface: #f5f7f8;
-  --spike-compact-line: #dce1e5;
-  --spike-selected-surface: #e8f4f1;
-  --spike-danger-surface: #fceced;
-  --spike-on-accent: #ffffff;
+  --spike-ink: var(--sd-text);
+  --spike-ink-soft: var(--sd-muted);
+  --spike-paper: var(--sd-surface);
+  --spike-paper-deep: var(--sd-canvas);
+  --spike-card: var(--sd-surface);
+  --spike-line: var(--sd-line);
+  --spike-orange: var(--sd-warning);
+  --spike-orange-dark: var(--sd-warning);
+  --spike-cyan: var(--sd-accent);
+  --spike-lime: var(--sd-success);
+  --spike-danger: var(--sd-danger);
+  --spike-control-height: var(--sd-control-height);
+  --spike-control-surface: var(--sd-surface-alt);
+  --spike-control-border: var(--sd-control-line);
+  --spike-control-ink: var(--sd-text);
+  --spike-compact-surface: var(--sd-surface-alt);
+  --spike-compact-line: var(--sd-line);
+  --spike-selected-surface: var(--sd-selected);
+  --spike-danger-surface: var(--sd-danger-soft);
+  --spike-on-accent: var(--sd-on-accent);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -26,34 +28,12 @@
   color-scheme: light;
   color: var(--spike-ink);
   background: var(--spike-paper);
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--sd-font);
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
 :root.spike-theme-dark .spike-app {
-  --spike-ink: #e5e9ec;
-  --spike-ink-soft: #aab3bc;
-  --spike-paper: #202326;
-  --spike-paper-deep: #292d31;
-  --spike-card: #202326;
-  --spike-line: #41474d;
-  --spike-orange: #e9b461;
-  --spike-orange-dark: #e9b461;
-  --spike-cyan: #65d1c2;
-  --spike-lime: #b4d67d;
-  --spike-danger: #ff9ba5;
-  --spike-control-surface: #282c30;
-  --spike-control-border: #68727c;
-  --spike-compact-surface: #292d31;
-  --spike-compact-line: #41474d;
-  --spike-selected-surface: #263f3c;
-  --spike-danger-surface: #492e34;
-  --spike-on-accent: #112d29;
   color-scheme: dark;
 }
 
@@ -69,7 +49,7 @@
 .spike-app .spike-kicker {
   margin: 0 0 0.25rem;
   color: var(--spike-ink-soft);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -78,7 +58,7 @@
   margin: 0;
   color: var(--spike-ink);
   font-family: inherit;
-  font-size: 1.625rem;
+  font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.25;
@@ -123,7 +103,7 @@
   border-left: 2px solid var(--spike-line);
 }
 .spike-signal.is-good {
-  border-left-color: var(--spike-cyan);
+  border-left-color: var(--sd-success);
 }
 .spike-signal.is-warn {
   border-left-color: var(--spike-orange);
@@ -232,7 +212,10 @@
   text-transform: none;
 }
 
-.spike-status-pill.is-ok,
+.spike-status-pill.is-ok {
+  background: var(--sd-success-soft);
+  color: var(--sd-success);
+}
 .spike-selected-pill {
   background: var(--spike-selected-surface);
   color: var(--spike-cyan);
@@ -554,7 +537,7 @@
   width: 100%;
   min-height: 31rem !important;
   padding: 1rem !important;
-  font-size: 0.78rem !important;
+  font-size: 0.8125rem !important;
   line-height: 1.62;
   resize: vertical;
 }
@@ -842,6 +825,13 @@
 .spike-app button.spike-member-latency.is-failed {
   color: var(--spike-danger) !important;
   opacity: 1;
+}
+
+.spike-app
+  button.spike-member-latency:not(.is-empty):not(.is-testing):not(
+    .is-failed
+  ):not(.is-slow) {
+  color: var(--sd-success) !important;
 }
 
 .spike-app button.spike-member-latency.is-empty {
