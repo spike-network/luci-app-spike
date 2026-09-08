@@ -19,10 +19,14 @@ function kvTable(rows) {
   const table = E("table", { class: "table spike-kv-table" });
   rows.forEach((row, index) => {
     table.appendChild(
-      E("tr", { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" }, [
-        E("td", { class: "td left", style: "width:220px" }, [safeNode(row[0])]),
-        E("td", { class: "td left" }, [safeNode(row[1])]),
-      ]),
+      E(
+        "tr",
+        { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
+        [
+          E("td", { class: "td left" }, [safeNode(row[0])]),
+          E("td", { class: "td left" }, [safeNode(row[1])]),
+        ],
+      ),
     );
   });
   return table;
@@ -35,7 +39,9 @@ function sessionPoolTable(pools) {
       E("th", { class: "th left" }, [safeNode(_("Occupancy"))]),
       E("th", { class: "th left" }, [safeNode(_("Active"))]),
       E("th", { class: "th left" }, [safeNode(_("Reuse / miss"))]),
-      E("th", { class: "th left" }, [safeNode(_("Created / rebuilt / evicted"))]),
+      E("th", { class: "th left" }, [
+        safeNode(_("Created / rebuilt / evicted")),
+      ]),
       E("th", { class: "th left" }, [safeNode(_("Failures"))]),
     ]),
   ]);
@@ -50,24 +56,30 @@ function sessionPoolTable(pools) {
       ? "%s · %s".format(pool.failures_total ?? 0, pool.last_failure)
       : String(pool.failures_total ?? 0);
     table.appendChild(
-      E("tr", { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" }, [
-        E("td", { class: "td left" }, [safeNode(pool.name)]),
-        E("td", { class: "td left" }, [safeNode(occupancy)]),
-        E("td", { class: "td left" }, [safeNode(pool.active ?? "—")]),
-        E("td", { class: "td left" }, [
-          safeNode("%s / %s".format(pool.reuses_total ?? 0, pool.misses_total ?? 0)),
-        ]),
-        E("td", { class: "td left" }, [
-          safeNode(
-            "%s / %s / %s".format(
-              pool.created_total ?? 0,
-              pool.rebuilds_total ?? 0,
-              pool.evictions_total ?? 0,
+      E(
+        "tr",
+        { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
+        [
+          E("td", { class: "td left" }, [safeNode(pool.name)]),
+          E("td", { class: "td left" }, [safeNode(occupancy)]),
+          E("td", { class: "td left" }, [safeNode(pool.active ?? "—")]),
+          E("td", { class: "td left" }, [
+            safeNode(
+              "%s / %s".format(pool.reuses_total ?? 0, pool.misses_total ?? 0),
             ),
-          ),
-        ]),
-        E("td", { class: "td left" }, [safeNode(failures)]),
-      ]),
+          ]),
+          E("td", { class: "td left" }, [
+            safeNode(
+              "%s / %s / %s".format(
+                pool.created_total ?? 0,
+                pool.rebuilds_total ?? 0,
+                pool.evictions_total ?? 0,
+              ),
+            ),
+          ]),
+          E("td", { class: "td left" }, [safeNode(failures)]),
+        ],
+      ),
     );
   });
   return table;
@@ -91,11 +103,17 @@ function diffTable(changes) {
     if (change.sensitive && change.before === change.after)
       after = "%s (%s)".format(after, _("changed"));
     table.appendChild(
-      E("tr", { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" }, [
-        E("td", { class: "td left" }, [safeNode((change.field || "").replace(/_/g, " "))]),
-        E("td", { class: "td left" }, [safeNode(change.before)]),
-        E("td", { class: "td left" }, [safeNode(after)]),
-      ]),
+      E(
+        "tr",
+        { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
+        [
+          E("td", { class: "td left" }, [
+            safeNode((change.field || "").replace(/_/g, " ")),
+          ]),
+          E("td", { class: "td left" }, [safeNode(change.before)]),
+          E("td", { class: "td left" }, [safeNode(after)]),
+        ],
+      ),
     );
   });
   return table;
@@ -152,14 +170,24 @@ return view.extend({
         [_("Version"), version.version || _("Not installed")],
         [_("Profile"), profile],
         [_("Capture"), capture],
-        [_("Revision"), status?.revision != null ? String(status.revision) : "—"],
+        [
+          _("Revision"),
+          status?.revision != null ? String(status.revision) : "—",
+        ],
         [
           _("Groups / leaves / rules"),
           status
-            ? "%d / %d / %d".format(status.groups || 0, status.leaves || 0, status.rules || 0)
+            ? "%d / %d / %d".format(
+                status.groups || 0,
+                status.leaves || 0,
+                status.rules || 0,
+              )
             : "—",
         ],
-        [_("GeoIP"), status ? (status.geoip_loaded ? _("Loaded") : _("Not loaded")) : "—"],
+        [
+          _("GeoIP"),
+          status ? (status.geoip_loaded ? _("Loaded") : _("Not loaded")) : "—",
+        ],
         [_("Outbound mode"), outbound?.mode || "—"],
         [
           _("Configuration operation"),
@@ -189,10 +217,16 @@ return view.extend({
     const configState = E("div", { class: "cbi-section spike-config-state" }, [
       E("h3", _("Configuration state")),
       configDiff?.baseline_available === false
-        ? E("p", [safeNode(_("No successful apply baseline is available yet."))])
+        ? E("p", [
+            safeNode(_("No successful apply baseline is available yet.")),
+          ])
         : configDiff?.in_sync === true
           ? E("p", [
-              badge(true, _("Desired UCI matches the last successful apply"), _("Pending changes")),
+              badge(
+                true,
+                _("Desired UCI matches the last successful apply"),
+                _("Pending changes"),
+              ),
             ])
           : configDiff?.changes?.length
             ? diffTable(configDiff.changes)
@@ -202,7 +236,9 @@ return view.extend({
       configDiff?.runtime_preview
         ? E("p", [
             safeNode(
-              _("Core reload preview: %s").format(configDiff.runtime_preview.classification || "—"),
+              _("Core reload preview: %s").format(
+                configDiff.runtime_preview.classification || "—",
+              ),
             ),
           ])
         : "",
@@ -228,10 +264,22 @@ return view.extend({
                 metrics.connections?.finished_total ?? "—",
               ),
             ],
-            [_("Upload"), spike.formatBytes(metrics.traffic?.upload_bytes_total)],
-            [_("Download"), spike.formatBytes(metrics.traffic?.download_bytes_total)],
-            [_("Upload rate"), spike.formatRate(metrics.traffic?.upload_bytes_per_second)],
-            [_("Download rate"), spike.formatRate(metrics.traffic?.download_bytes_per_second)],
+            [
+              _("Upload"),
+              spike.formatBytes(metrics.traffic?.upload_bytes_total),
+            ],
+            [
+              _("Download"),
+              spike.formatBytes(metrics.traffic?.download_bytes_total),
+            ],
+            [
+              _("Upload rate"),
+              spike.formatRate(metrics.traffic?.upload_bytes_per_second),
+            ],
+            [
+              _("Download rate"),
+              spike.formatRate(metrics.traffic?.download_bytes_per_second),
+            ],
             [
               _("DNS cache / fake-IP"),
               "%s / %s".format(
@@ -242,50 +290,43 @@ return view.extend({
           ])
         : E("p", _("Metrics are unavailable while Spike is stopped.")),
     ]);
-    const sessionPools = E("div", { class: "cbi-section spike-session-pools-section" }, [
-      E("h3", _("Session pools")),
-      E("p", _("Bounded reusable sessions and lifecycle counters reported by Spike core.")),
-      metrics?.session_pools?.length
-        ? sessionPoolTable(metrics.session_pools)
-        : E("p", _("No session pool metrics are available.")),
-    ]);
+    const sessionPools = E(
+      "div",
+      { class: "cbi-section spike-session-pools-section" },
+      [
+        E("h3", _("Session pools")),
+        E(
+          "p",
+          _(
+            "Bounded reusable sessions and lifecycle counters reported by Spike core.",
+          ),
+        ),
+        metrics?.session_pools?.length
+          ? sessionPoolTable(metrics.session_pools)
+          : E("p", _("No session pool metrics are available.")),
+      ],
+    );
 
     const controls = E("div", { class: "cbi-section spike-controls" }, [
       E("h3", _("Control")),
       E("div", { class: "cbi-page-actions spike-action-row" }, [
-        actionButton.call(
-          this,
-          "btn-start",
-          _("Start"),
-          this.handleStart,
-          "cbi-button-save",
-          transitioning,
-        ),
-        " ",
-        actionButton.call(
-          this,
-          "btn-stop",
-          _("Stop"),
-          this.handleStop,
-          "cbi-button-reset",
-          transitioning,
-        ),
-        " ",
-        actionButton.call(
-          this,
-          "btn-restart",
-          _("Restart"),
-          this.handleRestart,
-          "cbi-button-action",
-          transitioning,
-        ),
+        !running
+          ? actionButton.call(
+              this,
+              "btn-start",
+              _("Start"),
+              this.handleStart,
+              "cbi-button-save",
+              transitioning,
+            )
+          : "",
         " ",
         actionButton.call(
           this,
           "btn-reload",
           _("Reload profile"),
           this.handleReload,
-          "cbi-button-apply",
+          running ? "cbi-button-apply" : "cbi-button-action",
           transitioning,
         ),
         " ",
@@ -296,6 +337,27 @@ return view.extend({
           this.handleRefresh,
           "cbi-button-action",
         ),
+        E("details", { class: "spike-more-actions" }, [
+          E("summary", _("More")),
+          E("div", { class: "spike-action-row" }, [
+            actionButton.call(
+              this,
+              "btn-stop",
+              _("Stop"),
+              this.handleStop,
+              "cbi-button-negative",
+              transitioning,
+            ),
+            actionButton.call(
+              this,
+              "btn-restart",
+              _("Restart"),
+              this.handleRestart,
+              "cbi-button-action",
+              transitioning,
+            ),
+          ]),
+        ]),
       ]),
       E("div", { class: "spike-filter-bar spike-outbound-controls" }, [
         E("label", [
@@ -303,17 +365,26 @@ return view.extend({
           E("select", { id: "spike-outbound-mode" }, [
             E(
               "option",
-              { value: "rule", selected: outbound?.mode === "rule" ? "" : null },
+              {
+                value: "rule",
+                selected: outbound?.mode === "rule" ? "" : null,
+              },
               _("Rule"),
             ),
             E(
               "option",
-              { value: "direct", selected: outbound?.mode === "direct" ? "" : null },
+              {
+                value: "direct",
+                selected: outbound?.mode === "direct" ? "" : null,
+              },
               _("Direct"),
             ),
             E(
               "option",
-              { value: "global", selected: outbound?.mode === "global" ? "" : null },
+              {
+                value: "global",
+                selected: outbound?.mode === "global" ? "" : null,
+              },
               _("Global"),
             ),
           ]),
@@ -332,7 +403,8 @@ return view.extend({
                   "option",
                   {
                     value: policy.name,
-                    selected: outbound?.global_policy === policy.name ? "" : null,
+                    selected:
+                      outbound?.global_policy === policy.name ? "" : null,
                   },
                   policy.name,
                 ),
@@ -352,38 +424,46 @@ return view.extend({
 
     body.appendChild(
       spike.pageHeader(
-        _("Network runtime"),
-        _("Spike control plane"),
-        _(
-          "Observe the active data plane, reconcile desired configuration and perform bounded lifecycle transitions.",
-        ),
+        _("Service"),
+        _("Spike"),
+        _("Profile: %s").format(profile),
         [
           spike.signal(
             running ? _("Online") : _("Offline"),
             _("Service"),
             running ? "is-good" : "is-warn",
           ),
-          spike.signal(capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
           spike.signal(
-            transitioning ? operation.phase : configDiff?.in_sync ? _("In sync") : _("Pending"),
+            capture.toUpperCase(),
+            _("Capture"),
+            capture === "none" ? "" : "is-good",
+          ),
+          spike.signal(
+            transitioning
+              ? operation.phase
+              : configDiff?.in_sync
+                ? _("In sync")
+                : _("Pending"),
             _("Configuration"),
             transitioning ? "is-warn" : "is-good",
           ),
         ],
       ),
     );
-    body.appendChild(overview);
-    body.appendChild(configState);
     body.appendChild(controls);
-    body.appendChild(listeners);
+    body.appendChild(configState);
+    body.appendChild(overview);
     body.appendChild(traffic);
+    body.appendChild(listeners);
     body.appendChild(sessionPools);
     if (transitioning) {
       poll.add(
         L.bind(function () {
-          return spike.applyStatus(operation.operation_id || "").then((next) => {
-            if (next.result !== "running") location.reload();
-          });
+          return spike
+            .applyStatus(operation.operation_id || "")
+            .then((next) => {
+              if (next.result !== "running") location.reload();
+            });
         }, this),
         1,
       );
@@ -392,7 +472,11 @@ return view.extend({
   },
 
   runTransition: function (action) {
-    ui.addNotification(null, E("p", _("Submitting Spike configuration operation…")), "info");
+    ui.addNotification(
+      null,
+      E("p", _("Submitting Spike configuration operation…")),
+      "info",
+    );
     return spike
       .applySubmit(action)
       .then((result) => {
@@ -432,7 +516,8 @@ return view.extend({
       L.bind(function (data) {
         const node = this.render(data);
         const current = document.querySelector("#view > div");
-        if (current && current.parentNode) current.parentNode.replaceChild(node, current);
+        if (current && current.parentNode)
+          current.parentNode.replaceChild(node, current);
       }, this),
     );
   },
@@ -443,7 +528,8 @@ return view.extend({
     return spike.outboundSet(mode, policy).then((result) => {
       const err = spike.errorText(result);
       if (err) ui.addNotification(null, E("p", err), "danger");
-      else ui.addNotification(null, E("p", _("Outbound mode updated.")), "info");
+      else
+        ui.addNotification(null, E("p", _("Outbound mode updated.")), "info");
     });
   },
 

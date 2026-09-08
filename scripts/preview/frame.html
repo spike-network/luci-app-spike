@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-darkmode="false">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spike view fixture</title>
+  <style>
+    body {
+      margin: 0;
+      background: #fff;
+      color: #202427;
+      font: 14px system-ui;
+    }
+    [data-darkmode="true"] body {
+      background: #202326;
+      color: #e5e9ec;
+    }
+    body > header {
+      padding: 14px 20px;
+      border-bottom: 1px solid #aaa;
+      font-weight: 600;
+    }
+    body > aside {
+      position: absolute;
+      top: 50px;
+      width: 140px;
+      padding: 20px;
+      line-height: 2.5;
+    }
+    main {
+      margin-left: 180px;
+      padding: 16px;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+    }
+    button,
+    summary {
+      cursor: pointer;
+    }
+    h2,
+    h3,
+    p {
+      margin-top: 0;
+    }
+    @media (max-width: 800px) {
+      aside {
+        display: none;
+      }
+      main {
+        margin: 0;
+        padding: 8px;
+      }
+    }
+  </style>
+  <header>OpenWrt / Services / Spike</header>
+  <aside>Status<br />System<br />Network<br />Services<br />Spike</aside>
+  <main id="maincontent"></main>
+  <script src="preview.js"></script>
+</html>

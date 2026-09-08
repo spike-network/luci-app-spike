@@ -31,49 +31,63 @@ function clientLabel(row) {
 }
 
 function renderTable(title, rows, killable) {
-	const table = E('table', { 'class': 'table spike-data-table' });
+	const table = E('table', { 'class': 'table spike-data-table spike-connections-table' });
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
-		E('th', { 'class': 'th' }, _('ID')),
-		E('th', { 'class': 'th' }, _('Peer')),
-		E('th', { 'class': 'th' }, _('Client')),
-		E('th', { 'class': 'th' }, _('Host')),
-		E('th', { 'class': 'th' }, _('Policy')),
-		E('th', { 'class': 'th' }, _('Decision')),
-		E('th', { 'class': 'th' }, _('Kind')),
-		E('th', { 'class': 'th' }, _('Duration')),
-		E('th', { 'class': 'th' }, _('Status')),
-		killable ? E('th', { 'class': 'th' }, _('Action')) : E('th', { 'class': 'th' }, '')
+		E('th', { 'class': 'th', 'scope': 'col' }, _('Connection')),
+		E('th', { 'class': 'th', 'scope': 'col' }, _('Policy')),
+		E('th', { 'class': 'th', 'scope': 'col' }, _('Status')),
+		E('th', { 'class': 'th', 'scope': 'col' }, killable ? _('Action') : '')
 	]));
 
-	if (!rows.length) {
+	if (!rows.length)
 		table.appendChild(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td', 'colspan': 10 }, _('None'))
+			E('td', { 'class': 'td', 'colspan': 4 }, _('None'))
 		]));
-	}
 
-	rows.forEach((row, index) => {
-		table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-			E('td', { 'class': 'td' }, String(row.id)),
-			E('td', { 'class': 'td' }, row.peer || '—'),
-			E('td', { 'class': 'td' }, clientLabel(row)),
-			E('td', { 'class': 'td' }, '%s:%s'.format(row.host || '', row.port || '')),
+	rows.forEach((row) => {
+		const host = row.host || '';
+		const target = '%s:%s'.format(host.includes(':') ? '[' + host + ']' : host, row.port || '');
+		const details = E('dl', {}, []);
+		[
+			[_('ID'), String(row.id)],
+			[_('Peer'), row.peer || '—'],
+			[_('Client'), clientLabel(row)],
+			[_('Kind'), row.kind || '—'],
+			[_('Duration'), duration(row.duration_ms)],
+			[_('Decision'), decisionTrace(row)],
+			[_('Upload'), spike.formatBytes(row.upload_bytes)],
+			[_('Download'), spike.formatBytes(row.download_bytes)]
+		].forEach(([label, value]) => {
+			details.appendChild(E('dt', label));
+			details.appendChild(E('dd', value));
+		});
+		table.appendChild(E('tr', { 'class': 'tr' }, [
+			E('td', { 'class': 'td' }, [
+				E('div', { 'class': 'spike-connection-target' }, target),
+				E('div', { 'class': 'spike-connection-meta' }, '%s · %s'.format(row.peer || '—', row.kind || '—')),
+				E('details', { 'class': 'spike-connection-details' }, [
+					E('summary', _('Details')), details
+				])
+			]),
 			E('td', { 'class': 'td' }, row.policy || '—'),
-			E('td', { 'class': 'td' }, decisionTrace(row)),
-			E('td', { 'class': 'td' }, row.kind || '—'),
-			E('td', { 'class': 'td' }, duration(row.duration_ms)),
-			E('td', { 'class': 'td' }, row.ok === false ? (row.error || _('failed')) : _('ok')),
-			killable ? E('td', { 'class': 'td' }, [
+			E('td', { 'class': 'td' }, [
+				E('span', { 'class': 'spike-status-pill ' + (row.ok === false ? 'is-bad' : 'is-ok') },
+					row.ok === false ? _('Failed') : killable ? _('Live') : _('Finished')),
+				E('div', { 'class': 'spike-connection-meta' }, duration(row.duration_ms)),
+				row.error ? E('div', {}, row.error) : ''
+			]),
+			E('td', { 'class': 'td' }, killable ? [
 				E('button', {
 					'class': 'btn cbi-button-negative',
+					'aria-label': _('Kill connection %s').format(row.id),
 					'click': ui.createHandlerFn(this, 'handleKill', row.id)
 				}, _('Kill'))
-			]) : E('td', { 'class': 'td' }, '')
+			] : [])
 		]));
 	});
 
 	return E('div', { 'class': 'cbi-section spike-data-section' }, [
-		E('h3', title),
-		table
+		E('h3', title), table
 	]);
 }
 

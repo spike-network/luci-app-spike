@@ -87,6 +87,41 @@ const callSubscriptionRollback = declareSpike('subscription_rollback', ['section
 const callReadLog = declareSpike('read_log', ['bytes']);
 const callClearLog = declareSpike('clear_log');
 
+let watchingTheme = false;
+
+function syncTheme() {
+	const root = document.documentElement;
+	const explicit = root.dataset.darkmode;
+	let dark = explicit === 'true';
+	if (explicit !== 'true' && explicit !== 'false') {
+		let surface;
+		for (const node of [document.body, root]) {
+			const color = window.getComputedStyle(node).backgroundColor.match(/[\d.]+/g);
+			if (color && color.length >= 3 && (color.length < 4 || +color[3] === 1)) {
+				surface = color;
+				break;
+			}
+		}
+		dark = surface
+			? (0.2126 * +surface[0] + 0.7152 * +surface[1] + 0.0722 * +surface[2]) < 128
+			: window.matchMedia('(prefers-color-scheme: dark)').matches;
+	}
+	// Avoid observing our own class update repeatedly.
+	if (root.classList.contains('spike-theme-dark') !== dark)
+		root.classList.toggle('spike-theme-dark', dark);
+}
+
+function watchTheme() {
+	syncTheme();
+	if (watchingTheme)
+		return;
+	watchingTheme = true;
+	const observer = new MutationObserver(syncTheme);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-darkmode', 'class', 'style'] });
+	observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+}
+
 return baseclass.extend({
 	serviceName: 'spike',
 	profileDir: '/etc/spike/profiles',
@@ -100,14 +135,7 @@ return baseclass.extend({
 			document.head.appendChild(link);
 		}
 
-		const surface = window.getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g);
-		const darkSurface = surface && surface.length >= 3 &&
-			(0.2126 * +surface[0] + 0.7152 * +surface[1] + 0.0722 * +surface[2]) < 128;
-
-		document.documentElement.classList.toggle(
-			'spike-theme-dark',
-			document.documentElement.dataset.darkmode === 'true' || darkSurface
-		);
+		watchTheme();
 	},
 
 	decorate: function (node, kicker) {
@@ -128,7 +156,7 @@ return baseclass.extend({
 
 	pageHeader: function (kicker, title, description, signals) {
 		this.ensureDesign();
-		return E('header', { 'class': 'spike-page-head' }, [
+		return E('div', { 'class': 'spike-page-head' }, [
 			E('div', { 'class': 'spike-page-head-copy' }, [
 				E('div', { 'class': 'spike-kicker' }, kicker),
 				E('h2', title),

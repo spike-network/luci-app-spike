@@ -16,6 +16,11 @@ echo "ok  diagnostics contract"
 python3 "$ROOT/scripts/test_task_recovery_contract.py"
 python3 "$ROOT/scripts/test_observability_contract.py"
 python3 "$ROOT/scripts/test_layout_contract.py"
+if command -v node >/dev/null 2>&1; then
+	node "$ROOT/scripts/test_theme.mjs"
+else
+	echo "skip Node.js theme tests (not installed)"
+fi
 python3 "$ROOT/scripts/test_core_channel_contract.py"
 
 check_sh() {

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spike LuCI layout preview</title>
+  <style>
+    body {
+      margin: 0;
+      font: 14px system-ui;
+      background: #e9edef;
+      color: #202427;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 12px;
+      align-items: center;
+    }
+    select {
+      font: inherit;
+      padding: 6px;
+    }
+    iframe {
+      display: block;
+      width: calc(100% - 24px);
+      height: calc(100vh - 100px);
+      margin: 0 auto;
+      border: 1px solid #a6afb7;
+      background: white;
+    }
+    output {
+      display: block;
+      padding: 8px 12px;
+    }
+  </style>
+  <nav>
+    <strong>LuCI fixture preview</strong>
+    <label
+      >Page
+      <select id="page">
+        <option>Status</option>
+        <option>Groups</option>
+        <option>Connections</option>
+      </select></label
+    >
+    <label
+      >Theme
+      <select id="theme">
+        <option value="false">Light</option>
+        <option value="true">Dark</option>
+      </select></label
+    >
+    <label
+      >Viewport
+      <select id="width">
+        <option value="desktop">Desktop</option>
+        <option value="768">Tablet 768</option>
+        <option value="390">Phone 390</option>
+        <option value="320">Phone 320</option>
+      </select></label
+    >
+  </nav>
+  <iframe title="Spike view" id="preview" src="frame.html?view=status"></iframe>
+  <output id="result">Loading fixture</output>
+  <script>
+    const frame = document.getElementById("preview");
+    document.getElementById("page").onchange = (e) => {
+      frame.src = "frame.html?view=" + e.target.value.toLowerCase();
+    };
+    document.getElementById("theme").onchange = () => {
+      frame.contentDocument.documentElement.dataset.darkmode =
+        document.getElementById("theme").value;
+    };
+    document.getElementById("width").onchange = (e) => {
+      frame.style.width =
+        e.target.value === "desktop"
+          ? "calc(100% - 24px)"
+          : e.target.value + "px";
+    };
+    frame.onload = () => {
+      frame.contentDocument.documentElement.dataset.darkmode =
+        document.getElementById("theme").value;
+    };
+    window.addEventListener("message", (e) => {
+      if (e.source === frame.contentWindow)
+        document.getElementById("result").textContent = e.data;
+    });
+  </script>
+</html>
