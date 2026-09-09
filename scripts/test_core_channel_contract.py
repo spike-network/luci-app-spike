@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,7 +12,7 @@ apply = (ROOT / "spike/files/spike-apply").read_text()
 
 assert "option core_release_channel 'stable'" in config
 for channel in ("stable", "beta", "manual"):
-    assert f"coreChannel.value('{channel}'" in form
+    assert re.search(rf"coreChannel\.value\([\"']{channel}[\"']", form)
     assert f"{channel})" in apply
 assert "stable channel requires a stable Core version" in rpc
 assert "beta channel does not accept build metadata" in rpc
