@@ -106,13 +106,6 @@ return view.extend({
 		this.connectionData = data || { live: [], recent: [] };
 		this.filters = { query: '', state: 'all', policy: '', client: requestedClient };
 
-		const rows = [...(this.connectionData.live || []), ...(this.connectionData.recent || [])];
-		const policies = Array.from(new Set(rows.map((row) => row.policy).filter(Boolean))).sort();
-		const clients = Array.from(new Map(rows.map((row) => [clientKey(row), clientLabel(row)]).filter(([key]) => key)).entries())
-			.sort((left, right) => left[1].localeCompare(right[1]));
-		if (requestedClient && !clients.some(([key]) => key.toLowerCase() === requestedClient.toLowerCase()))
-			clients.unshift([requestedClient, requestedClient]);
-
 		const box = E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Connections')),
 			E('div', { 'class': 'cbi-map-descr' },
@@ -126,15 +119,11 @@ return view.extend({
 
 		this.policyFilter = E('select', {
 			'change': (ev) => { this.filters.policy = ev.target.value; this.renderConnections(); }
-		}, [E('option', { 'value': '' }, _('All policies')),
-			...policies.map((name) => E('option', { 'value': name }, name))]);
+		});
 		this.clientFilter = E('select', {
 			'change': (ev) => { this.filters.client = ev.target.value; this.renderConnections(); }
-		}, [E('option', { 'value': '' }, _('All clients')),
-			...clients.map(([key, label]) => E('option', {
-				'value': key,
-				'selected': key.toLowerCase() === requestedClient.toLowerCase() ? '' : null
-			}, label))]);
+		});
+		this.updateFilterOptions();
 		box.appendChild(E('div', { 'class': 'cbi-section spike-filter-bar spike-connection-filters' }, [
 			E('label', { 'class': 'spike-field-grow' }, [
 				_('Search'), E('br'),
@@ -164,6 +153,29 @@ return view.extend({
 		this.renderConnections();
 		poll.add(() => this.refreshConnections(), 3);
 		return box;
+	},
+
+	updateFilterOptions: function () {
+		const rows = [...(this.connectionData.live || []), ...(this.connectionData.recent || [])];
+		const policies = Array.from(new Set(rows.map((row) => row.policy).filter(Boolean))).sort();
+		if (this.filters.policy && !policies.includes(this.filters.policy))
+			policies.unshift(this.filters.policy);
+		const clients = Array.from(new Map(rows.map((row) => [clientKey(row), clientLabel(row)]).filter(([key]) => key)).entries())
+			.sort((left, right) => left[1].localeCompare(right[1]));
+		if (this.filters.client && !clients.some(([key]) => key.toLowerCase() === this.filters.client.toLowerCase()))
+			clients.unshift([this.filters.client, this.filters.client]);
+		this.policyFilter?.replaceChildren(
+			E('option', { 'value': '' }, _('All policies')),
+			...policies.map((name) => E('option', { 'value': name }, name))
+		);
+		this.clientFilter?.replaceChildren(
+			E('option', { 'value': '' }, _('All clients')),
+			...clients.map(([key, label]) => E('option', { 'value': key }, label))
+		);
+		if (this.policyFilter)
+			this.policyFilter.value = this.filters.policy;
+		if (this.clientFilter)
+			this.clientFilter.value = this.filters.client;
 	},
 
 	matchesFilters: function (row) {
@@ -199,6 +211,7 @@ return view.extend({
 			if (err)
 				throw new Error(err);
 			this.connectionData = result || { live: [], recent: [] };
+			this.updateFilterOptions();
 			this.renderConnections();
 			this.refreshFailed = false;
 		}).catch((error) => {
