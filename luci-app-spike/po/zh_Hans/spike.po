@@ -779,6 +779,9 @@ msgstr "实时摘要"
 msgid "Live traffic"
 msgstr "实时流量"
 
+msgid "Load the selected Profile before saving."
+msgstr "请先加载所选 Profile，再进行保存。"
+
 msgid "Loaded"
 msgstr "已加载"
 
@@ -1108,6 +1111,9 @@ msgstr "Profile 保存失败"
 
 msgid "Profile saved and applied."
 msgstr "Profile 已保存并应用。"
+
+msgid "Profile unavailable"
+msgstr "Profile 不可用"
 
 msgid "Profile validation"
 msgstr "Profile 校验"

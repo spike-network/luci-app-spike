@@ -772,6 +772,9 @@ msgstr ""
 msgid "Live traffic"
 msgstr ""
 
+msgid "Load the selected Profile before saving."
+msgstr ""
+
 msgid "Loaded"
 msgstr ""
 
@@ -1100,6 +1103,9 @@ msgid "Profile save failed"
 msgstr ""
 
 msgid "Profile saved and applied."
+msgstr ""
+
+msgid "Profile unavailable"
 msgstr ""
 
 msgid "Profile validation"
