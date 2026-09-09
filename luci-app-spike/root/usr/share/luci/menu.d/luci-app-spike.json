@@ -11,131 +11,243 @@
 		}
 	},
 	"admin/services/spike/status": {
-		"title": "Status",
+		"title": "Overview",
 		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "spike/status"
 		}
 	},
-	"admin/services/spike/operations": {
-		"title": "Operations",
-		"order": 15,
-		"action": {
-			"type": "view",
-			"path": "spike/operations"
-		}
-	},
-	"admin/services/spike/config": {
-		"title": "Service",
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "spike/config"
-		}
-	},
-	"admin/services/spike/gateway": {
-		"title": "Gateway",
-		"order": 25,
-		"action": {
-			"type": "view",
-			"path": "spike/gateway"
-		}
-	},
-	"admin/services/spike/profile": {
-		"title": "Profile",
-		"order": 30,
-		"action": {
-			"type": "view",
-			"path": "spike/profile"
-		}
-	},
 	"admin/services/spike/groups": {
-		"title": "Groups",
-		"order": 40,
+		"title": "Policies",
+		"order": 20,
 		"action": {
 			"type": "view",
 			"path": "spike/groups"
 		}
 	},
-	"admin/services/spike/providers": {
-		"title": "Providers",
-		"order": 45,
+	"admin/services/spike/traffic": {
+		"title": "Traffic",
+		"order": 30,
 		"action": {
-			"type": "view",
-			"path": "spike/providers"
+			"type": "firstchild"
 		}
 	},
-	"admin/services/spike/modules": {
-		"title": "Modules",
-		"order": 47,
-		"action": {
-			"type": "view",
-			"path": "spike/modules"
-		}
-	},
-	"admin/services/spike/core": {
-		"title": "Core",
-		"order": 35,
-		"action": {
-			"type": "view",
-			"path": "spike/core"
-		}
-	},
-	"admin/services/spike/connections": {
+	"admin/services/spike/traffic/connections": {
 		"title": "Connections",
-		"order": 50,
+		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "spike/connections"
 		}
 	},
-	"admin/services/spike/clients": {
+	"admin/services/spike/traffic/clients": {
 		"title": "LAN Clients",
-		"order": 52,
+		"order": 20,
 		"action": {
 			"type": "view",
 			"path": "spike/clients"
 		}
 	},
-	"admin/services/spike/diagnostics": {
-		"title": "Diagnostics",
+	"admin/services/spike/resources": {
+		"title": "Profiles",
+		"order": 40,
+		"action": {
+			"type": "firstchild"
+		}
+	},
+	"admin/services/spike/resources/profile": {
+		"title": "Profiles",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "spike/profile"
+		}
+	},
+	"admin/services/spike/resources/providers": {
+		"title": "Providers",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "spike/providers"
+		}
+	},
+	"admin/services/spike/resources/modules": {
+		"title": "Modules",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "spike/modules"
+		}
+	},
+	"admin/services/spike/settings": {
+		"title": "Settings",
+		"order": 50,
+		"action": {
+			"type": "firstchild"
+		}
+	},
+	"admin/services/spike/settings/config": {
+		"title": "General",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "spike/config"
+		}
+	},
+	"admin/services/spike/settings/gateway": {
+		"title": "Gateway",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "spike/gateway"
+		}
+	},
+	"admin/services/spike/settings/core": {
+		"title": "Core",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "spike/core"
+		}
+	},
+	"admin/services/spike/troubleshooting": {
+		"title": "Troubleshooting",
 		"order": 60,
+		"action": {
+			"type": "firstchild"
+		}
+	},
+	"admin/services/spike/troubleshooting/diagnostics": {
+		"title": "Health",
+		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "spike/diagnostics"
 		}
 	},
-	"admin/services/spike/dns": {
-		"title": "DNS",
-		"order": 62,
+	"admin/services/spike/troubleshooting/events": {
+		"title": "Events",
+		"order": 20,
 		"action": {
 			"type": "view",
-			"path": "spike/dns"
+			"path": "spike/events"
 		}
 	},
-	"admin/services/spike/scripts": {
-		"title": "Scripts",
-		"order": 65,
-		"action": {
-			"type": "view",
-			"path": "spike/scripts"
-		}
-	},
-	"admin/services/spike/log": {
-		"title": "Log",
-		"order": 70,
+	"admin/services/spike/troubleshooting/log": {
+		"title": "Logs",
+		"order": 30,
 		"action": {
 			"type": "view",
 			"path": "spike/log"
 		}
 	},
-	"admin/services/spike/events": {
-		"title": "Events",
-		"order": 68,
+	"admin/services/spike/troubleshooting/dns": {
+		"title": "DNS",
+		"order": 40,
 		"action": {
 			"type": "view",
-			"path": "spike/events"
+			"path": "spike/dns"
+		}
+	},
+	"admin/services/spike/troubleshooting/operations": {
+		"title": "Activity",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "spike/operations"
+		}
+	},
+	"admin/services/spike/troubleshooting/scripts": {
+		"title": "Scripts",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "spike/scripts"
+		}
+	},
+	"admin/services/spike/connections": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/traffic/connections"
+		}
+	},
+	"admin/services/spike/clients": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/traffic/clients"
+		}
+	},
+	"admin/services/spike/profile": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/resources/profile"
+		}
+	},
+	"admin/services/spike/providers": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/resources/providers"
+		}
+	},
+	"admin/services/spike/modules": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/resources/modules"
+		}
+	},
+	"admin/services/spike/config": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/settings/config"
+		}
+	},
+	"admin/services/spike/gateway": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/settings/gateway"
+		}
+	},
+	"admin/services/spike/core": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/settings/core"
+		}
+	},
+	"admin/services/spike/diagnostics": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/diagnostics"
+		}
+	},
+	"admin/services/spike/events": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/events"
+		}
+	},
+	"admin/services/spike/log": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/log"
+		}
+	},
+	"admin/services/spike/dns": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/dns"
+		}
+	},
+	"admin/services/spike/operations": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/operations"
+		}
+	},
+	"admin/services/spike/scripts": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/spike/troubleshooting/scripts"
 		}
 	}
 }

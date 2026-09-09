@@ -79,7 +79,7 @@ function backgroundTable(groupTasks, providerTasks) {
 		E('td', { 'class': 'td' }, task.status),
 		E('td', { 'class': 'td' }, task.detail),
 		E('td', { 'class': 'td' }, E('a', {
-			'href': L.url('admin/services/spike/' + task.page)
+			'href': L.url('admin/services/spike/' + (task.page === 'groups' ? 'groups' : 'resources/providers'))
 		}, _('Details')))
 	])));
 	return rows.length ? table : E('p', _('No recoverable background tasks.'));
