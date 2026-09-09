@@ -43,7 +43,10 @@ assert "grid-template-columns: minmax(11rem, 24%) minmax(0, 1fr)" in css
 assert "@media (max-width: 480px)" in css
 assert "cbi-section spike-filter-bar" in groups
 assert "spike-field-grow" in groups
-assert "spike-filter-bar spike-outbound-controls" in status
+assert "spike-primary-controls" in status
+assert "spike-summary-grid" in status
+assert "refreshLiveStats" in status
+assert 'transitioning || !configDiff?.in_sync ? "is-warn" : "is-good"' in status
 assert "Global policy" in status
 assert "margin-right:8px" not in diagnostics
 assert 'class: "spike-group-list"' in groups

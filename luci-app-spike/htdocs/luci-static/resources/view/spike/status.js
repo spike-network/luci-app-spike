@@ -5,11 +5,17 @@
 "require poll";
 "require tools.spike as spike";
 
-function badge(ok, okText, failText) {
+function safeNode(value) {
+  if (value instanceof Node) return value;
+  return document.createTextNode(value == null ? "—" : String(value));
+}
+
+function badge(ok, okText, failText, id) {
   return E(
     "span",
     {
       class: "spike-status-pill " + (ok ? "is-ok" : "is-bad"),
+      id: id || null,
     },
     ok ? okText : failText,
   );
@@ -30,64 +36,6 @@ function kvTable(rows) {
     );
   });
   return table;
-}
-
-function sessionPoolTable(pools) {
-  const table = E("table", { class: "table spike-session-pools" }, [
-    E("tr", { class: "tr table-titles" }, [
-      E("th", { class: "th left" }, [safeNode(_("Pool"))]),
-      E("th", { class: "th left" }, [safeNode(_("Occupancy"))]),
-      E("th", { class: "th left" }, [safeNode(_("Active"))]),
-      E("th", { class: "th left" }, [safeNode(_("Reuse / miss"))]),
-      E("th", { class: "th left" }, [
-        safeNode(_("Created / rebuilt / evicted")),
-      ]),
-      E("th", { class: "th left" }, [safeNode(_("Failures"))]),
-    ]),
-  ]);
-  pools.forEach((pool, index) => {
-    const occupancy = "%s/%s keys · %s sessions · %s/key".format(
-      pool.keys ?? 0,
-      pool.max_keys ?? "—",
-      pool.sessions ?? 0,
-      pool.max_sessions_per_key ?? "—",
-    );
-    const failures = pool.last_failure
-      ? "%s · %s".format(pool.failures_total ?? 0, pool.last_failure)
-      : String(pool.failures_total ?? 0);
-    table.appendChild(
-      E(
-        "tr",
-        { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
-        [
-          E("td", { class: "td left" }, [safeNode(pool.name)]),
-          E("td", { class: "td left" }, [safeNode(occupancy)]),
-          E("td", { class: "td left" }, [safeNode(pool.active ?? "—")]),
-          E("td", { class: "td left" }, [
-            safeNode(
-              "%s / %s".format(pool.reuses_total ?? 0, pool.misses_total ?? 0),
-            ),
-          ]),
-          E("td", { class: "td left" }, [
-            safeNode(
-              "%s / %s / %s".format(
-                pool.created_total ?? 0,
-                pool.rebuilds_total ?? 0,
-                pool.evictions_total ?? 0,
-              ),
-            ),
-          ]),
-          E("td", { class: "td left" }, [safeNode(failures)]),
-        ],
-      ),
-    );
-  });
-  return table;
-}
-
-function safeNode(value) {
-  if (value instanceof Node) return value;
-  return document.createTextNode(value == null ? "—" : String(value));
 }
 
 function diffTable(changes) {
@@ -119,17 +67,239 @@ function diffTable(changes) {
   return table;
 }
 
+function sessionPoolTable(pools) {
+  const table = E("table", { class: "table spike-session-pools" }, [
+    E("tr", { class: "tr table-titles" }, [
+      E("th", { class: "th left" }, [safeNode(_("Pool"))]),
+      E("th", { class: "th left" }, [safeNode(_("Occupancy"))]),
+      E("th", { class: "th left" }, [safeNode(_("Active"))]),
+      E("th", { class: "th left" }, [safeNode(_("Reuse / miss"))]),
+      E("th", { class: "th left" }, [safeNode(_("Created / rebuilt / evicted"))]),
+      E("th", { class: "th left" }, [safeNode(_("Failures"))]),
+    ]),
+  ]);
+  pools.forEach((pool, index) => {
+    const failures = pool.last_failure
+      ? "%s · %s".format(pool.failures_total ?? 0, pool.last_failure)
+      : String(pool.failures_total ?? 0);
+    table.appendChild(
+      E(
+        "tr",
+        { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
+        [
+          E("td", { class: "td left" }, [safeNode(pool.name)]),
+          E("td", { class: "td left" }, [
+            safeNode(
+              "%s/%s keys · %s sessions · %s/key".format(
+                pool.keys ?? 0,
+                pool.max_keys ?? "—",
+                pool.sessions ?? 0,
+                pool.max_sessions_per_key ?? "—",
+              ),
+            ),
+          ]),
+          E("td", { class: "td left" }, [safeNode(pool.active ?? "—")]),
+          E("td", { class: "td left" }, [
+            safeNode("%s / %s".format(pool.reuses_total ?? 0, pool.misses_total ?? 0)),
+          ]),
+          E("td", { class: "td left" }, [
+            safeNode(
+              "%s / %s / %s".format(
+                pool.created_total ?? 0,
+                pool.rebuilds_total ?? 0,
+                pool.evictions_total ?? 0,
+              ),
+            ),
+          ]),
+          E("td", { class: "td left" }, [safeNode(failures)]),
+        ],
+      ),
+    );
+  });
+  return table;
+}
+
+function humanDuration(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 60) return _("%d sec").format(Math.floor(value));
+  if (value < 3600)
+    return _("%d min").format(Math.floor(value / 60));
+  if (value < 86400)
+    return _("%d hr %d min").format(Math.floor(value / 3600), Math.floor((value % 3600) / 60));
+  return _("%d d %d hr").format(Math.floor(value / 86400), Math.floor((value % 86400) / 3600));
+}
+
+function navLink(path, label, className) {
+  return E(
+    "a",
+    {
+      class: className || "spike-inline-link",
+      href: L.url("admin/services/spike/" + path),
+    },
+    label,
+  );
+}
+
+function summaryCard(label, value, detail, path, options) {
+  const attrs = options || {};
+  const card = E("div", { class: "spike-summary-card " + (attrs.tone || "") }, [
+    E("span", { class: "spike-summary-label" }, label),
+    E("strong", { class: "spike-summary-value", id: attrs.valueId || null }, value),
+    E("span", { class: "spike-summary-detail", id: attrs.detailId || null }, detail),
+  ]);
+  return path
+    ? E("a", { class: "spike-summary-link", href: L.url("admin/services/spike/" + path) }, card)
+    : card;
+}
+
 function actionButton(id, label, handler, style, disabled) {
   return E(
     "button",
     {
-      class: "btn spike-button " + (style || "cbi-button-apply"),
+      class: "btn spike-button " + (style || "cbi-button-action"),
       click: ui.createHandlerFn(this, handler),
       id: id,
       disabled: disabled ? "" : null,
     },
     [label],
   );
+}
+
+function problemEvents(events) {
+  return (events || [])
+    .filter((event) => ["warning", "error"].includes(String(event.severity || "").toLowerCase()))
+    .slice()
+    .sort(
+      (left, right) =>
+        Number(right.occurred_at_unix_ms || 0) - Number(left.occurred_at_unix_ms || 0),
+    );
+}
+
+function attentionPanel(running, enabled, operation, configDiff, problems) {
+  const items = [];
+  if (operation.result === "running") {
+    items.push(
+      E("li", { class: "is-progress" }, [
+        E("strong", _("Operation in progress")),
+        E("span", "%s · %s".format(operation.action || "apply", operation.message || operation.phase || "—")),
+        navLink("troubleshooting/operations", _("View activity")),
+      ]),
+    );
+  }
+  if (enabled && !running) {
+    items.push(
+      E("li", { class: "is-error" }, [
+        E("strong", _("Service needs attention")),
+        E("span", _("Spike is enabled at boot but is not running.")),
+      ]),
+    );
+  }
+  if (configDiff?.baseline_available === false) {
+    items.push(
+      E("li", { class: "is-warning" }, [
+        E("strong", _("No applied baseline")),
+        E("span", _("Apply the current settings once to establish a known-good baseline.")),
+      ]),
+    );
+  } else if (configDiff && configDiff.in_sync === false) {
+    items.push(
+      E("li", { class: "is-warning" }, [
+        E("strong", _("Configuration pending")),
+        E(
+          "span",
+          _("%d change(s) have not been applied.").format(configDiff.changes?.length || 0),
+        ),
+        navLink("settings/config", _("Review settings")),
+      ]),
+    );
+  }
+  if (problems.length) {
+    const latest = problems[0];
+    items.push(
+      E("li", { class: latest.severity === "error" ? "is-error" : "is-warning" }, [
+        E("strong", latest.summary || latest.kind || _("Recent warning")),
+        E(
+          "span",
+          latest.occurred_at_unix_ms
+            ? new Date(latest.occurred_at_unix_ms).toLocaleString()
+            : latest.category || "",
+        ),
+        navLink("troubleshooting/events", _("View events")),
+      ]),
+    );
+  }
+  return items.length
+    ? E("section", { class: "spike-attention", "aria-label": _("Needs attention") }, [
+        E("h3", _("Needs attention")),
+        E("ul", items),
+      ])
+    : "";
+}
+
+function modeControls(outbound, policies, disabled) {
+  const mode = outbound?.mode || "rule";
+  const policy = outbound?.global_policy || "";
+  const buttons = ["rule", "global", "direct"].map((value) =>
+    E(
+      "button",
+      {
+        type: "button",
+        class: "spike-mode-option" + (mode === value ? " is-selected" : ""),
+        "data-mode": value,
+        "aria-pressed": mode === value ? "true" : "false",
+        disabled: disabled ? "" : null,
+        click: ui.createHandlerFn(this, "handleOutboundMode", value),
+      },
+      value === "rule" ? _("Rule") : value === "global" ? _("Global") : _("Direct"),
+    ),
+  );
+  return E("div", { class: "spike-mode-control" }, [
+    E("div", { class: "spike-mode-heading" }, [
+      E("span", _("Outbound mode")),
+      E("strong", { id: "spike-current-outbound" }, mode),
+    ]),
+    E("div", { class: "spike-segmented", role: "group", "aria-label": _("Outbound mode") }, buttons),
+    E(
+      "div",
+      {
+        class: "spike-global-policy",
+        id: "spike-global-policy-wrap",
+        hidden: mode === "global" ? null : "",
+      },
+      [
+        E("label", [
+          E("span", _("Global policy")),
+          E(
+            "select",
+            { id: "spike-outbound-policy", disabled: disabled ? "" : null },
+            [
+              E("option", { value: "" }, _("Select global policy")),
+              ...policies.map((item) =>
+                E(
+                  "option",
+                  {
+                    value: item.name,
+                    selected: policy === item.name ? "" : null,
+                  },
+                  item.name,
+                ),
+              ),
+            ],
+          ),
+        ]),
+        E(
+          "button",
+          {
+            class: "btn cbi-button-apply",
+            disabled: disabled ? "" : null,
+            click: ui.createHandlerFn(this, "handleGlobalPolicy"),
+          },
+          _("Apply policy"),
+        ),
+      ],
+    ),
+  ]);
 }
 
 return view.extend({
@@ -144,6 +314,7 @@ return view.extend({
       spike.policies().catch(() => ({ policies: [] })),
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
       spike.configurationDiff().catch(() => null),
+      spike.events(30).catch(() => ({ events: [] })),
     ]);
   },
 
@@ -156,319 +327,305 @@ return view.extend({
     const policies = data[6]?.policies || [];
     const operation = data[7] || { phase: "idle", result: "idle" };
     const configDiff = data[8];
+    const problems = problemEvents(data[9]?.events);
     const transitioning = operation.result === "running";
     const enabled = uci.get("spike", "main", "enabled") === "1";
     const profile = uci.get("spike", "main", "profile") || "example.conf";
     const capture = uci.get("spike", "main", "capture") || "none";
 
-    const body = E("div", { class: "spike-app spike-dashboard" });
-    const overview = E("div", { class: "cbi-section spike-overview" }, [
-      E("h3", _("Overview")),
-      kvTable([
-        [_("Service"), badge(running, _("Running"), _("Stopped"))],
-        [_("Enabled at boot"), enabled ? _("Yes") : _("No")],
-        [_("Version"), version.version || _("Not installed")],
-        [_("Profile"), profile],
-        [_("Capture"), capture],
-        [
-          _("Revision"),
-          status?.revision != null ? String(status.revision) : "—",
-        ],
-        [
-          _("Groups / leaves / rules"),
-          status
-            ? "%d / %d / %d".format(
-                status.groups || 0,
-                status.leaves || 0,
-                status.rules || 0,
-              )
-            : "—",
-        ],
-        [
-          _("GeoIP"),
-          status ? (status.geoip_loaded ? _("Loaded") : _("Not loaded")) : "—",
-        ],
-        [_("Outbound mode"), outbound?.mode || "—"],
-        [
-          _("Configuration operation"),
-          operation.phase === "idle"
-            ? _("Idle")
-            : "%s · %s · %s · %s".format(
-                operation.action || "apply",
-                operation.phase || "—",
-                operation.result || "—",
-                operation.action_taken || "none",
-              ),
-        ],
-      ]),
-    ]);
-
-    const operationRows =
-      operation.phase === "idle"
-        ? []
-        : [
-            [_("Operation ID"), operation.operation_id || "—"],
-            [_("Action"), operation.action || "apply"],
-            [_("Phase"), operation.phase || "—"],
-            [_("Result"), operation.result || "—"],
-            [_("Runtime action"), operation.action_taken || "none"],
-            [_("Message"), operation.message || "—"],
-          ];
-    const configState = E("div", { class: "cbi-section spike-config-state" }, [
-      E("h3", _("Configuration state")),
-      configDiff?.baseline_available === false
-        ? E("p", [
-            safeNode(_("No successful apply baseline is available yet.")),
-          ])
-        : configDiff?.in_sync === true
-          ? E("p", [
-              badge(
-                true,
-                _("Desired UCI matches the last successful apply"),
-                _("Pending changes"),
-              ),
-            ])
-          : configDiff?.changes?.length
-            ? diffTable(configDiff.changes)
-            : E("p", [safeNode(_("Configuration difference is unavailable."))]),
-      operationRows.length ? E("h4", _("Latest operation")) : "",
-      operationRows.length ? kvTable(operationRows) : "",
-      configDiff?.runtime_preview
-        ? E("p", [
-            safeNode(
-              _("Core reload preview: %s").format(
-                configDiff.runtime_preview.classification || "—",
-              ),
-            ),
-          ])
-        : "",
-    ]);
-
-    const listeners = E("div", { class: "cbi-section spike-listeners" }, [
-      E("h3", _("Listeners")),
-      status?.listeners && status.listeners.length
-        ? kvTable(status.listeners.map((item) => [item.kind, item.address]))
-        : E("p", _("No active listeners. Start Spike with a valid profile.")),
-    ]);
-
-    const traffic = E("div", { class: "cbi-section spike-runtime" }, [
-      E("h3", _("Runtime")),
-      metrics
-        ? kvTable([
-            [_("Uptime"), "%d s".format(metrics.uptime_seconds || 0)],
-            [_("Live connections"), String(metrics.connections?.live ?? "—")],
-            [
-              _("Started / finished"),
-              "%s / %s".format(
-                metrics.connections?.started_total ?? "—",
-                metrics.connections?.finished_total ?? "—",
-              ),
-            ],
-            [
-              _("Upload"),
-              spike.formatBytes(metrics.traffic?.upload_bytes_total),
-            ],
-            [
-              _("Download"),
-              spike.formatBytes(metrics.traffic?.download_bytes_total),
-            ],
-            [
-              _("Upload rate"),
-              spike.formatRate(metrics.traffic?.upload_bytes_per_second),
-            ],
-            [
-              _("Download rate"),
-              spike.formatRate(metrics.traffic?.download_bytes_per_second),
-            ],
-            [
-              _("DNS cache / fake-IP"),
-              "%s / %s".format(
-                metrics.dns?.cache_entries ?? "—",
-                metrics.dns?.fake_ip_entries ?? "—",
-              ),
-            ],
-          ])
-        : E("p", _("Metrics are unavailable while Spike is stopped.")),
-    ]);
-    const sessionPools = E(
-      "div",
-      { class: "cbi-section spike-session-pools-section" },
-      [
-        E("h3", _("Session pools")),
-        E(
-          "p",
-          _(
-            "Bounded reusable sessions and lifecycle counters reported by Spike core.",
-          ),
-        ),
-        metrics?.session_pools?.length
-          ? sessionPoolTable(metrics.session_pools)
-          : E("p", _("No session pool metrics are available.")),
-      ],
-    );
-
-    const controls = E("div", { class: "cbi-section spike-controls" }, [
-      E("h3", _("Control")),
-      E("div", { class: "cbi-page-actions spike-action-row" }, [
-        !running
-          ? actionButton.call(
-              this,
-              "btn-start",
-              _("Start"),
-              this.handleStart,
-              "cbi-button-save",
-              transitioning,
-            )
-          : "",
-        " ",
-        actionButton.call(
-          this,
-          "btn-reload",
-          _("Reload profile"),
-          this.handleReload,
-          running ? "cbi-button-apply" : "cbi-button-action",
-          transitioning,
-        ),
-        " ",
-        actionButton.call(
-          this,
-          "btn-refresh",
-          _("Refresh"),
-          this.handleRefresh,
-          "cbi-button-action",
-        ),
-        E("details", { class: "spike-more-actions" }, [
-          E("summary", _("More")),
-          E("div", { class: "spike-action-row" }, [
-            actionButton.call(
-              this,
-              "btn-stop",
-              _("Stop"),
-              this.handleStop,
-              "cbi-button-negative",
-              transitioning,
-            ),
-            actionButton.call(
-              this,
-              "btn-restart",
-              _("Restart"),
-              this.handleRestart,
-              "cbi-button-action",
-              transitioning,
-            ),
-          ]),
-        ]),
-      ]),
-      E("div", { class: "spike-filter-bar spike-outbound-controls" }, [
-        E("label", [
-          E("span", _("Outbound")),
-          E("select", { id: "spike-outbound-mode" }, [
-            E(
-              "option",
-              {
-                value: "rule",
-                selected: outbound?.mode === "rule" ? "" : null,
-              },
-              _("Rule"),
-            ),
-            E(
-              "option",
-              {
-                value: "direct",
-                selected: outbound?.mode === "direct" ? "" : null,
-              },
-              _("Direct"),
-            ),
-            E(
-              "option",
-              {
-                value: "global",
-                selected: outbound?.mode === "global" ? "" : null,
-              },
-              _("Global"),
-            ),
-          ]),
-        ]),
-        E("label", { class: "spike-field-grow" }, [
-          E("span", _("Global policy")),
-          E(
-            "select",
-            {
-              id: "spike-outbound-policy",
-            },
-            [
-              E("option", { value: "" }, _("Select global policy")),
-              ...policies.map((policy) =>
-                E(
-                  "option",
-                  {
-                    value: policy.name,
-                    selected:
-                      outbound?.global_policy === policy.name ? "" : null,
-                  },
-                  policy.name,
-                ),
-              ),
-            ],
-          ),
-        ]),
-        actionButton.call(
-          this,
-          "btn-outbound",
-          _("Apply mode"),
-          this.handleOutbound,
-          "cbi-button-apply",
-        ),
-      ]),
-    ]);
-
+    const body = E("div", { class: "spike-app spike-overview-page" });
     body.appendChild(
       spike.pageHeader(
-        _("Service"),
-        _("Spike"),
-        _("Profile: %s").format(profile),
+        _("Control center"),
+        _("Overview"),
+        _("Check service health, change the active policy, and reach common tasks without searching through settings."),
         [
           spike.signal(
             running ? _("Online") : _("Offline"),
             _("Service"),
             running ? "is-good" : "is-warn",
           ),
-          spike.signal(
-            capture.toUpperCase(),
-            _("Capture"),
-            capture === "none" ? "" : "is-good",
-          ),
+          spike.signal(capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
           spike.signal(
             transitioning
               ? operation.phase
-              : configDiff?.in_sync
+              : configDiff?.in_sync === true
                 ? _("In sync")
-                : _("Pending"),
+                : configDiff
+                  ? _("Pending")
+                  : _("Unknown"),
             _("Configuration"),
-            transitioning ? "is-warn" : "is-good",
+            transitioning || !configDiff?.in_sync ? "is-warn" : "is-good",
           ),
         ],
       ),
     );
-    body.appendChild(controls);
-    body.appendChild(configState);
-    body.appendChild(overview);
-    body.appendChild(traffic);
-    body.appendChild(listeners);
-    body.appendChild(sessionPools);
+
+    body.appendChild(attentionPanel(running, enabled, operation, configDiff, problems));
+
+    body.appendChild(
+      E("section", { class: "cbi-section spike-primary-controls" }, [
+        E("div", { class: "spike-control-block" }, [
+          E("div", { class: "spike-section-heading" }, [
+            E("div", [
+              E("h3", _("Service control")),
+              E(
+                "p",
+                running
+                  ? _("Spike is accepting traffic.")
+                  : _("Start Spike after confirming the active Profile and capture mode."),
+              ),
+            ]),
+            badge(running, _("Running"), _("Stopped"), "spike-live-state"),
+          ]),
+          E("div", { class: "spike-action-row" }, [
+            running
+              ? actionButton.call(
+                  this,
+                  "btn-stop",
+                  _("Stop"),
+                  "handleStop",
+                  "cbi-button-negative",
+                  transitioning,
+                )
+              : actionButton.call(
+                  this,
+                  "btn-start",
+                  _("Start"),
+                  "handleStart",
+                  "cbi-button-save",
+                  transitioning,
+                ),
+            actionButton.call(
+              this,
+              "btn-reload",
+              _("Reload profile"),
+              "handleReload",
+              "cbi-button-apply",
+              transitioning || !running,
+            ),
+            actionButton.call(
+              this,
+              "btn-refresh",
+              _("Refresh"),
+              "handleRefresh",
+              "cbi-button-neutral",
+              transitioning,
+            ),
+            E("details", { class: "spike-more-actions" }, [
+              E("summary", _("More")),
+              E("div", { class: "spike-action-row" }, [
+                actionButton.call(
+                  this,
+                  "btn-restart",
+                  _("Restart"),
+                  "handleRestart",
+                  "cbi-button-action",
+                  transitioning || !running,
+                ),
+                navLink("troubleshooting/operations", _("Activity"), "btn cbi-button-neutral"),
+              ]),
+            ]),
+          ]),
+        ]),
+        modeControls.call(this, outbound, policies, transitioning || !running),
+      ]),
+    );
+
+    body.appendChild(
+      E("section", { class: "spike-summary-grid", "aria-label": _("Live summary") }, [
+        summaryCard(
+          _("Service"),
+          running ? _("Running") : _("Stopped"),
+          version.version || _("Not installed"),
+          "settings/core",
+          { tone: running ? "is-good" : "is-warning", valueId: "spike-summary-service" },
+        ),
+        summaryCard(
+          _("Live traffic"),
+          "%s ↓ · %s ↑".format(
+            spike.formatRate(metrics?.traffic?.download_bytes_per_second),
+            spike.formatRate(metrics?.traffic?.upload_bytes_per_second),
+          ),
+          _("%s live connection(s)").format(metrics?.connections?.live ?? "—"),
+          "traffic/connections",
+          {
+            tone: "is-accent",
+            valueId: "spike-summary-rates",
+            detailId: "spike-summary-connections",
+          },
+        ),
+        summaryCard(
+          _("Policy"),
+          outbound?.mode || "—",
+          outbound?.mode === "global"
+            ? outbound.global_policy || _("No global policy selected")
+            : _("Open policy groups"),
+          "groups",
+          { valueId: "spike-summary-outbound" },
+        ),
+        summaryCard(
+          _("Active profile"),
+          profile,
+          _("%s capture").format(capture.toUpperCase()),
+          "resources/profile",
+        ),
+      ]),
+    );
+
+    if (configDiff?.changes?.length) {
+      body.appendChild(
+        E("section", { class: "cbi-section spike-config-state" }, [
+          E("div", { class: "spike-section-heading" }, [
+            E("div", [
+              E("h3", _("Pending configuration")),
+              E("p", _("Review the values that differ from the last successful apply.")),
+            ]),
+            navLink("settings/config", _("Open settings")),
+          ]),
+          diffTable(configDiff.changes),
+        ]),
+      );
+    }
+
+    if (problems.length) {
+      body.appendChild(
+        E("section", { class: "cbi-section spike-recent-problems" }, [
+          E("div", { class: "spike-section-heading" }, [
+            E("div", [
+              E("h3", _("Recent warnings")),
+              E("p", _("The latest warning and error events reported by Spike Core.")),
+            ]),
+            navLink("troubleshooting/events", _("All events")),
+          ]),
+          E(
+            "ul",
+            problems.slice(0, 5).map((event) =>
+              E("li", { class: "is-" + (event.severity || "warning") }, [
+                E("span", { class: "spike-event-time" },
+                  event.occurred_at_unix_ms
+                    ? new Date(event.occurred_at_unix_ms).toLocaleString()
+                    : "—"),
+                E("strong", event.summary || event.kind || "—"),
+                E("span", event.category || "runtime"),
+              ]),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    body.appendChild(
+      E("details", { class: "cbi-section spike-runtime-details" }, [
+        E("summary", [
+          E("strong", _("Runtime details")),
+          E("span", _("Listeners, counters, configuration metadata, and session pool internals")),
+        ]),
+        E("div", { class: "spike-detail-grid" }, [
+          E("section", [
+            E("h3", _("Runtime")),
+            kvTable([
+              [_("Uptime"), E("span", { id: "spike-runtime-uptime" }, humanDuration(metrics?.uptime_seconds))],
+              [_("Started / finished"), "%s / %s".format(
+                metrics?.connections?.started_total ?? "—",
+                metrics?.connections?.finished_total ?? "—",
+              )],
+              [_("Upload"), spike.formatBytes(metrics?.traffic?.upload_bytes_total)],
+              [_("Download"), spike.formatBytes(metrics?.traffic?.download_bytes_total)],
+              [_("DNS cache / fake-IP"), "%s / %s".format(
+                metrics?.dns?.cache_entries ?? "—",
+                metrics?.dns?.fake_ip_entries ?? "—",
+              )],
+            ]),
+          ]),
+          E("section", [
+            E("h3", _("Configuration")),
+            kvTable([
+              [_("Enabled at boot"), enabled ? _("Yes") : _("No")],
+              [_("Revision"), status?.revision != null ? String(status.revision) : "—"],
+              [_("Groups / leaves / rules"), status
+                ? "%d / %d / %d".format(status.groups || 0, status.leaves || 0, status.rules || 0)
+                : "—"],
+              [_("GeoIP"), status ? (status.geoip_loaded ? _("Loaded") : _("Not loaded")) : "—"],
+              [_("Last operation"), operation.phase === "idle"
+                ? _("Idle")
+                : "%s · %s · %s".format(
+                    operation.action || "apply",
+                    operation.phase || "—",
+                    operation.result || "—",
+                  )],
+            ]),
+          ]),
+        ]),
+        E("section", { class: "spike-detail-section" }, [
+          E("h3", _("Listeners")),
+          status?.listeners?.length
+            ? kvTable(status.listeners.map((item) => [item.kind, item.address]))
+            : E("p", _("No active listeners. Start Spike with a valid profile.")),
+        ]),
+        E("section", { class: "spike-detail-section" }, [
+          E("h3", _("Session pools")),
+          metrics?.session_pools?.length
+            ? sessionPoolTable(metrics.session_pools)
+            : E("p", _("No session pool metrics are available.")),
+        ]),
+      ]),
+    );
+
     if (transitioning) {
       poll.add(
         L.bind(function () {
-          return spike
-            .applyStatus(operation.operation_id || "")
-            .then((next) => {
-              if (next.result !== "running") location.reload();
-            });
+          return spike.applyStatus(operation.operation_id || "").then((next) => {
+            if (next.result !== "running") location.reload();
+          });
         }, this),
         1,
       );
     }
+    if (!this.livePollRegistered) {
+      this.livePollRegistered = true;
+      poll.add(L.bind(this.refreshLiveStats, this), 5);
+    }
     return body;
+  },
+
+  refreshLiveStats: function () {
+    return Promise.all([
+      spike.status(),
+      spike.metrics().catch(() => null),
+      spike.outbound().catch(() => null),
+      spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
+    ]).then((data) => {
+      const running = data[0] === true;
+      const metrics = data[1];
+      const outbound = data[2];
+      const operation = data[3];
+      if (operation?.result === "running") {
+        location.reload();
+        return;
+      }
+      const state = document.getElementById("spike-live-state");
+      if (state) {
+        state.textContent = running ? _("Running") : _("Stopped");
+        state.classList.toggle("is-ok", running);
+        state.classList.toggle("is-bad", !running);
+      }
+      const summaryService = document.getElementById("spike-summary-service");
+      if (summaryService) summaryService.textContent = running ? _("Running") : _("Stopped");
+      const rates = document.getElementById("spike-summary-rates");
+      if (rates)
+        rates.textContent = "%s ↓ · %s ↑".format(
+          spike.formatRate(metrics?.traffic?.download_bytes_per_second),
+          spike.formatRate(metrics?.traffic?.upload_bytes_per_second),
+        );
+      const connections = document.getElementById("spike-summary-connections");
+      if (connections)
+        connections.textContent = _("%s live connection(s)").format(metrics?.connections?.live ?? "—");
+      const uptime = document.getElementById("spike-runtime-uptime");
+      if (uptime) uptime.textContent = humanDuration(metrics?.uptime_seconds);
+      const mode = document.getElementById("spike-summary-outbound");
+      if (mode) mode.textContent = outbound?.mode || "—";
+    });
   },
 
   runTransition: function (action) {
@@ -516,21 +673,54 @@ return view.extend({
       L.bind(function (data) {
         const node = this.render(data);
         const current = document.querySelector("#view > div");
-        if (current && current.parentNode)
-          current.parentNode.replaceChild(node, current);
+        if (current && current.parentNode) current.parentNode.replaceChild(node, current);
       }, this),
     );
   },
 
-  handleOutbound: function () {
-    const mode = document.getElementById("spike-outbound-mode").value;
-    const policy = document.getElementById("spike-outbound-policy").value;
-    return spike.outboundSet(mode, policy).then((result) => {
-      const err = spike.errorText(result);
-      if (err) ui.addNotification(null, E("p", err), "danger");
-      else
-        ui.addNotification(null, E("p", _("Outbound mode updated.")), "info");
+  updateModeControls: function (mode) {
+    document.querySelectorAll(".spike-mode-option").forEach((button) => {
+      const selected = button.dataset.mode === mode;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
+    const current = document.getElementById("spike-current-outbound");
+    if (current) current.textContent = mode;
+    const summary = document.getElementById("spike-summary-outbound");
+    if (summary) summary.textContent = mode;
+    const globalPolicy = document.getElementById("spike-global-policy-wrap");
+    if (globalPolicy) globalPolicy.hidden = mode !== "global";
+  },
+
+  applyOutbound: function (mode, policy) {
+    return spike.outboundSet(mode, policy || "").then((result) => {
+      const err = spike.errorText(result);
+      if (err) {
+        ui.addNotification(null, E("p", err), "danger");
+        return false;
+      }
+      this.updateModeControls(mode);
+      ui.addNotification(null, E("p", _("Outbound mode updated.")), "info");
+      return true;
+    });
+  },
+
+  handleOutboundMode: function (mode) {
+    const policy = document.getElementById("spike-outbound-policy")?.value || "";
+    if (mode === "global" && !policy) {
+      this.updateModeControls("global");
+      document.getElementById("spike-outbound-policy")?.focus();
+      ui.addNotification(null, E("p", _("Choose a global policy to continue.")), "warning");
+      return;
+    }
+    return this.applyOutbound(mode, policy);
+  },
+
+  handleGlobalPolicy: function () {
+    const policy = document.getElementById("spike-outbound-policy")?.value || "";
+    if (!policy)
+      return ui.addNotification(null, E("p", _("Choose a global policy to continue.")), "warning");
+    return this.applyOutbound("global", policy);
   },
 
   handleSaveApply: null,
