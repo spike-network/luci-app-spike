@@ -1360,6 +1360,9 @@ msgstr "保存"
 msgid "Save and apply"
 msgstr "保存并应用"
 
+msgid "Save and apply the Core update settings before installing."
+msgstr "安装前请先保存并应用 Core 更新设置。"
+
 msgid "Save as and apply"
 msgstr "另存并应用"
 
