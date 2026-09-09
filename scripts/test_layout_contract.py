@@ -44,6 +44,7 @@ assert "@media (max-width: 480px)" in css
 assert "cbi-section spike-filter-bar" in groups
 assert "spike-field-grow" in groups
 assert "spike-primary-controls" in status
+assert "if (attention) body.appendChild(attention)" in status
 assert "spike-summary-grid" in status
 assert "refreshLiveStats" in status
 assert 'transitioning || !configDiff?.in_sync ? "is-warn" : "is-good"' in status
