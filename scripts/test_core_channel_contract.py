@@ -20,5 +20,7 @@ assert "beta channel does not accept build metadata" in apply
 assert "call_api('GET', '/spike/api')" in rpc
 assert "minimum_supported_api_version" in core
 assert "api_compatible" in core
+assert "coreChannelOption?.formvalue('main')" in core
+assert "channel !== appliedChannel" in core
 
 print("ok  Core release channel contract")

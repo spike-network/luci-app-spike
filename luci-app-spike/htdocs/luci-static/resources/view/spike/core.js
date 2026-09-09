@@ -55,6 +55,7 @@ return view.extend({
 		coreChannel.value('beta', _('Stable and pre-release'));
 		coreChannel.value('manual', _('Any exact semantic version'));
 		coreChannel.default = 'stable';
+		this.coreChannelOption = coreChannel;
 
 		const coreSource = settings.option(
 			form.ListValue,
@@ -178,7 +179,12 @@ return view.extend({
 			ui.addNotification(null, E('p', [ text(_('Enter a canonical semantic version.')) ]), 'danger');
 			return;
 		}
-		const channel = this.core?.release_channel || 'stable';
+		const appliedChannel = this.core?.release_channel || 'stable';
+		const channel = this.coreChannelOption?.formvalue('main') || appliedChannel;
+		if (channel !== appliedChannel) {
+			ui.addNotification(null, E('p', [ text(_('Save and apply the Core update settings before installing.')) ]), 'warning');
+			return;
+		}
 		if (channel === 'stable' && /[-+]/.test(version)) {
 			ui.addNotification(null, E('p', [ text(_('The stable channel only accepts stable versions.')) ]), 'danger');
 			return;

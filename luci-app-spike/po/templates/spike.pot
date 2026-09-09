@@ -1353,6 +1353,9 @@ msgstr ""
 msgid "Save and apply"
 msgstr ""
 
+msgid "Save and apply the Core update settings before installing."
+msgstr ""
+
 msgid "Save as and apply"
 msgstr ""
 
