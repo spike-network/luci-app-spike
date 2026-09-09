@@ -127,24 +127,16 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 
 ## LuCI 页面
 
-| 页面 | 对应能力 |
-|------|----------|
-| 状态 | 启停、版本、listener、指标、outbound mode |
-| Operations | 全局事务锁、当前 phase、配置一致性、操作历史和跨页面后台任务恢复 |
-| 服务 | UCI：端口、TUN/TPROXY、网关 |
-| Gateway | 显式代理/TPROXY/TUN 配方向导、待应用差异、capture preflight、forwarding/guard 状态和 owner-scoped recovery |
-| Profile | `.conf` 编辑、校验 `check --compat`、订阅条件更新、用量状态、差异与单级回退 |
-| Core | stable/beta/manual 通道约束、API 合同检查、release SHA-256、原子升级与单级回退 |
-| 组 | 搜索、智能 hidden 展示、展开状态、`group select/auto`、可恢复异步 group test |
-| Providers | 外部资源状态、单项/全部刷新、后台任务恢复 |
-| Modules | 安装、启停、卸载 Profile module |
-| 连接 | 连接表、kill |
-| LAN Clients | 按 MAC/IP 聚合连接与流量、设备命名 override，以及编译为本地 module 的有序 `SRC-IP` 客户端策略 |
-| DNS | DNS 延迟、cache 查看与 flush |
-| Scripts | 脚本列表、命名/cron/临时文本执行 |
-| Events | Core 分类的有界操作事件时间线与关键字/严重性筛选 |
-| 诊断 | 结构化 `rules/explain`、DNS stages、doctor remediation、reload classification |
-| 日志 | 文件/API 日志、connection/client/policy 关联筛选、脱敏支持包 |
+| 一级入口 | 页面与能力 |
+|----------|------------|
+| 概览 | 服务启停、配置一致性、运行指标、listener、outbound mode 和活动操作 |
+| 策略 | 搜索与切换策略组、智能 hidden 展示、可恢复异步延迟测试 |
+| 流量 | 实时/最近连接、kill，以及按 MAC/IP 聚合的 LAN 客户端流量和 `SRC-IP` 策略 |
+| Profiles | `.conf` 编辑、订阅生命周期、Provider 刷新和 Profile module 管理 |
+| 设置 | 基础服务参数、透明网关向导与 preflight、Core 升级和单级回退 |
+| 排障 | Doctor、事件、日志、DNS、事务历史、脚本执行和脱敏支持包 |
+
+旧版页面 URL 保留为隐藏别名，会跳转到新的分组路径。
 
 ### Core 升级与回退
 

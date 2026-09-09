@@ -98,7 +98,7 @@ return view.extend({
 			E('td', { 'class': 'td' }, row.source || '—'),
 			E('td', { 'class': 'td' }, [
 				E('a', {
-					'href': L.url('admin/services/spike/connections') + '?client=' + encodeURIComponent(row.mac)
+					'href': L.url('admin/services/spike/traffic/connections') + '?client=' + encodeURIComponent(row.mac)
 				}, _('%d live / %d recent').format(row.live, row.recent))
 			]),
 			E('td', { 'class': 'td' }, '%s ↑ / %s ↓'.format(spike.formatBytes(row.upload), spike.formatBytes(row.download))),

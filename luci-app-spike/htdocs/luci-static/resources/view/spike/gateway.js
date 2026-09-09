@@ -198,7 +198,7 @@ return view.extend({
 							const error = spike.errorText(operation);
 							if (error)
 								return ui.addNotification(null, E('p', error), 'danger');
-							location.href = L.url('admin/services/spike/operations');
+							location.href = L.url('admin/services/spike/troubleshooting/operations');
 						});
 					})
 				}, _('Recover'))
