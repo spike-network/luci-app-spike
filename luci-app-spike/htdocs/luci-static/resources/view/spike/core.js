@@ -191,6 +191,20 @@ return view.extend({
 	},
 
 	handleRollback: function () {
-		return this.runOperation(spike.coreRollback());
+		return ui.showModal(_('Roll back Spike Core'), [
+			E('p', _('Replace the installed Core with the single rollback version %s?').format(this.core?.rollback || '—')),
+			E('p', _('Spike will restart if the rollback passes validation.')),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'btn cbi-button-negative important',
+					'click': ui.createHandlerFn(this, function () {
+						ui.hideModal();
+						return this.runOperation(spike.coreRollback());
+					})
+				}, _('Roll back Core'))
+			])
+		]);
 	}
 });

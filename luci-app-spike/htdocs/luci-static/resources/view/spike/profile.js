@@ -106,18 +106,31 @@ return view.extend({
 			const item = subscriptionStatus.get(section);
 			if (!item?.rollback_available)
 				return ui.addNotification(null, E('p', _('No previous subscription version is available.')), 'warning');
-			return spike.subscriptionRollback(section).then((result) => {
-				if ((!result || result.ok === false) && !result?.busy) {
-					notifyError(result, _('Unable to queue subscription rollback'));
-					return;
-				}
-				return spike.waitApply(result.operation_id).then((operation) => {
-					if (operation?.result === 'succeeded')
-						window.location.reload();
-					else
-						ui.addNotification(null, E('p', operation?.message || _('Subscription rollback failed')), 'danger');
-				});
-			});
+			return ui.showModal(_('Roll back subscription'), [
+				E('p', _('Replace %s with its previous downloaded version and apply it?').format(item.profile || item.name)),
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+					' ',
+					E('button', {
+						'class': 'btn cbi-button-negative',
+						'click': function () {
+							ui.hideModal();
+							return spike.subscriptionRollback(section).then((result) => {
+								if ((!result || result.ok === false) && !result?.busy) {
+									notifyError(result, _('Unable to queue subscription rollback'));
+									return;
+								}
+								return spike.waitApply(result.operation_id).then((operation) => {
+									if (operation?.result === 'succeeded')
+										window.location.reload();
+									else
+										ui.addNotification(null, E('p', operation?.message || _('Subscription rollback failed')), 'danger');
+								});
+							});
+						}
+					}, _('Roll back'))
+				])
+			]);
 		};
 
 		const profileOptions = profiles.length ? profiles : [{ name: 'example.conf' }];

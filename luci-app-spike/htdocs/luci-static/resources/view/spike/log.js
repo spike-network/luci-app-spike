@@ -475,7 +475,21 @@ return view.extend({
   },
 
   handleClearServiceLog: function () {
-    return spike.clearLog().then(() => this.handleRefresh());
+    return ui.showModal(_("Clear service log file"), [
+      E("p", _("Permanently delete the lifecycle log stored on this router?")),
+      E("p", _("This does not clear the bounded Control API log.")),
+      E("div", { class: "right" }, [
+        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
+        " ",
+        E("button", {
+          class: "btn cbi-button-negative",
+          click: ui.createHandlerFn(this, function () {
+            ui.hideModal();
+            return spike.clearLog().then(() => this.handleRefresh());
+          }),
+        }, _("Delete log")),
+      ]),
+    ]);
   },
 
   handleSupportBundle: function () {
