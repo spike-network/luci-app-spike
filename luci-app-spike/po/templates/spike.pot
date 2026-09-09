@@ -928,9 +928,6 @@ msgstr ""
 msgid "No previous subscription version is available."
 msgstr ""
 
-msgid "No provider refresh tasks."
-msgstr ""
-
 msgid "No recoverable background tasks."
 msgstr ""
 

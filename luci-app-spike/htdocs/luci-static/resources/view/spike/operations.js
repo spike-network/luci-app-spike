@@ -13,7 +13,7 @@ function displayTime(value) {
 }
 
 function operationTable(operations) {
-	const table = E('table', { 'class': 'table spike-data-table' }, [
+	const table = E('table', { 'class': 'table spike-data-table spike-operations-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th' }, _('Started')),
 			E('th', { 'class': 'th' }, _('Action')),
@@ -25,12 +25,12 @@ function operationTable(operations) {
 	]);
 	(operations || []).forEach((operation, index) => {
 		table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-			E('td', { 'class': 'td' }, displayTime(operation.started_at)),
-			E('td', { 'class': 'td' }, operation.action || '—'),
-			E('td', { 'class': 'td' }, operation.phase || '—'),
-			E('td', { 'class': 'td' }, operation.result || '—'),
-			E('td', { 'class': 'td' }, operation.action_taken || 'none'),
-			E('td', { 'class': 'td' }, operation.message || '—')
+			E('td', { 'class': 'td', 'data-title': _('Started') }, displayTime(operation.started_at)),
+			E('td', { 'class': 'td', 'data-title': _('Action') }, operation.action || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Phase') }, operation.phase || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Result') }, operation.result || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Runtime action') }, operation.action_taken || 'none'),
+			E('td', { 'class': 'td', 'data-title': _('Message') }, operation.message || '—')
 		]));
 	});
 	return table;
@@ -60,7 +60,7 @@ function backgroundTable(groupTasks, providerTasks) {
 		const bRunning = b.status === 'running' ? 1 : 0;
 		return bRunning - aRunning || b.id - a.id;
 	}).slice(0, 20);
-	const table = E('table', { 'class': 'table spike-data-table' }, [
+	const table = E('table', { 'class': 'table spike-data-table spike-task-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th' }, _('Task')),
 			E('th', { 'class': 'th' }, _('Type')),
@@ -73,12 +73,12 @@ function backgroundTable(groupTasks, providerTasks) {
 	rows.forEach((task, index) => table.appendChild(E('tr', {
 		'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1)
 	}, [
-		E('td', { 'class': 'td' }, '#%d'.format(task.id)),
-		E('td', { 'class': 'td' }, task.kind),
-		E('td', { 'class': 'td' }, task.target),
-		E('td', { 'class': 'td' }, task.status),
-		E('td', { 'class': 'td' }, task.detail),
-		E('td', { 'class': 'td' }, E('a', {
+		E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
+		E('td', { 'class': 'td', 'data-title': _('Type') }, task.kind),
+		E('td', { 'class': 'td', 'data-title': _('Target') }, task.target),
+		E('td', { 'class': 'td', 'data-title': _('Status') }, task.status),
+		E('td', { 'class': 'td', 'data-title': _('Detail') }, task.detail),
+		E('td', { 'class': 'td', 'data-title': _('Open') }, E('a', {
 			'href': L.url('admin/services/spike/' + (task.page === 'groups' ? 'groups' : 'resources/providers'))
 		}, _('Details')))
 	])));

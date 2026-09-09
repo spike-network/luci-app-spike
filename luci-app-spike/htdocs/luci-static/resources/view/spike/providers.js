@@ -6,7 +6,7 @@
 'require tools.spike_tasks as taskState';
 
 function table(headers, rows) {
-	return E('table', { 'class': 'table spike-data-table' }, [
+	return E('table', { 'class': 'table spike-data-table spike-providers-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, headers.map((header) => E('th', { 'class': 'th' }, header))),
 		...rows
 	]);
@@ -74,14 +74,14 @@ return view.extend({
 	renderProviders: function () {
 		const providers = this.inventory?.providers || [];
 		const rows = providers.map((provider, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-			E('td', { 'class': 'td' }, provider.id),
-			E('td', { 'class': 'td' }, provider.type || '—'),
-			E('td', { 'class': 'td' }, stateLabel(providerAvailability(provider))),
-			E('td', { 'class': 'td' }, stateLabel(providerFreshness(provider))),
-			E('td', { 'class': 'td' }, stateLabel(provider.refreshing || provider.status === 'refreshing' ? 'refreshing' : 'idle')),
-			E('td', { 'class': 'td' }, provider.last_updated_unix ? new Date(provider.last_updated_unix * 1000).toLocaleString() : '—'),
-			E('td', { 'class': 'td' }, provider.source || '—'),
-			E('td', { 'class': 'td' }, E('button', {
+			E('td', { 'class': 'td', 'data-title': _('ID') }, provider.id),
+			E('td', { 'class': 'td', 'data-title': _('Type') }, provider.type || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Availability') }, stateLabel(providerAvailability(provider))),
+			E('td', { 'class': 'td', 'data-title': _('Freshness') }, stateLabel(providerFreshness(provider))),
+			E('td', { 'class': 'td', 'data-title': _('Activity') }, stateLabel(provider.refreshing || provider.status === 'refreshing' ? 'refreshing' : 'idle')),
+			E('td', { 'class': 'td', 'data-title': _('Last updated') }, provider.last_updated_unix ? new Date(provider.last_updated_unix * 1000).toLocaleString() : '—'),
+			E('td', { 'class': 'td', 'data-title': _('Source') }, provider.source || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Action') }, E('button', {
 				'class': 'btn cbi-button-action',
 				'click': ui.createHandlerFn(this, 'handleRefresh', provider.id)
 			}, _('Update')))
@@ -97,17 +97,16 @@ return view.extend({
 	renderTasks: function () {
 		const tasks = (this.tasks || []).slice().sort((a, b) => b.id - a.id);
 		const rows = tasks.map((task, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-			E('td', { 'class': 'td' }, '#%d'.format(task.id)),
-			E('td', { 'class': 'td' }, task.provider_id || _('All providers')),
-			E('td', { 'class': 'td' }, task.status || '—'),
-			E('td', { 'class': 'td' }, (task.provider_results || []).map((item) => '%s: %s'.format(item.provider_id, item.status)).join(', ') || '—'),
-			E('td', { 'class': 'td' }, task.error || '—')
+			E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
+			E('td', { 'class': 'td', 'data-title': _('Target') }, task.provider_id || _('All providers')),
+			E('td', { 'class': 'td', 'data-title': _('Status') }, task.status || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Results') }, (task.provider_results || []).map((item) => '%s: %s'.format(item.provider_id, item.status)).join(', ') || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Error') }, task.error || '—')
 		]));
+		this.taskBox.hidden = tasks.length === 0;
 		this.taskBox.replaceChildren(
 			E('h3', _('Refresh tasks')),
-			tasks.length
-				? table([ _('Task'), _('Target'), _('Status'), _('Results'), _('Error') ], rows)
-				: E('p', _('No provider refresh tasks.'))
+			tasks.length ? table([ _('Task'), _('Target'), _('Status'), _('Results'), _('Error') ], rows) : ''
 		);
 	},
 
