@@ -18,6 +18,42 @@ function cacheTable(entries) {
 	]) : E('p', _('DNS cache is empty.'));
 }
 
+function label(key) {
+	return String(key || '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function resultFacts(value, prefix, rows) {
+	if (!value || typeof value !== 'object')
+		return rows;
+	Object.entries(value).forEach(([ key, item ]) => {
+		if (key === 'ok' || key === 'raw')
+			return;
+		const path = prefix ? '%s · %s'.format(prefix, label(key)) : label(key);
+		if (item != null && typeof item === 'object' && !Array.isArray(item))
+			resultFacts(item, path, rows);
+		else if (['string', 'number', 'boolean'].includes(typeof item))
+			rows.push([path, typeof item === 'boolean' ? (item ? _('Yes') : _('No')) : String(item)]);
+	});
+	return rows;
+}
+
+function resultPanel(result) {
+	const failed = result?.ok === false || !!result?.error;
+	const facts = resultFacts(result, '', []).slice(0, 12);
+	return E('div', { 'class': 'cbi-section spike-dns-result' }, [
+		E('div', { 'class': 'alert-message ' + (failed ? 'warning' : 'success') }, [
+			E('strong', failed ? _('DNS operation needs attention') : _('DNS operation completed')),
+			result?.error ? E('p', result.error) : ''
+		]),
+		facts.length ? E('table', { 'class': 'table spike-kv-table' }, facts.map(([ key, value ]) =>
+			E('tr', [E('td', key), E('td', value)]))) : '',
+		E('details', { 'class': 'spike-technical-details' }, [
+			E('summary', _('Technical details')),
+			E('pre', { 'class': 'spike-output' }, JSON.stringify(result, null, 2))
+		])
+	]);
+}
+
 return view.extend({
 	load: function () {
 		return spike.dnsCache().catch(() => ({ dnsCache: [] }));
@@ -38,7 +74,7 @@ return view.extend({
 			])
 		]);
 		spike.decorate(body);
-		this.resultBox = E('pre', { 'class': 'spike-json-output' });
+		this.resultBox = E('div');
 		this.cacheBox = E('div', { 'class': 'cbi-section' }, [ E('h3', _('DNS cache')), cacheTable(data?.dnsCache || []) ]);
 		body.appendChild(this.resultBox);
 		body.appendChild(this.cacheBox);
@@ -46,7 +82,7 @@ return view.extend({
 	},
 
 	setResult: function (result) {
-		this.resultBox.textContent = JSON.stringify(result, null, 2);
+		this.resultBox.replaceChildren(resultPanel(result));
 	},
 
 	handleDelay: function () {

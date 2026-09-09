@@ -506,6 +506,90 @@
   margin-top: 0.75rem;
 }
 
+.spike-technical-details {
+  margin-top: 0.75rem;
+}
+
+.spike-technical-details > summary {
+  color: var(--spike-cyan);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.spike-preflight-result {
+  margin-top: 1rem;
+}
+
+.spike-preflight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.spike-preflight-step {
+  padding: 0.75rem;
+  border: 1px solid var(--spike-line);
+  border-radius: 8px;
+  background: var(--spike-compact-surface);
+}
+
+.spike-preflight-step.is-good {
+  border-color: var(--spike-lime);
+}
+
+.spike-preflight-step.is-bad {
+  border-color: var(--spike-danger);
+}
+
+.spike-preflight-step-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.spike-preflight-step h4 {
+  margin: 0;
+}
+
+.spike-preflight-step-head span,
+.spike-preflight-step li {
+  color: var(--spike-ink-soft);
+  font-size: 0.8125rem;
+}
+
+.spike-preflight-step ul {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spike-preflight-step li {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.spike-preflight-step li strong {
+  color: var(--spike-ink);
+}
+
+.spike-event-kind,
+.spike-event-action-note {
+  color: var(--spike-ink-soft);
+  font-size: 0.8125rem;
+}
+
+.spike-event-kind {
+  margin-top: 0.2rem;
+  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
+}
+
+.spike-event-details .spike-output {
+  max-height: 14rem;
+}
+
 .spike-action-row > *,
 .spike-tool-row > *,
 .spike-editor-toolbar > *,
@@ -1171,6 +1255,10 @@
     min-height: 23rem !important;
   }
 
+  .spike-preflight-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .spike-app .cbi-value {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.35rem;
@@ -1427,6 +1515,31 @@
     border: 0;
   }
   .spike-app .spike-clients-table td::before {
+    display: block;
+    margin-bottom: 0.1rem;
+    color: var(--spike-ink-soft);
+    content: attr(data-title);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .spike-app .spike-events-table,
+  .spike-app .spike-events-table tbody {
+    display: block;
+  }
+  .spike-app .spike-events-table thead {
+    display: none;
+  }
+  .spike-app .spike-events-table tr {
+    display: block;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--spike-line);
+  }
+  .spike-app .spike-events-table td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+  .spike-app .spike-events-table td::before {
     display: block;
     margin-bottom: 0.1rem;
     color: var(--spike-ink-soft);
