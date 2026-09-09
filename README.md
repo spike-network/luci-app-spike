@@ -102,13 +102,13 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 ## 使用
 
 1. 安装后打开 **服务 → Spike**。
-2. 在 **Profile** 上传或粘贴 Surge `.conf`，或添加 HTTPS 订阅。
-3. 在 **服务** 选择活动 Profile、混合端口、capture 模式。
+2. 在 **Profiles** 上传或粘贴 Surge `.conf`，或添加 HTTPS 订阅。
+3. 在 **设置 → 常规** 选择活动 Profile，并在 **监听器** 设置混合端口；capture 模式位于 **设置 → 网关**。
 4. 启用并保存。显式代理默认 `0.0.0.0:6152`；Profile 示例已打开 `proxy-restricted-to-lan`。
 
 ### `[General]` 运行时覆盖
 
-**服务**页面可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/effective.conf`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
+**设置 → 常规 → 高级**可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/effective.conf`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
 
 ### Capture
 
@@ -142,7 +142,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
 
-下载路径在 **服务** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
+下载路径在 **设置 → Core** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
 
 界面只消费 Spike CLI / Control API 的结构化结果，不在前端复制路由或 DNS 语义。
 
