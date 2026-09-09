@@ -7,6 +7,7 @@
 const HIDDEN_MODE_KEY = "spike.luci.hidden-groups-mode";
 const EXPAND_MODE_KEY = "spike.luci.group-expand-mode";
 const EXPAND_STATES_KEY = "spike.luci.group-expand-states";
+const PINNED_GROUPS_KEY = "spike.luci.pinned-groups";
 
 function storageChoice(key, allowed, fallback) {
   try {
@@ -23,6 +24,15 @@ function expansionStates() {
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
     return {};
+  }
+}
+
+function pinnedGroups() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PINNED_GROUPS_KEY) || "[]");
+    return new Set(Array.isArray(value) ? value.filter((name) => typeof name === "string") : []);
+  } catch {
+    return new Set();
   }
 }
 
@@ -215,6 +225,7 @@ return view.extend({
       "smart",
     );
     this.expanded = expansionStates();
+    this.pinned = pinnedGroups();
     this.query = "";
 
     const box = E("div", { class: "cbi-map spike-groups" }, [
@@ -322,7 +333,9 @@ return view.extend({
 
   renderGroups: function () {
     if (!this.groupBox) return;
-    const groups = searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query);
+    const groups = searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query).sort(
+      (left, right) => Number(this.pinned.has(right.name)) - Number(this.pinned.has(left.name)),
+    );
     const activeSearch = !!String(this.query || "").trim();
     const taskResults = latestTaskResults(this.tasks);
     const cards = groups.map((group) => {
@@ -396,6 +409,20 @@ return view.extend({
         );
       });
       const activeTask = activeGroupTask(this.tasks, group.name);
+      const pinned = this.pinned.has(group.name);
+      const pinButton = E("button", {
+        type: "button",
+        class: "spike-group-pin%s".format(pinned ? " is-pinned" : ""),
+        "data-group": group.name,
+        title: pinned ? _("Unpin") : _("Pin"),
+        "aria-label": pinned ? _("Unpin") : _("Pin"),
+        "aria-pressed": pinned ? "true" : "false",
+        click: (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.togglePinned(group.name);
+        },
+      }, pinned ? _("Pinned") : _("Pin"));
       const groupTest = E("button", {
         type: "button",
         class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
@@ -408,7 +435,7 @@ return view.extend({
           const running = activeGroupTask(this.tasks, group.name);
           return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
         },
-      });
+      }, activeTask ? _("Cancel") : _("Test all"));
       const details = E(
         "details",
         {
@@ -430,7 +457,7 @@ return view.extend({
                 E("small", _("%d members").format(members.length)),
               ]),
             ]),
-            groupTest,
+            E("div", { class: "spike-group-actions" }, [pinButton, groupTest]),
           ]),
           memberList,
         ],
@@ -451,6 +478,13 @@ return view.extend({
     this.groupBox.replaceChildren(
       ...(cards.length ? cards : [E("p", _("No matching policy groups."))]),
     );
+  },
+
+  togglePinned: function (groupName) {
+    if (this.pinned.has(groupName)) this.pinned.delete(groupName);
+    else this.pinned.add(groupName);
+    persist(PINNED_GROUPS_KEY, Array.from(this.pinned));
+    this.renderGroups();
   },
 
   refreshGroups: function (groupName) {
@@ -576,6 +610,7 @@ return view.extend({
       button.classList.toggle("is-testing", !!active);
       button.title = label;
       button.setAttribute("aria-label", label);
+      button.textContent = label;
     });
   },
 
