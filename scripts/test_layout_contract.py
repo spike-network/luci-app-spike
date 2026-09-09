@@ -49,6 +49,8 @@ assert "spike-summary-grid" in status
 assert "refreshLiveStats" in status
 assert 'transitioning || !configDiff?.in_sync ? "is-warn" : "is-good"' in status
 assert "Global policy" in status
+assert 'if (globalPolicy) globalPolicy.hidden = false;' in status
+assert 'this.updateModeControls("global");' not in status.split('handleOutboundMode:', 1)[1].split('handleGlobalPolicy:', 1)[0]
 assert "margin-right:8px" not in diagnostics
 assert 'class: "spike-group-list"' in groups
 assert "spike-group-search" in groups

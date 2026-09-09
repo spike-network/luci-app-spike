@@ -709,7 +709,8 @@ return view.extend({
   handleOutboundMode: function (mode) {
     const policy = document.getElementById("spike-outbound-policy")?.value || "";
     if (mode === "global" && !policy) {
-      this.updateModeControls("global");
+      const globalPolicy = document.getElementById("spike-global-policy-wrap");
+      if (globalPolicy) globalPolicy.hidden = false;
       document.getElementById("spike-outbound-policy")?.focus();
       ui.addNotification(null, E("p", _("Choose a global policy to continue.")), "warning");
       return;
