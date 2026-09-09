@@ -987,6 +987,40 @@ const methods = {
 		}
 	},
 
+	check_content: {
+		args: { content: '' },
+		call: function (request) {
+			const content = req_args(request).content || '';
+			if (length(content) > MAX_PROFILE_BYTES)
+				return { ok: false, error: 'profile is too large' };
+
+			let path = null;
+			try {
+				const temporary = run('mktemp /tmp/spike-profile-check.XXXXXX');
+				path = trim(temporary.stdout);
+				if (temporary.code != 0 || !match(path, /^\/tmp\/spike-profile-check\.[A-Za-z0-9]+$/))
+					return { ok: false, error: 'failed to create temporary profile' };
+				if (!writefile(path, content)) {
+					unlink(path);
+					return { ok: false, error: 'failed to stage profile for validation' };
+				}
+
+				const result = run(SPIKE_CTL + ' check -f ' + quote(path) + ' --compat');
+				unlink(path);
+				path = null;
+				const parsed = parse_json_output(result.stdout, result.code);
+				parsed.exit_code = result.code;
+				parsed.ok = result.code == 0;
+				return parsed;
+			}
+			catch (e) {
+				if (path)
+					unlink(path);
+				return { ok: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
 	list_profiles: {
 		call: function () {
 			try {

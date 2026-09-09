@@ -463,6 +463,49 @@
   margin-bottom: 0.8rem;
 }
 
+.spike-editor-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--spike-line);
+  border-radius: 999px;
+  color: var(--spike-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.spike-editor-state.is-good {
+  border-color: var(--spike-lime);
+  color: var(--spike-lime);
+}
+
+.spike-editor-state.is-warn {
+  border-color: var(--spike-orange);
+  color: var(--spike-orange);
+}
+
+.spike-editor-state.is-bad {
+  border-color: var(--spike-danger);
+  color: var(--spike-danger);
+}
+
+.spike-check-result {
+  margin-top: 0.9rem;
+}
+
+.spike-check-result > .alert-message {
+  margin: 0;
+}
+
+.spike-profile-secondary {
+  margin-top: 0.9rem;
+}
+
+.spike-profile-secondary > .spike-action-row {
+  margin-top: 0.75rem;
+}
+
 .spike-action-row > *,
 .spike-tool-row > *,
 .spike-editor-toolbar > *,
