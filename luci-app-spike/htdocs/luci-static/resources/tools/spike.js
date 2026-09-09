@@ -76,6 +76,7 @@ const callLogs = declareSpike('logs', ['limit']);
 const callEvents = declareSpike('events', ['limit', 'category', 'severity']);
 const callDoctor = declareSpike('doctor', ['gateway']);
 const callCheck = declareSpike('check', ['name']);
+const callCheckContent = declareSpike('check_content', ['content']);
 const callListProfiles = declareSpike('list_profiles');
 const callReadProfile = declareSpike('read_profile', ['name']);
 const callWriteProfile = declareSpike('write_profile', ['name', 'content']);
@@ -294,6 +295,7 @@ return baseclass.extend({
 	},
 	doctor: function (gateway) { return callDoctor(!!gateway); },
 	check: function (name) { return callCheck(name || ''); },
+	checkContent: function (content) { return callCheckContent(content || ''); },
 	listProfiles: function () { return callListProfiles(); },
 	readProfile: function (name) { return callReadProfile(name); },
 	writeProfile: function (name, content) { return callWriteProfile(name, content); },

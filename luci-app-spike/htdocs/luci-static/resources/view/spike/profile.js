@@ -29,12 +29,11 @@ return view.extend({
 		const profiles = data[1]?.profiles || [];
 		const active = uci.get('spike', 'main', 'profile') || 'example.conf';
 		const subscriptionStatus = new Map((data[2]?.subscriptions || []).map((item) => [item.id, item]));
-		const m = new form.Map('spike', _('Profile'),
-			_('Spike reads a Surge .conf. This page does not invent a second policy format.'));
+		const m = new form.Map('spike');
 
-		const s = m.section(form.NamedSection, 'main', 'spike', _('Active profile'));
+		const s = m.section(form.NamedSection, 'main', 'spike', _('Activation'));
 		s.addremove = false;
-		const o = s.option(form.ListValue, 'profile', _('Selected file'));
+		const o = s.option(form.ListValue, 'profile', _('Active Profile'));
 		profiles.forEach((item) => o.value(item.name, item.name));
 		if (!profiles.length)
 			o.value('example.conf', 'example.conf');
@@ -121,94 +120,177 @@ return view.extend({
 			});
 		};
 
+		const profileOptions = profiles.length ? profiles : [{ name: 'example.conf' }];
 		const editor = E('div', { 'class': 'cbi-section spike-profile-editor' }, [
-			E('h3', _('Editor')),
+			E('div', { 'class': 'spike-section-heading' }, [
+				E('div', [
+					E('h3', _('Profile editor')),
+					E('p', _('Validate the current draft before saving. Saving replaces the file and applies it immediately.'))
+				]),
+				E('span', { 'id': 'spike-profile-state', 'class': 'spike-editor-state' }, _('Loading profile…'))
+			]),
 			E('div', { 'class': 'spike-editor-toolbar' }, [
-				E('select', { 'id': 'spike-profile-select' },
-					profiles.map((item) => E('option', {
-						'value': item.name,
-						'selected': item.name === active ? '' : null
-					}, item.name))),
-				' ',
+				E('label', { 'class': 'spike-field spike-field-grow' }, [
+					E('span', _('Profile file')),
+					E('select', { 'id': 'spike-profile-select' },
+						profileOptions.map((item) => E('option', {
+							'value': item.name,
+							'selected': item.name === active ? '' : null
+						}, item.name)))
+				]),
 				E('button', {
+					'id': 'spike-profile-check-button',
 					'class': 'btn cbi-button-action',
-					'click': ui.createHandlerFn(this, 'handleLoadEditor')
-				}, _('Load')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-save',
-					'click': ui.createHandlerFn(this, 'handleSaveEditor')
-				}, _('Save file')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-apply',
 					'click': ui.createHandlerFn(this, 'handleCheck')
-				}, _('Check compatibility')),
-				' ',
+				}, _('Check draft')),
 				E('button', {
-					'class': 'btn cbi-button-negative',
-					'click': ui.createHandlerFn(this, 'handleDelete')
-				}, _('Delete')),
-				' ',
-				E('input', {
-					'id': 'spike-profile-new',
-					'placeholder': _('new-name.conf'),
-					'style': 'width:12em'
-				}),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-add',
-					'click': ui.createHandlerFn(this, 'handleCreate')
-				}, _('Save as'))
+					'id': 'spike-profile-save-button',
+					'class': 'btn cbi-button-save important',
+					'click': ui.createHandlerFn(this, 'handleSaveEditor')
+				}, _('Save and apply'))
 			]),
 			E('textarea', {
 				'id': 'spike-profile-text',
-				'class': 'spike-profile-text'
+				'class': 'spike-profile-text',
+				'spellcheck': 'false'
 			}),
-			E('pre', { 'id': 'spike-profile-check', 'class': 'spike-output' })
+			E('div', { 'id': 'spike-profile-check', 'class': 'spike-check-result', 'hidden': '' }),
+			E('details', { 'class': 'spike-more-actions spike-profile-secondary' }, [
+				E('summary', _('File actions')),
+				E('div', { 'class': 'spike-action-row' }, [
+					E('input', {
+						'id': 'spike-profile-new',
+						'placeholder': _('new-name.conf'),
+						'aria-label': _('New Profile file name')
+					}),
+					E('button', {
+						'class': 'btn cbi-button-add',
+						'click': ui.createHandlerFn(this, 'handleCreate')
+					}, _('Save as and apply')),
+					E('button', {
+						'class': 'btn cbi-button-negative',
+						'click': ui.createHandlerFn(this, 'handleDelete')
+					}, _('Delete file'))
+				])
+			])
 		]);
 
-		return m.render().then((node) => {
-			spike.decorate(node, _('Policy source'));
-			node.appendChild(editor);
-			const select = node.querySelector('#spike-profile-select');
-			if (select && select.value)
+		return m.render().then((settingsNode) => {
+			const body = E('div', { 'class': 'cbi-map' }, [
+				spike.pageHeader(
+					_('Policy source'),
+					_('Profiles'),
+					_('Edit and validate Surge profiles, choose the active file, and manage remote subscriptions.'),
+					[
+						spike.signal(active, _('Active Profile')),
+						spike.signal(profiles.length, _('Local files'))
+					]
+				),
+				editor,
+				settingsNode
+			]);
+			spike.decorate(body);
+
+			const textarea = body.querySelector('#spike-profile-text');
+			const select = body.querySelector('#spike-profile-select');
+			textarea.addEventListener('input', () => this.updateEditorState());
+			select.addEventListener('change', (ev) => {
+				if (this.editorDirty && !window.confirm(_('Discard the unsaved draft and load another file?'))) {
+					ev.target.value = this.editorName;
+					return;
+				}
+				this.loadEditor(ev.target.value);
+			});
+			if (this.beforeUnloadHandler)
+				window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+			this.beforeUnloadHandler = (ev) => {
+				if (!this.editorDirty)
+					return;
+				ev.preventDefault();
+				ev.returnValue = '';
+			};
+			window.addEventListener('beforeunload', this.beforeUnloadHandler);
+			if (select.value)
 				this.loadEditor(select.value);
-			return node;
+			return body;
 		});
 	},
 
+	setEditorBusy: function (busy) {
+		for (const id of ['spike-profile-text', 'spike-profile-select', 'spike-profile-check-button', 'spike-profile-save-button']) {
+			const node = document.getElementById(id);
+			if (node)
+				node.disabled = busy;
+		}
+	},
+
+	setEditorState: function (message, tone) {
+		const state = document.getElementById('spike-profile-state');
+		if (!state)
+			return;
+		state.textContent = message;
+		state.className = 'spike-editor-state ' + (tone || '');
+	},
+
+	updateEditorState: function () {
+		const textarea = document.getElementById('spike-profile-text');
+		this.editorDirty = textarea?.value !== this.editorOriginal;
+		this.setEditorState(
+			this.editorDirty ? _('Unsaved changes') : _('Saved file loaded'),
+			this.editorDirty ? 'is-warn' : 'is-good'
+		);
+		const result = document.getElementById('spike-profile-check');
+		if (result && this.editorDirty)
+			result.hidden = true;
+	},
+
 	loadEditor: function (name) {
+		this.setEditorBusy(true);
+		this.setEditorState(_('Loading profile…'));
 		return spike.readProfile(name).then((result) => {
 			if (notifyError(result, _('Unable to read profile')))
 				return;
 			const textarea = document.getElementById('spike-profile-text');
 			if (textarea)
 				textarea.value = result.content || '';
-		});
-	},
-
-	handleLoadEditor: function () {
-		const select = document.getElementById('spike-profile-select');
-		return this.loadEditor(select.value);
+			this.editorName = result.name || name;
+			this.editorOriginal = result.content || '';
+			this.editorDirty = false;
+			this.setEditorState(_('Saved file loaded'), 'is-good');
+			const check = document.getElementById('spike-profile-check');
+			if (check)
+				check.hidden = true;
+		}).finally(() => this.setEditorBusy(false));
 	},
 
 	handleSaveEditor: function () {
 		const select = document.getElementById('spike-profile-select');
 		const textarea = document.getElementById('spike-profile-text');
+		this.setEditorBusy(true);
+		this.setEditorState(_('Saving and applying…'));
 		return spike.writeProfile(select.value, textarea.value).then((result) => {
 			if ((!result || result.ok === false) && !result?.busy) {
 				notifyError(result, _('Unable to queue Profile save'));
-				return;
+				return null;
 			}
-			ui.addNotification(null, E('p', _('Profile save is running…')), 'info');
-			return spike.waitApply(result.operation_id).then((operation) => {
-				if (operation?.result === 'succeeded')
-					ui.addNotification(null, E('p', _('Profile saved and applied.')), 'info');
-				else
-					ui.addNotification(null, E('p', operation?.message || _('Profile save failed')), 'danger');
-			});
-		});
+			return spike.waitApply(result.operation_id);
+		}).then((operation) => {
+			if (!operation)
+				return;
+			if (operation.result === 'succeeded') {
+				this.editorOriginal = textarea.value;
+				this.editorDirty = false;
+				this.setEditorState(_('Saved and applied'), 'is-good');
+				ui.addNotification(null, E('p', _('Profile saved and applied.')), 'info');
+			}
+			else {
+				this.setEditorState(_('Save failed'), 'is-bad');
+				ui.addNotification(null, E('p', operation.message || _('Profile save failed')), 'danger');
+			}
+		}).catch((error) => {
+			this.setEditorState(_('Save failed'), 'is-bad');
+			ui.addNotification(null, E('p', error.message || String(error)), 'danger');
+		}).finally(() => this.setEditorBusy(false));
 	},
 
 	handleCreate: function () {
@@ -222,8 +304,10 @@ return view.extend({
 				return;
 			}
 			return spike.waitApply(result.operation_id).then((operation) => {
-				if (operation?.result === 'succeeded')
+				if (operation?.result === 'succeeded') {
+					this.editorDirty = false;
 					window.location.reload();
+				}
 				else
 					ui.addNotification(null, E('p', operation?.message || _('Profile creation failed')), 'danger');
 			});
@@ -248,8 +332,10 @@ return view.extend({
 							}
 							return spike.waitApply(result.operation_id).then((operation) => {
 								ui.hideModal();
-								if (operation?.result === 'succeeded')
+								if (operation?.result === 'succeeded') {
+									this.editorDirty = false;
 									window.location.reload();
+								}
 								else
 									ui.addNotification(null, E('p', operation?.message || _('Profile deletion failed')), 'danger');
 							});
@@ -261,15 +347,31 @@ return view.extend({
 	},
 
 	handleCheck: function () {
-		const select = document.getElementById('spike-profile-select');
+		const textarea = document.getElementById('spike-profile-text');
 		const out = document.getElementById('spike-profile-check');
-		out.textContent = _('Checking…');
-		return spike.check(select.value).then((result) => {
-			out.textContent = JSON.stringify(result, null, 2);
-			if (result.ok)
-				ui.addNotification(null, E('p', _('Profile check passed.')), 'info');
-			else
-				ui.addNotification(null, E('p', result.error || _('Profile check reported problems.')), 'warning');
-		});
+		this.setEditorBusy(true);
+		this.setEditorState(_('Checking draft…'));
+		out.hidden = false;
+		out.replaceChildren(E('p', _('Checking draft…')));
+		return spike.checkContent(textarea.value).then((result) => {
+			const ok = result?.ok === true;
+			out.replaceChildren(
+				E('div', { 'class': 'alert-message ' + (ok ? 'success' : 'warning') }, [
+					E('strong', ok ? _('Draft is compatible') : _('Draft needs attention')),
+					result?.error ? E('p', result.error) : ''
+				]),
+				E('details', {}, [
+					E('summary', _('Technical details')),
+					E('pre', { 'class': 'spike-output' }, JSON.stringify(result, null, 2))
+				])
+			);
+			this.setEditorState(
+				this.editorDirty ? _('Unsaved changes · draft checked') : _('Saved file checked'),
+				ok ? 'is-good' : 'is-warn'
+			);
+		}).catch((error) => {
+			out.replaceChildren(E('div', { 'class': 'alert-message warning' }, error.message || String(error)));
+			this.setEditorState(_('Draft check failed'), 'is-bad');
+		}).finally(() => this.setEditorBusy(false));
 	}
 });
