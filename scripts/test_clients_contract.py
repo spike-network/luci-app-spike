@@ -13,6 +13,9 @@ def main():
     assert "call_api('DELETE', '/spike/devices/' + mac)" in rpcd
     assert 'spike.deviceSet(mac' in view
     assert "get('client')" in connections
+    assert "poll.add(() => this.refreshConnections(), 3)" in connections
+    assert "matchesFilters" in connections
+    assert "All policies" in connections and "All clients" in connections
     init = (ROOT / 'spike/files/spike.init').read_text()
     assert 'config_foreach append_client_policy client_policy' in init
     assert '#!spike-managed-client-policy=true' in init
@@ -20,6 +23,10 @@ def main():
     assert "form.GridSection, 'client_policy'" in view
     assert 'policySection.sortable = true' in view
     assert 'They affect new connections only.' in view
+    assert 'spike-clients-table' in view
+    assert "'data-title': _('Device')" in view
+    rendered_body = view.split("const body = E('div', { 'class': 'cbi-map' }", 1)[1]
+    assert rendered_body.index("spike.pageHeader") < rendered_body.index("policyNode")
 
 
 if __name__ == '__main__':

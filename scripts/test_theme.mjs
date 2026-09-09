@@ -131,6 +131,9 @@ function E(tag, attrs, children) {
     appendChild(child) {
       this.children.push(child);
     },
+    replaceChildren(...next) {
+      this.children = next;
+    },
   };
 }
 String.prototype.format = function (...values) {
@@ -141,6 +144,7 @@ let killed;
 const connections = new Function(
   "view",
   "ui",
+  "poll",
   "spike",
   "E",
   "_",
@@ -157,6 +161,7 @@ const connections = new Function(
           args,
         ),
   },
+  { add() {} },
   {
     decorate() {},
     formatBytes: String,
@@ -165,6 +170,7 @@ const connections = new Function(
       killed = id;
       return {};
     },
+    connections: async () => ({ live: [row], recent: [] }),
   },
   E,
   (value) => value,

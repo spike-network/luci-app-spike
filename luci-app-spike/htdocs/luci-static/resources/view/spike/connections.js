@@ -1,6 +1,7 @@
 'use strict';
 'require view';
 'require ui';
+'require poll';
 'require tools.spike as spike';
 
 function duration(ms) {
@@ -28,6 +29,10 @@ function clientLabel(row) {
 	if (!client)
 		return '—';
 	return client.device_name || client.mac_address || client.lookup || '—';
+}
+
+function clientKey(row) {
+	return String(row.client?.mac_address || row.client?.device_name || row.client?.lookup || '');
 }
 
 function renderTable(title, rows, killable) {
@@ -97,38 +102,120 @@ return view.extend({
 	},
 
 	render: function (data) {
-		const client = new URLSearchParams(window.location.search).get('client');
-		const matchesClient = (row) => !client || row.client?.mac_address?.toLowerCase() === client.toLowerCase();
-		const live = (data?.live || []).filter(matchesClient);
-		const recent = (data?.recent || []).filter(matchesClient);
+		const requestedClient = new URLSearchParams(window.location.search).get('client') || '';
+		this.connectionData = data || { live: [], recent: [] };
+		this.filters = { query: '', state: 'all', policy: '', client: requestedClient };
+
+		const rows = [...(this.connectionData.live || []), ...(this.connectionData.recent || [])];
+		const policies = Array.from(new Set(rows.map((row) => row.policy).filter(Boolean))).sort();
+		const clients = Array.from(new Map(rows.map((row) => [clientKey(row), clientLabel(row)]).filter(([key]) => key)).entries())
+			.sort((left, right) => left[1].localeCompare(right[1]));
+		if (requestedClient && !clients.some(([key]) => key.toLowerCase() === requestedClient.toLowerCase()))
+			clients.unshift([requestedClient, requestedClient]);
+
 		const box = E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Connections')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Live and recently finished connections from the Spike Control API.'))
 		]);
 		spike.decorate(box, _('Traffic sessions'));
-		if (client)
-			box.appendChild(E('p', _('Filtered by client %s').format(client)));
 		if (data?.error) {
 			box.appendChild(E('p', data.error));
 			return box;
 		}
-		box.appendChild(E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
+
+		this.policyFilter = E('select', {
+			'change': (ev) => { this.filters.policy = ev.target.value; this.renderConnections(); }
+		}, [E('option', { 'value': '' }, _('All policies')),
+			...policies.map((name) => E('option', { 'value': name }, name))]);
+		this.clientFilter = E('select', {
+			'change': (ev) => { this.filters.client = ev.target.value; this.renderConnections(); }
+		}, [E('option', { 'value': '' }, _('All clients')),
+			...clients.map(([key, label]) => E('option', {
+				'value': key,
+				'selected': key.toLowerCase() === requestedClient.toLowerCase() ? '' : null
+			}, label))]);
+		box.appendChild(E('div', { 'class': 'cbi-section spike-filter-bar spike-connection-filters' }, [
+			E('label', { 'class': 'spike-field-grow' }, [
+				_('Search'), E('br'),
+				E('input', {
+					'type': 'search',
+					'placeholder': _('Host, policy, client, or ID'),
+					'input': (ev) => { this.filters.query = ev.target.value; this.renderConnections(); }
+				})
+			]),
+			E('label', [
+				_('State'), E('br'),
+				E('select', { 'change': (ev) => { this.filters.state = ev.target.value; this.renderConnections(); } }, [
+					E('option', { 'value': 'all' }, _('Live and recent')),
+					E('option', { 'value': 'live' }, _('Live only')),
+					E('option', { 'value': 'recent' }, _('Recent only'))
+				])
+			]),
+			E('label', [ _('Policy'), E('br'), this.policyFilter ]),
+			E('label', [ _('Client'), E('br'), this.clientFilter ]),
 			E('button', {
 				'class': 'btn cbi-button-action',
-				'click': ui.createHandlerFn(this, function () { window.location.reload(); })
+				'click': ui.createHandlerFn(this, 'refreshConnections')
 			}, _('Refresh'))
 		]));
-		box.appendChild(renderTable.call(this, _('Live (%d)').format(live.length), live, true));
-		box.appendChild(renderTable.call(this, _('Recent (%d)').format(recent.length), recent, false));
+		this.tablesBox = E('div');
+		box.appendChild(this.tablesBox);
+		this.renderConnections();
+		poll.add(() => this.refreshConnections(), 3);
 		return box;
+	},
+
+	matchesFilters: function (row) {
+		const query = this.filters.query.trim().toLowerCase();
+		if (this.filters.policy && row.policy !== this.filters.policy)
+			return false;
+		if (this.filters.client && clientKey(row).toLowerCase() !== this.filters.client.toLowerCase())
+			return false;
+		if (!query)
+			return true;
+		return [row.id, row.host, row.peer, row.kind, row.policy, clientLabel(row)]
+			.some((value) => String(value || '').toLowerCase().includes(query));
+	},
+
+	renderConnections: function () {
+		if (!this.tablesBox)
+			return;
+		const live = (this.connectionData.live || []).filter((row) => this.matchesFilters(row));
+		const recent = (this.connectionData.recent || []).filter((row) => this.matchesFilters(row));
+		const sections = [];
+		if (this.filters.state !== 'recent')
+			sections.push(renderTable.call(this, _('Live (%d)').format(live.length), live, true));
+		if (this.filters.state !== 'live')
+			sections.push(renderTable.call(this, _('Recent (%d)').format(recent.length), recent, false));
+		this.tablesBox.replaceChildren(...sections);
+	},
+
+	refreshConnections: function () {
+		if (this.refreshPromise)
+			return this.refreshPromise;
+		this.refreshPromise = spike.connections().then((result) => {
+			const err = spike.errorText(result);
+			if (err)
+				throw new Error(err);
+			this.connectionData = result || { live: [], recent: [] };
+			this.renderConnections();
+			this.refreshFailed = false;
+		}).catch((error) => {
+			if (!this.refreshFailed) {
+				this.refreshFailed = true;
+				ui.addNotification(null, E('p', error.message || String(error)), 'warning');
+			}
+		}).finally(() => { this.refreshPromise = null; });
+		return this.refreshPromise;
 	},
 
 	handleKill: function (id) {
 		return spike.connectionKill(id).then((result) => {
 			const err = spike.errorText(result);
 			if (err)
-				ui.addNotification(null, E('p', err), 'danger');
+				return ui.addNotification(null, E('p', err), 'danger');
+			return this.refreshConnections();
 		});
 	},
 
