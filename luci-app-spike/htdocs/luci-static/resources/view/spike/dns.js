@@ -96,10 +96,23 @@ return view.extend({
 	},
 
 	handleFlush: function () {
-		return spike.dnsFlush().then((result) => {
-			this.setResult(result);
-			return this.handleRefresh();
-		});
+		return ui.showModal(_('Flush DNS cache'), [
+			E('p', _('Remove all cached DNS answers from the running Core?')),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'btn cbi-button-negative',
+					'click': ui.createHandlerFn(this, function () {
+						ui.hideModal();
+						return spike.dnsFlush().then((result) => {
+							this.setResult(result);
+							return this.handleRefresh();
+						});
+					})
+				}, _('Flush'))
+			])
+		]);
 	},
 
 	handleSaveApply: null,

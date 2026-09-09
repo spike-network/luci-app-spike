@@ -111,7 +111,21 @@ return view.extend({
   },
 
   handleUninstall: function (name) {
-    return spike.moduleUninstall(name).then(L.bind(this.refresh, this));
+    return ui.showModal(_("Uninstall module"), [
+      E("p", _("Remove %s and reload the active Profile?").format(name)),
+      E("p", _("The module source must be installed again before it can be re-enabled.")),
+      E("div", { class: "right" }, [
+        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
+        " ",
+        E("button", {
+          class: "btn cbi-button-negative",
+          click: ui.createHandlerFn(this, function () {
+            ui.hideModal();
+            return spike.moduleUninstall(name).then(L.bind(this.refresh, this));
+          }),
+        }, _("Uninstall")),
+      ]),
+    ]);
   },
 
   handleSaveApply: null,
