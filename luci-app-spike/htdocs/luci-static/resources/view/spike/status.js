@@ -234,7 +234,7 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
         E("h3", _("Needs attention")),
         E("ul", items),
       ])
-    : "";
+    : null;
 }
 
 function modeControls(outbound, policies, disabled) {
@@ -361,7 +361,8 @@ return view.extend({
       ),
     );
 
-    body.appendChild(attentionPanel(running, enabled, operation, configDiff, problems));
+    const attention = attentionPanel(running, enabled, operation, configDiff, problems);
+    if (attention) body.appendChild(attention);
 
     body.appendChild(
       E("section", { class: "cbi-section spike-primary-controls" }, [
