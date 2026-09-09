@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Extract LuCI strings and reject stale templates or untranslated messages."""
+import argparse
+import ast
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = ROOT / "luci-app-spike"
+POT = PACKAGE / "po/templates/spike.pot"
+PO = PACKAGE / "po/zh_Hans/spike.po"
+
+
+def catalog(text):
+    entries = {}
+    entry = {"msgid": "", "msgstr": ""}
+    field = None
+    for line in (text + "\n\n").splitlines():
+        if not line.strip():
+            if entry["msgid"]:
+                if entry["msgid"] in entries:
+                    raise ValueError("Duplicate translation: " + entry["msgid"])
+                entries[entry["msgid"]] = entry["msgstr"]
+            entry = {"msgid": "", "msgstr": ""}
+            field = None
+        elif line.startswith(("msgid ", "msgstr ")):
+            field, value = line.split(" ", 1)
+            entry[field] = ast.literal_eval(value)
+        elif line.startswith('"') and field:
+            entry[field] += ast.literal_eval(line)
+    return entries
+
+
+def extract():
+    files = sorted(str(p.relative_to(ROOT)) for p in (PACKAGE / "htdocs").rglob("*.js"))
+    menu = json.loads((PACKAGE / "root/usr/share/luci/menu.d/luci-app-spike.json").read_text())
+    titles = sorted({node["title"] for node in menu.values() if "title" in node})
+    acl = json.loads((PACKAGE / "root/usr/share/rpcd/acl.d/luci-app-spike.json").read_text())
+    titles += sorted({node["description"] for node in acl.values() if "description" in node})
+    source = "\n".join("_(%s);" % json.dumps(title) for title in titles)
+    output = subprocess.check_output([
+        "xgettext", "--language=JavaScript", "--from-code=UTF-8", "--keyword=_",
+        "--no-location", "--no-wrap", "--sort-output", "-o", "-",
+        *files, "-",
+    ], input=source, text=True, cwd=ROOT)
+    return 'msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n' + output.split("\n\n", 1)[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update", action="store_true", help="regenerate POT and merge PO without fuzzy guesses")
+    args = parser.parse_args()
+    extracted = extract()
+    if args.update:
+        POT.write_text(extracted)
+        subprocess.run(["msgmerge", "--update", "--backup=none", "--no-fuzzy-matching", "--no-wrap", "--sort-output", str(PO), str(POT)], check=True)
+        return
+    if POT.read_text() != extracted:
+        raise SystemExit("Stale POT: run python3 scripts/i18n.py --update")
+    po_text = PO.read_text()
+    if any("fuzzy" in [flag.strip() for flag in line[2:].split(",")] for line in po_text.splitlines() if line.startswith("#,")):
+        raise SystemExit("Fuzzy translations must be reviewed before use")
+    translations = catalog(po_text)
+    missing = [key for key in catalog(extracted) if not translations.get(key)]
+    if missing:
+        raise SystemExit("Missing Chinese translations (%d):\n%s" % (len(missing), "\n".join(missing)))
+    with tempfile.TemporaryDirectory(prefix="spike-i18n-") as directory:
+        subprocess.run(["msgfmt", "--check", "--check-format", "-o", str(Path(directory) / "spike.mo"), str(PO)], check=True)
+    print("i18n: %d source messages translated" % len(catalog(extracted)))
+
+
+if __name__ == "__main__":
+    main()

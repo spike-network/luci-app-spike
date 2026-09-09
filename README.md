@@ -184,6 +184,13 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 - UCI `proxy_auth` 和订阅 URL 在设备上是敏感配置。
 - LuCI 已按管理员会话鉴权；rpcd 只把 Control API 暴露给 `luci-app-spike` ACL。
 
+## 翻译校验
+
+开发检查需要 Python 3 和 GNU gettext（`xgettext`、`msgmerge`、`msgfmt`）。
+修改 LuCI 文案后，运行 `python3 scripts/i18n.py --update`，补齐
+`luci-app-spike/po/zh_Hans/spike.po`，再运行 `python3 scripts/i18n.py`。
+检查会核对源码和菜单词条、中文覆盖及格式占位符；不翻译运行日志或配置原文。
+
 ## 许可
 
 - `spike` 包装脚本：MIT

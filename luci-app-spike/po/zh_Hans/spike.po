@@ -1,630 +1,88 @@
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-spike\n"
+"PO-Revision-Date: 2026-09-09 00:00+0000\n"
+"Last-Translator: Spike contributors\n"
+"Language-Team: Chinese (Simplified)\n"
 "Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 
-msgid "Spike"
-msgstr "Spike"
+#, javascript-format
+msgid "%d live / %d recent"
+msgstr "%d 个活跃 / %d 个近期"
 
-msgid "Status"
-msgstr "状态"
-
-msgid "Service"
-msgstr "服务"
-
-msgid "Profile"
-msgstr "配置"
-
-msgid "Groups"
-msgstr "策略组"
-
-msgid "Connections"
-msgstr "连接"
-
-msgid "Diagnostics"
-msgstr "诊断"
-
-msgid "Log"
-msgstr "日志"
-
-msgid "Overview"
-msgstr "概览"
-
-msgid "Running"
-msgstr "运行中"
-
-msgid "Stopped"
-msgstr "已停止"
-
-msgid "Enabled at boot"
-msgstr "开机启用"
-
-msgid "Yes"
-msgstr "是"
-
-msgid "No"
-msgstr "否"
-
-msgid "Version"
-msgstr "版本"
-
-msgid "Not installed"
-msgstr "未安装"
-
-msgid "Capture"
-msgstr "接管"
-
-msgid "Revision"
-msgstr "修订"
-
-msgid "Groups / leaves / rules"
-msgstr "组 / 叶子 / 规则"
-
-msgid "GeoIP"
-msgstr "GeoIP"
-
-msgid "Loaded"
-msgstr "已加载"
-
-msgid "Not loaded"
-msgstr "未加载"
-
-msgid "Outbound mode"
-msgstr "出站模式"
-
-msgid "Listeners"
-msgstr "监听"
-
-msgid "No active listeners. Start Spike with a valid profile."
-msgstr "没有活动监听。请用有效 Profile 启动 Spike。"
-
-msgid "Runtime"
-msgstr "运行时"
-
-msgid "Uptime"
-msgstr "运行时间"
-
-msgid "Live connections"
-msgstr "活动连接"
-
-msgid "Started / finished"
-msgstr "已开始 / 已结束"
-
-msgid "Upload"
-msgstr "上传"
-
-msgid "Download"
-msgstr "下载"
-
-msgid "Upload rate"
-msgstr "上传速率"
-
-msgid "Download rate"
-msgstr "下载速率"
-
-msgid "DNS cache / fake-IP"
-msgstr "DNS 缓存 / Fake-IP"
-
-msgid "Metrics are unavailable while Spike is stopped."
-msgstr "Spike 未运行时无法读取指标。"
-
-msgid "Control"
-msgstr "控制"
-
-msgid "Start"
-msgstr "启动"
-
-msgid "Stop"
-msgstr "停止"
-
-msgid "Restart"
-msgstr "重启"
-
-msgid "Reload profile"
-msgstr "重载配置"
-
-msgid "Refresh"
-msgstr "刷新"
-
-msgid "Outbound"
-msgstr "出站"
-
-msgid "Global policy"
-msgstr "全局策略"
-
-msgid "Search"
-msgstr "搜索"
-
+#, javascript-format
 msgid "%d members"
 msgstr "%d 个成员"
 
-msgid "Rule"
-msgstr "规则"
-
-msgid "Direct"
-msgstr "直连"
-
-msgid "Global"
-msgstr "全局"
-
-msgid "Global policy name"
-msgstr "全局策略名"
-
-msgid "Apply mode"
-msgstr "应用模式"
-
-msgid "Profile reloaded (revision %s)."
-msgstr "配置已重载（修订 %s）。"
-
-msgid "Outbound mode updated."
-msgstr "出站模式已更新。"
-
-msgid "Enable"
-msgstr "启用"
-
-msgid "Active profile"
-msgstr "当前配置"
-
-msgid "Files in /etc/spike/profiles. Upload or edit them on the Profile page."
-msgstr "位于 /etc/spike/profiles。请在「配置」页上传或编辑。"
-
-msgid "Listen address"
-msgstr "监听地址"
-
-msgid "Bind for mixed/HTTP/SOCKS. Use 0.0.0.0 for LAN clients. Public listeners require proxy authentication or proxy-restricted-to-lan in the profile."
-msgstr "混合/HTTP/SOCKS 绑定地址。局域网客户端请用 0.0.0.0。非本机监听必须配置代理认证，或在 Profile 中打开 proxy-restricted-to-lan。"
-
-msgid "Mixed port"
-msgstr "混合端口"
-
-msgid "HTTP port"
-msgstr "HTTP 端口"
-
-msgid "SOCKS5 port"
-msgstr "SOCKS5 端口"
-
-msgid "Control API port"
-msgstr "控制 API 端口"
-
-msgid "Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."
-msgstr "本 LuCI 使用的本机 Control API。无冲突时保持 6153。"
-
-msgid "LAN / Wi-Fi extra listeners"
-msgstr "额外局域网监听"
-
-msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners from the profile."
-msgstr "启用 Profile 中的额外 0.0.0.0 HTTP/SOCKS 监听。"
-
-msgid "Wi-Fi HTTP port"
-msgstr "Wi-Fi HTTP 端口"
-
-msgid "Proxy authentication"
-msgstr "代理认证"
-
-msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the profile sets proxy-restricted-to-lan."
-msgstr "共享 HTTP Basic / SOCKS5 凭据，格式 username:password。非本机监听必须设置，除非 Profile 打开了 proxy-restricted-to-lan。"
-
-msgid "Log format"
-msgstr "日志格式"
-
-msgid "Text"
-msgstr "文本"
-
-msgid "JSON"
-msgstr "JSON"
-
-msgid "Log level"
-msgstr "日志级别"
-
-msgid "Controls runtime tracing after Apply restarts Spike. The service lifecycle log on the Log page is a separate source."
-msgstr "控制点击“保存并应用”并重启 Spike 后的运行时追踪级别。日志页面中的服务生命周期日志来自独立数据源。"
-
-msgid "Profile default"
-msgstr "使用 Profile 默认"
-
-msgid "Traffic capture"
-msgstr "流量接管"
-
-msgid "none: explicit proxy only. tun: Spike TUN + optional auto-route. tproxy: Spike managed TPROXY. TUN and TPROXY cannot be combined."
-msgstr "none：仅显式代理。tun：Spike TUN 与可选 auto-route。tproxy：Spike 托管 TPROXY。TUN 与 TPROXY 不能同时开。"
-
-msgid "Explicit proxy only"
-msgstr "仅显式代理"
-
-msgid "TUN"
-msgstr "TUN"
-
-msgid "TPROXY"
-msgstr "TPROXY"
-
-msgid "TUN name"
-msgstr "TUN 名称"
-
-msgid "TUN MTU"
-msgstr "TUN MTU"
-
-msgid "TUN auto-route"
-msgstr "TUN 自动路由"
-
-msgid "Let Spike install its IPv4/IPv6 policy routes. Required for gateway mode."
-msgstr "由 Spike 安装 IPv4/IPv6 策略路由。网关模式需要打开。"
-
-msgid "TPROXY port"
-msgstr "TPROXY 端口"
-
-msgid "TPROXY mode"
-msgstr "TPROXY 模式"
-
-msgid "Managed (Spike owns nft/route)"
-msgstr "托管（Spike 管理 nft/route）"
-
-msgid "Manual (external nft owner)"
-msgstr "手动（外部管理 nft）"
-
-msgid "LAN gateway"
-msgstr "LAN 网关"
-
-msgid "Admit forwarded clients from the selected interface. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
-msgstr "接纳所选接口上的转发客户端。除非打开「确保 IP 转发」，Spike 不会改 sysctl。"
-
-msgid "Gateway interface"
-msgstr "网关接口"
-
-msgid "Client CIDRs"
-msgstr "客户端网段"
-
-msgid "Optional. When empty, Spike uses its LAN CIDR set if the profile leaves gateway-restricted-to-lan enabled."
-msgstr "可选。留空时，若 Profile 保持 gateway-restricted-to-lan，Spike 使用默认 LAN 网段。"
-
-msgid "Ensure IP forwarding"
-msgstr "确保 IP 转发"
-
-msgid "Set net.ipv4.ip_forward and IPv6 forwarding when gateway capture starts. Spike itself will not write sysctl."
-msgstr "网关接管启动时设置 net.ipv4.ip_forward 与 IPv6 forwarding。Spike 进程本身不会写 sysctl。"
-
-msgid "Disable skip-proxy"
-msgstr "忽略 skip-proxy"
-
-msgid "Ignore [General] skip-proxy so captured traffic still hits rules. Recommended for TUN/TPROXY."
-msgstr "忽略 [General] skip-proxy，让接管流量仍走规则。TUN/TPROXY 建议打开。"
-
-msgid "Validate profile before start"
-msgstr "启动前校验配置"
-
-msgid "Strict compatibility"
-msgstr "严格兼容"
-
-msgid "Fail startup on parse-only or unsupported profile capabilities."
-msgstr "遇到仅解析或不支持的能力时阻止启动。"
-
-msgid "Disable profile file watch"
-msgstr "关闭配置文件监视"
-
-msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
-msgstr "把 Surge Profile 当成 OpenWrt 代理来跑。UCI 只保存运维参数，路由仍来自 Profile。"
-
-msgid "Spike reads a Surge .conf. This page does not invent a second policy format."
-msgstr "Spike 读取 Surge .conf。本页不会发明第二套策略格式。"
-
-msgid "Selected file"
-msgstr "所选文件"
-
-msgid "Subscriptions"
-msgstr "订阅"
-
-msgid "Download a remote Surge profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
-msgstr "把远程 Surge 配置下载到 /etc/spike/profiles。请使用 HTTPS。URL 中的凭据会写入 UCI。"
-
-msgid "File stem"
-msgstr "文件名"
-
-msgid "Saved as /etc/spike/profiles/<name>.conf"
-msgstr "保存为 /etc/spike/profiles/<name>.conf"
-
-msgid "URL"
-msgstr "URL"
-
-msgid "Daily update"
-msgstr "每日更新"
-
-msgid "Hour (0-23)"
-msgstr "小时（0-23）"
-
-msgid "Update now"
-msgstr "立即更新"
-
-msgid "Editor"
-msgstr "编辑器"
-
-msgid "Load"
-msgstr "加载"
-
-msgid "Save file"
-msgstr "保存文件"
-
-msgid "Check compatibility"
-msgstr "兼容性检查"
-
-msgid "Delete"
-msgstr "删除"
-
-msgid "Save as"
-msgstr "另存为"
-
-msgid "Download failed"
-msgstr "下载失败"
-
-msgid "Subscription downloaded."
-msgstr "订阅已下载。"
-
-msgid "Unable to read profile"
-msgstr "无法读取配置"
-
-msgid "Unable to save profile"
-msgstr "无法保存配置"
-
-msgid "Profile saved. Reload Spike to apply."
-msgstr "配置已保存。请重载 Spike 使其生效。"
-
-msgid "Enter a file name."
-msgstr "请输入文件名。"
-
-msgid "Delete profile"
-msgstr "删除配置"
-
-msgid "Delete %s?"
-msgstr "删除 %s？"
-
-msgid "Cancel"
-msgstr "取消"
-
-msgid "Unable to delete profile"
-msgstr "无法删除配置"
-
-msgid "Checking…"
-msgstr "正在检查…"
-
-msgid "Profile check passed."
-msgstr "配置检查通过。"
-
-msgid "Profile check reported problems."
-msgstr "配置检查发现问题。"
-
-msgid "Selections are sent to Spike and apply to new connections. Existing connections keep their established chain."
-msgstr "选择会发给 Spike，并作用于新连接。已建立连接保持原链路。"
-
-msgid "No groups. Start Spike or wait until the Control API is up."
-msgstr "没有策略组。请先启动 Spike，或等待 Control API 就绪。"
-
-msgid "Member"
-msgstr "成员"
-
-msgid "Type"
-msgstr "类型"
-
-msgid "Latency"
-msgstr "延迟"
+#, javascript-format
+msgid "%d of %d entries"
+msgstr "%d / %d 条"
+
+msgid "A bounded operational timeline classified by the Core. Runtime logs remain on the Log page."
+msgstr "由 Core 分类的有界运行事件时间线。运行日志仍在日志页面查看。"
+
+msgid "A redacted support bundle was downloaded."
+msgstr "已下载脱敏支持包。"
 
 msgid "Action"
 msgstr "操作"
 
-msgid "selected"
-msgstr "已选"
-
-msgid "Select"
-msgstr "选择"
-
-msgid "Test"
-msgstr "测试"
-
-msgid "Testing..."
-msgstr "测速中..."
-
-msgid "Test all"
-msgstr "测试全部"
-
-msgid "Unable to update group test progress"
-msgstr "无法更新策略组测速进度"
-
-msgid "fail"
-msgstr "失败"
-
-msgid "Group test %s."
-msgstr "组测试 %s。"
-
-msgid "Test started."
-msgstr "测试已开始。"
-
-msgid "live"
-msgstr "活动"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Peer"
-msgstr "对端"
-
-msgid "Host"
-msgstr "主机"
-
-msgid "Policy"
-msgstr "策略"
-
-msgid "Kind"
-msgstr "类型"
-
-msgid "Duration"
-msgstr "时长"
-
-msgid "None"
-msgstr "无"
-
-msgid "failed"
-msgstr "失败"
-
-msgid "ok"
-msgstr "正常"
-
-msgid "Kill"
-msgstr "断开"
-
-msgid "Live and recently finished connections from the Spike Control API."
-msgstr "来自 Spike Control API 的活动连接与最近结束的连接。"
-
-msgid "Live (%d)"
-msgstr "活动（%d）"
-
-msgid "Recent (%d)"
-msgstr "最近（%d）"
-
-msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
-msgstr "这些操作查询正在运行的 Spike。前端不会复制路由或 DNS 语义。"
-
-msgid "Explain route"
-msgstr "解释路由"
-
-msgid "source IP"
-msgstr "源 IP"
-
-msgid "Explain"
-msgstr "解释"
-
-msgid "DNS"
-msgstr "DNS"
-
-msgid "client / fake-IP mode"
-msgstr "客户端 / Fake-IP 模式"
-
-msgid "Query"
-msgstr "查询"
-
-msgid "Flush cache"
-msgstr "清空缓存"
-
-msgid "Doctor / reload preview"
-msgstr "Doctor / 重载预览"
-
-msgid "include gateway checks"
-msgstr "包含网关检查"
-
-msgid "Run doctor"
-msgstr "运行 doctor"
-
-msgid "Preview reload"
-msgstr "预览重载"
-
-msgid "Refresh providers"
-msgstr "刷新 Provider"
-
-msgid "Querying…"
-msgstr "正在查询…"
-
-msgid "Flush DNS cache"
-msgstr "清空 DNS 缓存"
-
-msgid "This clears Spike DNS cache and fake-IP mappings."
-msgstr "将清除 Spike 的 DNS 缓存和 Fake-IP 映射。"
-
-msgid "Flush"
-msgstr "清空"
-
-msgid "Running doctor…"
-msgstr "正在运行 doctor…"
-
-msgid "Previewing…"
-msgstr "正在预览…"
-
-msgid "Service lifecycle log"
-msgstr "服务生命周期日志"
-
-msgid "Startup, validation, apply and recovery messages. Runtime log levels do not filter this source."
-msgstr "启动、校验、应用和恢复消息。运行日志级别不会过滤此数据源。"
-
-msgid "message text"
-msgstr "消息文本"
-
-msgid "Runtime structured log"
-msgstr "运行时结构化日志"
-
-msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
-msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅作用于此数据源。"
-
-msgid "Clear current view"
-msgstr "清空当前视图"
-
-msgid "Clear service log file"
-msgstr "清空服务日志文件"
-
-msgid "Clear current view only hides logs loaded in this browser. Clear service log file permanently deletes the lifecycle log stored on the router."
-msgstr "清空当前视图只会隐藏此浏览器中已加载的日志。清空服务日志文件会永久删除路由器上存储的生命周期日志。"
-
-msgid "Display order"
-msgstr "显示顺序"
-
-msgid "Newest first"
-msgstr "最新在前"
-
-msgid "Oldest first"
-msgstr "最早在前"
-
-msgid "No API log entries. Spike may be stopped, or logs are only in the service log."
-msgstr "没有 API 日志。Spike 可能未运行，或日志只在服务日志中。"
-
-msgid "No API log entries."
-msgstr "没有 API 日志。"
-
-msgid "Request failed"
-msgstr "请求失败"
-
-msgid "Grant access to Spike procedures"
-msgstr "允许访问 Spike 相关接口"
-
-msgid "DNS response mode"
-msgstr "DNS 响应模式"
-
-msgid "Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing."
-msgstr "Profile 默认值会保留活动 Profile 中的 always-real-ip。Fake IP 会从运行时副本中移除该配置。Redir host 返回真实地址，并为透明路由维护按客户端隔离的域名映射。"
-
-msgid "Profile default"
-msgstr "Profile 默认值"
-
-msgid "Fake IP"
-msgstr "Fake IP"
-
-msgid "Redir host"
-msgstr "Redir host"
-
-msgid "This option is managed by a dedicated field below."
-msgstr "该选项由下方专用字段管理。"
-msgid "Session pools"
-msgstr "会话池"
-
-msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
-msgstr "Spike core 报告的有界复用会话与生命周期计数。"
-
-msgid "No session pool metrics are available."
-msgstr "暂无会话池指标。"
-
-msgid "Pool"
-msgstr "池"
-
-msgid "Occupancy"
-msgstr "占用"
-
 msgid "Active"
 msgstr "活跃"
 
-msgid "Reuse / miss"
-msgstr "复用 / 未命中"
+msgid "Active operation"
+msgstr "当前操作"
 
-msgid "Created / rebuilt / evicted"
-msgstr "创建 / 重建 / 淘汰"
-
-msgid "Failures"
-msgstr "失败"
+msgid "Active profile"
+msgstr "当前配置"
 
 msgid "Activity"
 msgstr "活动"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "Addresses"
+msgstr "地址"
+
+msgid "Admit LAN clients"
+msgstr "允许局域网客户端"
+
+msgid "Admit forwarded clients from the selected interface. Required for other machines that use this node as gateway. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
+msgstr "允许所选接口的转发客户端访问。其他设备以本节点为网关时必须启用。除非启用“确保转发”，否则 Spike 不会自行修改 sysctl。"
+
+msgid "Advanced request context"
+msgstr "高级请求上下文"
+
+msgid "After"
+msgstr "之后"
+
+msgid "All levels"
+msgstr "全部级别"
+
+msgid "All providers"
+msgstr "全部资源"
+
+msgid "All severities"
+msgstr "全部严重性"
+
+msgid "All statuses"
+msgstr "全部状态"
+
+msgid "Any exact semantic version"
+msgstr "任意精确语义版本"
+
+msgid "Apply mode"
+msgstr "应用模式"
+
+msgid "Apply readiness timeout"
+msgstr "应用就绪超时"
+
+msgid "Architecture"
+msgstr "架构"
 
 msgid "Availability"
 msgstr "可用性"
@@ -632,26 +90,1580 @@ msgstr "可用性"
 msgid "Available"
 msgstr "可用"
 
-msgid "Freshness"
-msgstr "新鲜度"
+msgid "Background tasks"
+msgstr "后台任务"
+
+msgid "Basis"
+msgstr "依据"
+
+msgid "Before"
+msgstr "之前"
+
+msgid "Binary lifecycle"
+msgstr "二进制生命周期"
+
+msgid "Bind for mixed/HTTP/SOCKS. Use 0.0.0.0 for LAN clients. Public listeners require proxy authentication or proxy-restricted-to-lan in the profile."
+msgstr "混合/HTTP/SOCKS 绑定地址。局域网客户端请用 0.0.0.0。非本机监听必须配置代理认证，或在 Profile 中打开 proxy-restricted-to-lan。"
+
+msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
+msgstr "Spike core 报告的有界复用会话与生命周期计数。"
+
+msgid "Cached"
+msgstr "已缓存"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Capture"
+msgstr "接管"
+
+msgid "Capture mode"
+msgstr "接管模式"
+
+msgid "Category"
+msgstr "分类"
+
+msgid "Changes"
+msgstr "变更"
+
+msgid "Check"
+msgstr "检查"
+
+msgid "Check compatibility"
+msgstr "兼容性检查"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Choose a known-safe starting point. The wizard stages existing UCI fields only; it does not apply or bypass preflight."
+msgstr "选择已知安全的初始方案。向导仅暂存现有 UCI 字段，不会应用配置或跳过预检。"
+
+msgid "Chosen per connection"
+msgstr "逐连接选择"
+
+msgid "Clear current view"
+msgstr "清空当前视图"
+
+msgid "Clear current view only hides logs loaded in this browser. Clear service log file permanently deletes the lifecycle log stored on the router."
+msgstr "清空当前视图只会隐藏此浏览器中已加载的日志。清空服务日志文件会永久删除路由器上存储的生命周期日志。"
+
+msgid "Clear override"
+msgstr "清除覆盖"
+
+msgid "Clear service log file"
+msgstr "清空服务日志文件"
+
+msgid "Client"
+msgstr "客户端"
+
+msgid "Client CIDRs"
+msgstr "客户端网段"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Code"
+msgstr "代码"
+
+msgid "Collapse all"
+msgstr "全部收起"
+
+msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
+msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅作用于此数据源。"
+
+msgid "Compatible"
+msgstr "兼容"
+
+msgid "Configuration"
+msgstr "配置"
+
+msgid "Configuration difference is unavailable."
+msgstr "无法获取配置差异。"
+
+msgid "Configuration operation"
+msgstr "配置操作"
+
+msgid "Configuration state"
+msgstr "配置状态"
+
+msgid "Configured"
+msgstr "已配置"
+
+msgid "Configured default"
+msgstr "配置默认值"
+
+msgid "Configured scripts"
+msgstr "已配置脚本"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "Connections"
+msgstr "连接"
+
+msgid "Control"
+msgstr "控制"
+
+msgid "Control API"
+msgstr "控制 API"
+
+msgid "Control API features"
+msgstr "控制 API 功能"
+
+msgid "Control API port"
+msgstr "控制 API 端口"
+
+msgid "Controls runtime tracing after Apply restarts Spike. The service lifecycle log on the Log page is a separate source."
+msgstr "控制点击“保存并应用”并重启 Spike 后的运行时追踪级别。日志页面中的服务生命周期日志来自独立数据源。"
+
+msgid "Controls which exact semantic versions may be installed. It does not automatically replace Core."
+msgstr "限制允许安装的精确语义版本，不会自动替换 Core。"
+
+msgid "Core"
+msgstr "核心"
+
+msgid "Core download path"
+msgstr "核心下载路径"
+
+msgid "Core release channel"
+msgstr "核心发布渠道"
+
+#, javascript-format
+msgid "Core reload preview: %s"
+msgstr "核心重载预览：%s"
+
+msgid "Core-owned tests and refreshes continue after their source page closes."
+msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续。"
+
+msgid "Created / rebuilt / evicted"
+msgstr "创建 / 重建 / 淘汰"
+
+msgid "Cycle substitute"
+msgstr "循环替代项"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "DNS cache"
+msgstr "DNS 缓存"
+
+msgid "DNS cache / fake-IP"
+msgstr "DNS 缓存 / Fake-IP"
+
+msgid "DNS cache is empty."
+msgstr "DNS 缓存为空。"
+
+msgid "DNS response mode"
+msgstr "DNS 响应模式"
+
+msgid "DNS stage"
+msgstr "DNS 阶段"
+
+msgid "Daily update"
+msgstr "每日更新"
+
+msgid "Decision"
+msgstr "决策"
+
+msgid "Delete"
+msgstr "删除"
+
+#, javascript-format
+msgid "Delete %s?"
+msgstr "删除 %s？"
+
+msgid "Delete profile"
+msgstr "删除配置"
+
+msgid "Desired UCI"
+msgstr "待应用 UCI"
+
+msgid "Desired UCI matches the last successful apply"
+msgstr "待应用 UCI 与上次成功应用一致"
+
+msgid "Detail"
+msgstr "详情"
+
+msgid "Details"
+msgstr "详情"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Device label"
+msgstr "设备标签"
+
+msgid "Diagnostics"
+msgstr "诊断"
+
+msgid "Direct"
+msgstr "直连"
+
+msgid "Direct GitHub"
+msgstr "直连 GitHub"
+
+msgid "Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub."
+msgstr "直连模式使用 GitHub；通过 Spike 模式使用本地正在运行的 mixed 代理访问 GitHub HTTPS。ghfast 加速公开发布归档，校验清单仍从 GitHub 获取。"
+
+msgid "Disable"
+msgstr "停用"
+
+msgid "Disable profile file watch"
+msgstr "关闭配置文件监视"
+
+msgid "Disable skip-proxy"
+msgstr "忽略 skip-proxy"
+
+msgid "Disable transparent capture and LAN gateway admission; keep explicit listeners."
+msgstr "关闭透明接管和局域网网关准入，保留显式代理监听。"
+
+msgid "Disabled"
+msgstr "已停用"
+
+msgid "Display order"
+msgstr "显示顺序"
+
+msgid "Doctor / reload preview"
+msgstr "Doctor / 重载预览"
+
+#, javascript-format
+msgid "Doctor: %d passed, %d warnings, %d failures"
+msgstr "诊断：%d 项通过、%d 项警告、%d 项失败"
+
+msgid "Domain"
+msgstr "域名"
+
+msgid "Download"
+msgstr "下载"
+
+msgid "Download a remote Surge profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
+msgstr "把远程 Surge 配置下载到 /etc/spike/profiles。请使用 HTTPS。URL 中的凭据会写入 UCI。"
+
+msgid "Download and install"
+msgstr "下载并安装"
+
+msgid "Download path"
+msgstr "下载路径"
+
+msgid "Download rate"
+msgstr "下载速率"
+
+msgid "Download support bundle"
+msgstr "下载支持包"
+
+msgid "Duration"
+msgstr "时长"
+
+msgid "Editor"
+msgstr "编辑器"
+
+msgid "Empty group substitute"
+msgstr "空组替代项"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners from the profile."
+msgstr "启用 Profile 中的额外 0.0.0.0 HTTP/SOCKS 监听。"
+
+msgid "Enabled"
+msgstr "已启用"
+
+msgid "Enabled at boot"
+msgstr "开机启用"
+
+msgid "Ensure IP forwarding"
+msgstr "确保 IP 转发"
+
+msgid "Enter a canonical semantic version."
+msgstr "请输入规范的语义版本。"
+
+msgid "Enter a file name."
+msgstr "请输入文件名。"
+
+msgid "Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary."
+msgstr "输入所配置发布渠道允许的精确版本。事务会验证发布清单，并保留一个用于回滚的二进制文件。"
+
+msgid "Error"
+msgstr "错误"
+
+msgid "Evaluate"
+msgstr "执行"
+
+msgid "Evaluate configured scripts or temporary text against the current immutable snapshot."
+msgstr "基于当前不可变快照执行已配置脚本或临时文本。"
+
+msgid "Evaluate temporary text"
+msgstr "执行临时文本"
+
+msgid "Evaluate text"
+msgstr "执行文本"
+
+msgid "Event"
+msgstr "事件"
+
+msgid "Event center"
+msgstr "事件中心"
+
+msgid "Events"
+msgstr "事件"
+
+msgid "Exclude matches"
+msgstr "排除匹配"
+
+msgid "Expand"
+msgstr "展开"
+
+msgid "Expand all"
+msgstr "全部展开"
+
+msgid "Expires"
+msgstr "过期时间"
+
+msgid "Explain"
+msgstr "解释"
+
+msgid "Explain route"
+msgstr "解释路由"
+
+msgid "Explicit proxy only"
+msgstr "仅显式代理"
+
+msgid "External owner"
+msgstr "外部所有者"
+
+msgid "Fail startup on parse-only or unsupported profile capabilities."
+msgstr "遇到仅解析或不支持的能力时阻止启动。"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Failures"
+msgstr "失败"
+
+msgid "Fake IP"
+msgstr "Fake IP"
+
+msgid "Field"
+msgstr "字段"
+
+msgid "File stem"
+msgstr "文件名"
+
+msgid "Files in /etc/spike/profiles. Upload or edit them on the Profile page."
+msgstr "位于 /etc/spike/profiles。请在「配置」页上传或编辑。"
+
+#, javascript-format
+msgid "Filtered by client %s"
+msgstr "按客户端 %s 筛选"
+
+msgid "Final node"
+msgstr "最终节点"
+
+msgid "Finished"
+msgstr "已结束"
+
+msgid "First available member"
+msgstr "首个健康成员"
+
+msgid "First usable member"
+msgstr "首个可用成员"
+
+msgid "Flush"
+msgstr "清空"
+
+msgid "Flush DNS cache"
+msgstr "清空 DNS 缓存"
+
+msgid "Flush cache"
+msgstr "清空缓存"
 
 msgid "Fresh"
 msgstr "新鲜"
 
+msgid "Freshness"
+msgstr "新鲜度"
+
+msgid "Gateway"
+msgstr "网关"
+
+msgid "Gateway guard"
+msgstr "网关保护"
+
+msgid "Gateway interface"
+msgstr "网关接口"
+
+msgid "Gateway inventory"
+msgstr "网关清单"
+
+msgid "Gateway mode"
+msgstr "网关模式"
+
+msgid "Gateway mode wizard"
+msgstr "网关模式向导"
+
+msgid "Gateway recipe staged. Run preflight before applying."
+msgstr "网关方案已暂存。应用前请先运行预检。"
+
+msgid "GeoIP"
+msgstr "GeoIP"
+
+msgid "GitHub token"
+msgstr "GitHub 令牌"
+
+msgid "Global"
+msgstr "全局"
+
+msgid "Global policy"
+msgstr "全局策略"
+
+msgid "Grant access to Spike procedures"
+msgstr "允许访问 Spike 相关接口"
+
+msgid "Group"
+msgstr "策略组"
+
+msgid "Group decisions"
+msgstr "策略组决策"
+
+msgid "Group test"
+msgstr "策略组测速"
+
+msgid "Groups"
+msgstr "策略组"
+
+msgid "Groups / leaves / rules"
+msgstr "组 / 叶子 / 规则"
+
+msgid "Guided setup"
+msgstr "引导设置"
+
+msgid "HTTP port"
+msgstr "HTTP 端口"
+
+msgid "Hidden"
+msgstr "隐藏组"
+
+msgid "Hide"
+msgstr "隐藏"
+
+msgid "Hot applied"
+msgstr "已热应用"
+
+msgid "Hour (0-23)"
+msgstr "小时（0-23）"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "IPv4 forwarding"
+msgstr "IPv4 转发"
+
 msgid "Idle"
 msgstr "空闲"
+
+msgid "Ignore [General] skip-proxy so captured traffic still hits rules. Recommended for TUN/TPROXY."
+msgstr "忽略 [General] skip-proxy，让接管流量仍走规则。TUN/TPROXY 建议打开。"
+
+msgid "In sync"
+msgstr "已同步"
+
+msgid "Inactive"
+msgstr "未活动"
+
+msgid "Include matches"
+msgstr "包含匹配"
+
+msgid "Incompatible or unavailable"
+msgstr "不兼容或不可用"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks continue in Spike when this page closes."
+msgstr "查看 policy-path、RULE-SET 和 DOMAIN-SET 状态。关闭此页面后，刷新任务仍会在 Spike 中继续。"
+
+msgid "Install"
+msgstr "安装"
+
+msgid "Install TUN policy routes"
+msgstr "安装 TUN 策略路由"
+
+msgid "Install module"
+msgstr "安装模块"
+
+msgid "Install release"
+msgstr "安装发布版本"
+
+msgid "Install, enable, disable, or uninstall Core-managed modules. Runtime reload remains transactional."
+msgstr "安装、启用、停用或卸载 Core 管理的模块。运行时重载保持事务性。"
+
+msgid "Installed"
+msgstr "已安装"
+
+msgid "Installed modules"
+msgstr "已安装模块"
+
+msgid "Inventory reference only; routing matches the source IP/CIDR."
+msgstr "仅用于设备清单关联；路由按源 IP/CIDR 匹配。"
+
+msgid "JSON"
+msgstr "JSON"
+
+msgid "Keyword"
+msgstr "关键字"
+
+msgid "Kill"
+msgstr "断开"
+
+#, javascript-format
+msgid "Kill connection %s"
+msgstr "终止连接 %s"
+
+msgid "Kind"
+msgstr "类型"
+
+msgid "LAN / Wi-Fi extra listeners"
+msgstr "额外局域网监听"
+
+msgid "LAN Clients"
+msgstr "局域网客户端"
+
+msgid "LAN client policies"
+msgstr "局域网客户端策略"
+
+msgid "LAN clients"
+msgstr "局域网客户端"
+
+msgid "LAN gateway"
+msgstr "LAN 网关"
+
+msgid "LAN interface"
+msgstr "局域网接口"
+
+msgid "Last applied"
+msgstr "上次应用"
+
+msgid "Last updated"
+msgstr "上次更新"
+
+msgid "Latency"
+msgstr "延迟"
+
+msgid "Latency test winner"
+msgstr "延迟测速胜者"
+
+msgid "Latest operation"
+msgstr "最近操作"
+
+msgid "Latest smart choice"
+msgstr "最近智能选择"
+
+msgid "Let Spike install its IPv4/IPv6 policy routes. Required for gateway mode."
+msgstr "由 Spike 安装 IPv4/IPv6 策略路由。网关模式需要打开。"
+
+msgid "Level"
+msgstr "级别"
+
+msgid "Lifecycle control"
+msgstr "生命周期控制"
+
+msgid "Lifecycle coordinator"
+msgstr "生命周期协调器"
+
+msgid "Listen address"
+msgstr "监听地址"
+
+msgid "Listeners"
+msgstr "监听"
+
+msgid "Live"
+msgstr "活跃"
+
+#, javascript-format
+msgid "Live (%d)"
+msgstr "活动（%d）"
+
+msgid "Live and recently finished connections from the Spike Control API."
+msgstr "来自 Spike Control API 的活动连接与最近结束的连接。"
+
+msgid "Live connections"
+msgstr "活动连接"
+
+msgid "Load"
+msgstr "加载"
+
+msgid "Loaded"
+msgstr "已加载"
+
+msgid "Log"
+msgstr "日志"
+
+msgid "Log format"
+msgstr "日志格式"
+
+msgid "Log level"
+msgstr "日志级别"
+
+msgid "Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."
+msgstr "本 LuCI 使用的本机 Control API。无冲突时保持 6153。"
+
+msgid "LuCI API compatibility"
+msgstr "LuCI API 兼容性"
+
+msgid "MAC"
+msgstr "MAC"
+
+msgid "MAC / IP"
+msgstr "MAC / IP"
+
+msgid "Managed (Spike owns nft/route)"
+msgstr "托管（Spike 管理 nft/route）"
+
+msgid "Managed TPROXY gateway"
+msgstr "托管 TPROXY 网关"
+
+msgid "Managed by Spike"
+msgstr "由 Spike 管理"
+
+msgid "Managed transparent capture while LAN clients receive real DNS addresses."
+msgstr "托管透明接管，同时向局域网客户端返回真实 DNS 地址。"
+
+msgid "Manual (external nft owner)"
+msgstr "手动（外部管理 nft）"
+
+msgid "Maximum seconds to wait for a new Spike process before restoring the last known good configuration."
+msgstr "等待新 Spike 进程就绪的最长秒数，超时后恢复上次已知可用配置。"
+
+msgid "Measure Core DNS delay and inspect the bounded runtime cache."
+msgstr "测量 Core DNS 延迟并查看有界运行时缓存。"
+
+msgid "Measure delay"
+msgstr "测量延迟"
+
+msgid "Message"
+msgstr "消息"
+
+msgid "Metrics are unavailable while Spike is stopped."
+msgstr "Spike 未运行时无法读取指标。"
 
 msgid "Missing"
 msgstr "缺失"
 
+msgid "Mixed port"
+msgstr "混合端口"
+
+msgid "Mode"
+msgstr "模式"
+
+msgid "Modules"
+msgstr "模块"
+
+msgid "More"
+msgstr "更多"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Name and URL are required."
+msgstr "名称和 URL 为必填项。"
+
+msgid "Name device"
+msgstr "命名设备"
+
+msgid "Names and traffic are read from Core connection metadata; naming overrides remain bounded Core state."
+msgstr "名称和流量从 Core 连接元数据读取；名称覆盖保存在有界 Core 状态中。"
+
+msgid "Network condition"
+msgstr "网络条件"
+
+msgid "Never updated"
+msgstr "从未更新"
+
+msgid "Newest first"
+msgstr "最新在前"
+
+msgid "Next: run preflight below, inspect the evidence, then Save & Apply."
+msgstr "下一步：运行下方预检，检查结果，然后保存并应用。"
+
+msgid "No"
+msgstr "否"
+
+msgid "No Control API log entries match the filters."
+msgstr "没有匹配筛选条件的控制 API 日志。"
+
+msgid "No LAN client metadata is available yet."
+msgstr "暂无局域网客户端元数据。"
+
+msgid "No active listeners. Start Spike with a valid profile."
+msgstr "没有活动监听。请用有效 Profile 启动 Spike。"
+
+msgid "No active member"
+msgstr "没有活动成员"
+
+msgid "No configured scripts."
+msgstr "没有已配置脚本。"
+
+msgid "No content changes."
+msgstr "内容无变更。"
+
+msgid "No effective runtime changes."
+msgstr "运行时有效配置无变更。"
+
+msgid "No external providers."
+msgstr "没有外部资源。"
+
+msgid "No installed modules."
+msgstr "没有已安装模块。"
+
+msgid "No matching policy groups."
+msgstr "没有匹配的策略组。"
+
+msgid "No operation history."
+msgstr "没有操作历史。"
+
+msgid "No operational events match the current filter."
+msgstr "没有匹配当前筛选条件的运行事件。"
+
+msgid "No previous subscription version is available."
+msgstr "没有可用的上一版订阅。"
+
+msgid "No provider refresh tasks."
+msgstr "没有资源刷新任务。"
+
+msgid "No recoverable background tasks."
+msgstr "没有可恢复的后台任务。"
+
+msgid "No session pool metrics are available."
+msgstr "暂无会话池指标。"
+
+msgid "No successful apply baseline is available yet."
+msgstr "暂无成功应用的配置基线。"
+
+msgid "No transition currently owns the operation lock."
+msgstr "当前没有状态切换持有操作锁。"
+
+msgid "No usable member"
+msgstr "没有可用成员"
+
+msgid "None"
+msgstr "无"
+
+msgid "Not configured"
+msgstr "未配置"
+
+msgid "Not installed"
+msgstr "未安装"
+
+msgid "Not loaded"
+msgstr "未加载"
+
+msgid "Observability"
+msgstr "可观测性"
+
+msgid "Observed devices"
+msgstr "已发现设备"
+
+msgid "Occupancy"
+msgstr "占用"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Oldest first"
+msgstr "最早在前"
+
+msgid "One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement."
+msgstr "统一事务锁协调 UCI 应用、运行时生命周期、Profile 变更和 Core 替换。"
+
+msgid "Online"
+msgstr "在线"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Operation ID"
+msgstr "操作 ID"
+
+msgid "Operation submission failed"
+msgstr "操作提交失败"
+
+msgid "Operations"
+msgstr "操作"
+
+msgid "Optional key=value entries applied to the runtime copy of the active Profile. Core validation and reload preview still decide whether each value is valid and whether a restart is required. Listener keys managed below are not accepted."
+msgstr "可选的 key=value 条目，应用于活动 Profile 的运行时副本。值是否合法、是否需要重启，仍由 Core 校验和重载预览决定。不接受下方专用字段管理的监听键。"
+
+msgid "Optional. Required while the release repository is private. Stored in UCI, never returned by the API or written to operation logs. Third-party mirrors are disabled when a token is configured."
+msgstr "可选；发布仓库为私有时必填。保存在 UCI 中，不会通过 API 返回或写入操作日志。配置令牌后禁用第三方镜像。"
+
+msgid "Optional. When empty, Spike uses its LAN CIDR set if the profile leaves gateway-restricted-to-lan enabled."
+msgstr "可选。留空时，若 Profile 保持 gateway-restricted-to-lan，Spike 使用默认 LAN 网段。"
+
+msgid "Ordered source policies are compiled into an auditable local Profile module. They affect new connections only."
+msgstr "有序源策略会编译为可审计的本地 Profile 模块，仅影响新连接。"
+
+msgid "Outbound"
+msgstr "出站"
+
+msgid "Outbound mode"
+msgstr "出站模式"
+
+msgid "Outbound mode updated."
+msgstr "出站模式已更新。"
+
+msgid "Outbound type"
+msgstr "出站类型"
+
+msgid "Overview"
+msgstr "概览"
+
+msgid "Peer"
+msgstr "对端"
+
+msgid "Pending"
+msgstr "等待中"
+
+msgid "Pending changes"
+msgstr "待应用变更"
+
+msgid "Phase"
+msgstr "阶段"
+
+msgid "Policy"
+msgstr "策略"
+
+msgid "Policy chain"
+msgstr "策略链"
+
+msgid "Policy control"
+msgstr "策略控制"
+
+msgid "Policy source"
+msgstr "策略来源"
+
+msgid "Pool"
+msgstr "池"
+
+msgid "Preflight and recovery"
+msgstr "预检与恢复"
+
+msgid "Preflight renders the pending UCI values and runs Core validation, capture planning and host doctor checks without activating them."
+msgstr "预检根据待应用 UCI 值生成配置，执行 Core 校验、接管规划和宿主诊断，但不激活配置。"
+
+msgid "Preview reload"
+msgstr "预览重载"
+
+msgid "Previewing…"
+msgstr "正在预览…"
+
+msgid "Profile"
+msgstr "配置"
+
+msgid "Profile check passed."
+msgstr "配置检查通过。"
+
+msgid "Profile check reported problems."
+msgstr "配置检查发现问题。"
+
+msgid "Profile creation failed"
+msgstr "Profile 创建失败"
+
+msgid "Profile default"
+msgstr "使用 Profile 默认"
+
+msgid "Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing."
+msgstr "Profile 默认值会保留活动 Profile 中的 always-real-ip。Fake IP 会从运行时副本中移除该配置。Redir host 返回真实地址，并为透明路由维护按客户端隔离的域名映射。"
+
+msgid "Profile deletion failed"
+msgstr "Profile 删除失败"
+
+msgid "Profile overlays"
+msgstr "Profile 覆盖模块"
+
+msgid "Profile save failed"
+msgstr "Profile 保存失败"
+
+msgid "Profile save is running…"
+msgstr "正在保存 Profile…"
+
+msgid "Profile saved and applied."
+msgstr "Profile 已保存并应用。"
+
+#, javascript-format
+msgid "Profile: %s"
+msgstr "Profile：%s"
+
+msgid "Provider inventory"
+msgstr "资源清单"
+
+msgid "Provider refresh"
+msgstr "资源刷新"
+
+msgid "Providers"
+msgstr "资源"
+
+msgid "Proxy authentication"
+msgstr "代理认证"
+
+msgid "Query"
+msgstr "查询"
+
+msgid "Querying…"
+msgstr "正在查询…"
+
+msgid "Readiness"
+msgstr "就绪状态"
+
+msgid "Ready"
+msgstr "就绪"
+
+#, javascript-format
+msgid "Recent (%d)"
+msgstr "最近（%d）"
+
+msgid "Recent operations"
+msgstr "近期操作"
+
+msgid "Recommended transparent gateway. Managed capture with fake-IP DNS responses."
+msgstr "推荐的透明网关方案：托管接管并返回 fake-IP DNS 响应。"
+
+msgid "Recover"
+msgstr "恢复"
+
+msgid "Recover capture state"
+msgstr "恢复接管状态"
+
+msgid "Redir host"
+msgstr "Redir host"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Refresh cache"
+msgstr "刷新缓存"
+
+msgid "Refresh providers"
+msgstr "刷新 Provider"
+
+msgid "Refresh status"
+msgstr "刷新状态"
+
+msgid "Refresh tasks"
+msgstr "刷新任务"
+
+msgid "Release channel"
+msgstr "发布渠道"
+
+#, javascript-format
+msgid "Reload classification: %s"
+msgstr "重载分类：%s"
+
+msgid "Reload profile"
+msgstr "重载配置"
+
+msgid "Remediation"
+msgstr "修复建议"
+
+msgid "Remember"
+msgstr "记住状态"
+
+msgid "Remote resources"
+msgstr "远程资源"
+
+msgid "Request failed"
+msgstr "请求失败"
+
+msgid "Resolution error"
+msgstr "解析错误"
+
+msgid "Resolved IP"
+msgstr "解析 IP"
+
+msgid "Resolver state"
+msgstr "解析器状态"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Restart required"
+msgstr "需要重启"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "Results"
+msgstr "结果"
+
+msgid "Retrying in order"
+msgstr "按顺序重试"
+
+msgid "Reuse / miss"
+msgstr "复用 / 未命中"
+
+msgid "Revision"
+msgstr "修订"
+
+msgid "Roll back"
+msgstr "回滚"
+
+msgid "Roll back Core"
+msgstr "回滚核心"
+
+msgid "Rollback Core"
+msgstr "回滚核心"
+
+msgid "Rolled back"
+msgstr "已回滚"
+
+msgid "Route admitted LAN clients through the Core-managed TUN policy routes."
+msgstr "通过 Core 管理的 TUN 策略路由转发已准入的局域网客户端流量。"
+
+msgid "Rule"
+msgstr "规则"
+
+msgid "Rule type"
+msgstr "规则类型"
+
+msgid "Rule value"
+msgstr "规则值"
+
+msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
+msgstr "把 Surge Profile 当成 OpenWrt 代理来跑。UCI 只保存运维参数，路由仍来自 Profile。"
+
+msgid "Run cron"
+msgstr "运行定时任务"
+
+msgid "Run doctor"
+msgstr "运行 doctor"
+
+msgid "Run preflight"
+msgstr "运行预检"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Running doctor…"
+msgstr "正在运行 doctor…"
+
+msgid "Running preflight…"
+msgstr "正在运行预检…"
+
+msgid "Runtime"
+msgstr "运行时"
+
+msgid "Runtime action"
+msgstr "运行时操作"
+
+msgid "Runtime automation"
+msgstr "运行时自动化"
+
+msgid "Runtime configuration"
+msgstr "运行时配置"
+
+msgid "Runtime instruments"
+msgstr "运行时工具"
+
+msgid "Runtime structured log"
+msgstr "运行时结构化日志"
+
+msgid "SOCKS5 port"
+msgstr "SOCKS5 端口"
+
+msgid "Safe gateway activation"
+msgstr "安全启用网关"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Save as"
+msgstr "另存为"
+
+msgid "Save file"
+msgstr "保存文件"
+
+msgid "Saved as /etc/spike/profiles/<name>.conf"
+msgstr "保存为 /etc/spike/profiles/<name>.conf"
+
+msgid "Schedule / event"
+msgstr "计划 / 事件"
+
+msgid "Scripts"
+msgstr "脚本"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Search group or member"
+msgstr "搜索策略组或成员"
+
+msgid "Search, select, test, and resume Core-owned group tasks. Existing connections keep their established chain."
+msgstr "搜索、选择、测速并恢复 Core 管理的策略组任务。现有连接保持已建立的策略链。"
+
+msgid "Select"
+msgstr "选择"
+
+msgid "Select global policy"
+msgstr "选择全局策略"
+
+msgid "Selected"
+msgstr "已选择"
+
+msgid "Selected file"
+msgstr "所选文件"
+
+msgid "Selected manually"
+msgstr "手动选择"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Service lifecycle log"
+msgstr "服务生命周期日志"
+
+msgid "Session pools"
+msgstr "会话池"
+
+msgid "Set net.ipv4.ip_forward and IPv6 forwarding when gateway capture starts. Spike itself will not write sysctl."
+msgstr "网关接管启动时设置 net.ipv4.ip_forward 与 IPv6 forwarding。Spike 进程本身不会写 sysctl。"
+
+msgid "Severity"
+msgstr "严重性"
+
+msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the profile sets proxy-restricted-to-lan."
+msgstr "共享 HTTP Basic / SOCKS5 凭据，格式 username:password。非本机监听必须设置，除非 Profile 打开了 proxy-restricted-to-lan。"
+
+msgid "Show all"
+msgstr "全部显示"
+
+msgid "Smart"
+msgstr "智能"
+
+msgid "Source"
+msgstr "来源"
+
+msgid "Source IP / CIDR"
+msgstr "源 IP / CIDR"
+
+msgid "Source policies"
+msgstr "源策略"
+
+msgid "Spike"
+msgstr "Spike"
+
+msgid "Spike Core"
+msgstr "Spike 核心"
+
+msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
+msgstr "必须先停止 Spike。仅删除恢复日志中记录且属于本实例的路由和 nftables 状态。"
+
+msgid "Spike reads a Surge .conf. This page does not invent a second policy format."
+msgstr "Spike 读取 Surge .conf。本页不会发明第二套策略格式。"
+
+msgid "Stable and pre-release"
+msgstr "稳定版和预发布版"
+
+msgid "Stable releases"
+msgstr "稳定版"
+
+msgid "Stage"
+msgstr "阶段"
+
+msgid "Stage a TUN or TPROXY gateway configuration, inspect the exact Core preflight evidence, then apply it through the shared transaction lock."
+msgstr "暂存 TUN 或 TPROXY 网关配置，检查 Core 的具体预检结果，再通过共享事务锁应用。"
+
+msgid "Stage recipe"
+msgstr "暂存方案"
+
 msgid "Stale"
 msgstr "已过期"
 
-msgid "Unmanaged"
-msgstr "未托管"
+msgid "Start"
+msgstr "启动"
+
+msgid "Started"
+msgstr "已开始"
+
+msgid "Started / finished"
+msgstr "已开始 / 已结束"
+
+msgid "Startup, validation, apply and recovery messages. Runtime log levels do not filter this source."
+msgstr "启动、校验、应用和恢复消息。运行日志级别不会过滤此数据源。"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Strict compatibility"
+msgstr "严格兼容"
+
+msgid "Submitting Spike configuration operation…"
+msgstr "正在提交 Spike 配置操作…"
+
+msgid "Subscription changes"
+msgstr "订阅变更"
+
+msgid "Subscription downloaded and applied."
+msgstr "订阅已下载并应用。"
+
+msgid "Subscription rollback failed"
+msgstr "订阅回滚失败"
+
+msgid "Subscription update failed"
+msgstr "订阅更新失败"
+
+msgid "Subscription update is running…"
+msgstr "正在更新订阅…"
+
+msgid "Subscriptions"
+msgstr "订阅"
+
+msgid "Summary"
+msgstr "摘要"
+
+msgid "Supported architecture"
+msgstr "支持的架构"
+
+msgid "TPROXY"
+msgstr "TPROXY"
+
+msgid "TPROXY mode"
+msgstr "TPROXY 模式"
+
+msgid "TPROXY ownership"
+msgstr "TPROXY 所有权"
+
+msgid "TPROXY port"
+msgstr "TPROXY 端口"
+
+msgid "TPROXY · Fake IP"
+msgstr "TPROXY · 假 IP"
+
+msgid "TPROXY · Redir Host"
+msgstr "TPROXY · 真实地址"
+
+msgid "TUN"
+msgstr "TUN"
+
+msgid "TUN MTU"
+msgstr "TUN MTU"
+
+msgid "TUN auto-route"
+msgstr "TUN 自动路由"
+
+msgid "TUN gateway"
+msgstr "TUN 网关"
+
+msgid "TUN name"
+msgstr "TUN 名称"
+
+msgid "TUN · Fake IP"
+msgstr "TUN · 假 IP"
+
+msgid "Target"
+msgstr "目标"
+
+msgid "Task"
+msgstr "任务"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Test all"
+msgstr "测试全部"
+
+msgid "Testing..."
+msgstr "测速中..."
+
+msgid "Text"
+msgstr "文本"
+
+msgid "Text match"
+msgstr "文本匹配"
+
+msgid "The beta channel does not accept build metadata."
+msgstr "测试版渠道不接受构建元数据。"
+
+msgid "The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line."
+msgstr "键仅允许字母、数字、下划线和连字符，值必须保持单行。"
+
+msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
+msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"
+
+msgid "The stable channel only accepts stable versions."
+msgstr "稳定版渠道仅接受稳定版本。"
+
+msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
+msgstr "这些操作查询正在运行的 Spike。前端不会复制路由或 DNS 语义。"
+
+msgid "This clears Spike DNS cache and fake-IP mappings."
+msgstr "将清除 Spike 的 DNS 缓存和 Fake-IP 映射。"
+
+msgid "This option is managed by a dedicated field below."
+msgstr "该选项由下方专用字段管理。"
+
+msgid "Through running Spike"
+msgstr "通过运行中的 Spike"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "Traffic"
+msgstr "流量"
+
+msgid "Traffic capture"
+msgstr "流量接管"
+
+msgid "Traffic sessions"
+msgstr "流量会话"
+
+msgid "Transaction"
+msgstr "事务"
+
+msgid "Transparent gateway"
+msgstr "透明网关"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "URL"
+msgstr "URL"
+
+msgid "Unable to compare subscription versions"
+msgstr "无法比较订阅版本"
+
+msgid "Unable to queue Profile creation"
+msgstr "无法排队创建 Profile"
+
+msgid "Unable to queue Profile deletion"
+msgstr "无法排队删除 Profile"
+
+msgid "Unable to queue Profile save"
+msgstr "无法排队保存 Profile"
+
+msgid "Unable to queue subscription rollback"
+msgstr "无法排队回滚订阅"
+
+msgid "Unable to queue subscription update"
+msgstr "无法排队更新订阅"
+
+msgid "Unable to read profile"
+msgstr "无法读取配置"
+
+msgid "Unable to reserve the Spike apply transaction"
+msgstr "无法预留 Spike 应用事务"
+
+msgid "Unable to update group test progress"
+msgstr "无法更新策略组测速进度"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Unchanged"
+msgstr "未变更"
+
+msgid "Underlying"
+msgstr "底层链路"
+
+msgid "Uninstall"
+msgstr "卸载"
 
 msgid "Unknown"
 msgstr "未知"
 
+msgid "Unmanaged"
+msgstr "未托管"
+
+msgid "Unnamed device"
+msgstr "未命名设备"
+
+msgid "Update"
+msgstr "更新"
+
+msgid "Update all"
+msgstr "全部更新"
+
+msgid "Update now"
+msgstr "立即更新"
+
+msgid "Updated"
+msgstr "已更新"
+
 msgid "Updating"
 msgstr "更新中"
+
+msgid "Upload"
+msgstr "上传"
+
+msgid "Upload rate"
+msgstr "上传速率"
+
+msgid "Uptime"
+msgstr "运行时间"
+
+msgid "Use Profile setting"
+msgstr "使用 Profile 设置"
+
+msgid "Use key=value syntax."
+msgstr "请使用 key=value 语法。"
+
+msgid "Validate profile before start"
+msgstr "启动前校验配置"
+
+msgid "Value"
+msgstr "值"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Warnings / errors"
+msgstr "警告 / 错误"
+
+msgid "Wi-Fi HTTP port"
+msgstr "Wi-Fi HTTP 端口"
+
+msgid "Without warnings / errors"
+msgstr "无警告 / 错误"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "[General] overrides"
+msgstr "[General] 覆盖项"
+
+msgid "changed"
+msgstr "已变更"
+
+msgid "client / fake-IP mode"
+msgstr "客户端 / Fake-IP 模式"
+
+msgid "connection ID"
+msgstr "连接 ID"
+
+msgid "destination IP"
+msgstr "目标 IP"
+
+msgid "fail"
+msgstr "失败"
+
+msgid "ghfast public mirror"
+msgstr "ghfast 公共镜像"
+
+msgid "hidden"
+msgstr "已隐藏"
+
+msgid "inbound port"
+msgstr "入站端口"
+
+msgid "include gateway checks"
+msgstr "包含网关检查"
+
+msgid "live"
+msgstr "活动"
+
+msgid "message text"
+msgstr "消息文本"
+
+msgid "message, target or field"
+msgstr "消息、目标或字段"
+
+msgid "new-name.conf"
+msgstr "新名称.conf"
+
+msgid "none: explicit proxy only (clients must set HTTP/SOCKS to this node). tun: transparent gateway — LAN clients set this node as default gateway and DNS. tproxy: managed nft TPROXY. TUN and TPROXY cannot be combined. Stop OpenClash/Clash before enabling TUN."
+msgstr "none：仅显式代理（客户端必须设置本节点的 HTTP/SOCKS 代理）。tun：透明网关，局域网客户端将本节点设为默认网关和 DNS。tproxy：托管 nft TPROXY。TUN 与 TPROXY 不可同时使用。启用 TUN 前请停止 OpenClash/Clash。"
+
+msgid "policy, group or chain"
+msgstr "策略、策略组或策略链"
+
+msgid "process name"
+msgstr "进程名"
+
+msgid "source IP"
+msgstr "源 IP"
+
+msgid "source IP or client"
+msgstr "源 IP 或客户端"
+
+msgid "source port"
+msgstr "源端口"
+
+msgid "underlying"
+msgstr "底层链路"
+
+msgid "unknown"
+msgstr "未知"
+
+msgid "unknown rule"
+msgstr "未知规则"
+
+#~ msgid "Admit forwarded clients from the selected interface. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
+#~ msgstr "接纳所选接口上的转发客户端。除非打开「确保 IP 转发」，Spike 不会改 sysctl。"
+
+#~ msgid "Download failed"
+#~ msgstr "下载失败"
+
+#~ msgid "Global policy name"
+#~ msgstr "全局策略名"
+
+#~ msgid "Group test %s."
+#~ msgstr "组测试 %s。"
+
+#~ msgid "Host"
+#~ msgstr "主机"
+
+#~ msgid "Member"
+#~ msgstr "成员"
+
+#~ msgid "No API log entries."
+#~ msgstr "没有 API 日志。"
+
+#~ msgid "No API log entries. Spike may be stopped, or logs are only in the service log."
+#~ msgstr "没有 API 日志。Spike 可能未运行，或日志只在服务日志中。"
+
+#~ msgid "No groups. Start Spike or wait until the Control API is up."
+#~ msgstr "没有策略组。请先启动 Spike，或等待 Control API 就绪。"
+
+#~ msgid "Profile reloaded (revision %s)."
+#~ msgstr "配置已重载（修订 %s）。"
+
+#~ msgid "Profile saved. Reload Spike to apply."
+#~ msgstr "配置已保存。请重载 Spike 使其生效。"
+
+#~ msgid "Selections are sent to Spike and apply to new connections. Existing connections keep their established chain."
+#~ msgstr "选择会发给 Spike，并作用于新连接。已建立连接保持原链路。"
+
+#~ msgid "Subscription downloaded."
+#~ msgstr "订阅已下载。"
+
+#~ msgid "Test started."
+#~ msgstr "测试已开始。"
+
+#~ msgid "Unable to delete profile"
+#~ msgstr "无法删除配置"
+
+#~ msgid "Unable to save profile"
+#~ msgstr "无法保存配置"
+
+#~ msgid "failed"
+#~ msgstr "失败"
+
+#~ msgid "none: explicit proxy only. tun: Spike TUN + optional auto-route. tproxy: Spike managed TPROXY. TUN and TPROXY cannot be combined."
+#~ msgstr "none：仅显式代理。tun：Spike TUN 与可选 auto-route。tproxy：Spike 托管 TPROXY。TUN 与 TPROXY 不能同时开。"
+
+#~ msgid "ok"
+#~ msgstr "正常"
+
+#~ msgid "selected"
+#~ msgstr "已选"
