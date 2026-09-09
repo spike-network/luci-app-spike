@@ -66,8 +66,7 @@ return view.extend({
 		const policyNames = Array.from(new Set([
 			'DIRECT', 'REJECT', ...(data[3]?.policies || []).map((policy) => policy.name).filter(Boolean)
 		]));
-		const m = new form.Map('spike', _('LAN client policies'),
-			_('Ordered source policies are compiled into an auditable local Profile module. They affect new connections only.'));
+		const m = new form.Map('spike');
 		const policySection = m.section(form.GridSection, 'client_policy', _('Source policies'));
 		policySection.anonymous = true;
 		policySection.addremove = true;
@@ -82,7 +81,7 @@ return view.extend({
 		const policy = policySection.option(form.ListValue, 'policy', _('Policy'));
 		policy.rmempty = false;
 		policyNames.forEach((name) => policy.value(name, name));
-		const table = E('table', { 'class': 'table spike-data-table' }, [
+		const table = E('table', { 'class': 'table spike-data-table spike-clients-table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Device')),
 				E('th', { 'class': 'th' }, _('MAC / IP')),
@@ -93,34 +92,42 @@ return view.extend({
 			])
 		]);
 		rows.forEach((row, index) => table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
-			E('td', { 'class': 'td' }, row.name || _('Unnamed device')),
-			E('td', { 'class': 'td' }, [ row.mac, E('small', row.ips.size ? Array.from(row.ips).join(', ') : '—') ]),
-			E('td', { 'class': 'td' }, row.source || '—'),
-			E('td', { 'class': 'td' }, [
+			E('td', { 'class': 'td', 'data-title': _('Device') }, row.name || _('Unnamed device')),
+			E('td', { 'class': 'td', 'data-title': _('MAC / IP') }, [ row.mac, E('small', row.ips.size ? Array.from(row.ips).join(', ') : '—') ]),
+			E('td', { 'class': 'td', 'data-title': _('Source') }, row.source || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Connections') }, [
 				E('a', {
 					'href': L.url('admin/services/spike/traffic/connections') + '?client=' + encodeURIComponent(row.mac)
 				}, _('%d live / %d recent').format(row.live, row.recent))
 			]),
-			E('td', { 'class': 'td' }, '%s ↑ / %s ↓'.format(spike.formatBytes(row.upload), spike.formatBytes(row.download))),
-			E('td', { 'class': 'td' }, [
+			E('td', { 'class': 'td', 'data-title': _('Traffic') }, '%s ↑ / %s ↓'.format(spike.formatBytes(row.upload), spike.formatBytes(row.download))),
+			E('td', { 'class': 'td', 'data-title': _('Action') }, [
 				E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleRename', row.mac, row.name) }, _('Name')), ' ',
+				E('button', { 'class': 'btn', 'click': () => document.getElementById('spike-client-policies')?.scrollIntoView({ behavior: 'smooth' }) }, _('Policies')), ' ',
 				E('button', { 'class': 'btn cbi-button-reset', 'disabled': row.source !== 'override' ? '' : null, 'click': ui.createHandlerFn(this, 'handleClear', row.mac) }, _('Clear override'))
 			])
 		])));
-		const inventory = E('div', { 'class': 'cbi-map' }, [
-			spike.pageHeader(
+		return m.render().then((policyNode) => {
+			const body = E('div', { 'class': 'cbi-map' }, [
+				spike.pageHeader(
 				_('Gateway inventory'),
 				_('LAN clients'),
 				_('Names and traffic are read from Core connection metadata; naming overrides remain bounded Core state.'),
 				[ spike.signal(rows.length, _('Observed devices')), spike.signal(rows.reduce((sum, row) => sum + row.live, 0), _('Live connections'), 'is-good') ]
-			),
-			E('div', { 'class': 'cbi-section' }, rows.length ? [ table ] : [ E('p', _('No LAN client metadata is available yet.')) ])
-		]);
-		spike.decorate(inventory);
-		return m.render().then((node) => {
-			spike.decorate(node, _('Policy source'));
-			node.appendChild(inventory);
-			return node;
+				),
+				E('div', { 'class': 'cbi-section' }, rows.length ? [ table ] : [ E('p', _('No LAN client metadata is available yet.')) ]),
+				E('div', { 'id': 'spike-client-policies', 'class': 'spike-client-policy-settings' }, [
+					E('div', { 'class': 'spike-section-heading' }, [
+						E('div', [
+							E('h3', _('Source policies')),
+							E('p', _('Ordered source policies are compiled into an auditable local Profile module. They affect new connections only.'))
+						])
+					]),
+					policyNode
+				])
+			]);
+			spike.decorate(body);
+			return body;
 		});
 	},
 
