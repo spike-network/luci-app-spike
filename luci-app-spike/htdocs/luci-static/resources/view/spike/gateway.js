@@ -81,6 +81,11 @@ return view.extend({
 		cidr.datatype = 'or(cidr4,cidr6)';
 		s.option(form.Flag, 'ensure_forwarding', _('Ensure IP forwarding')).depends('gateway_enabled', '1');
 		s.option(form.Flag, 'tun_auto_route', _('Install TUN policy routes')).depends('capture', 'tun');
+		const tunName = s.option(form.Value, 'tun_name', _('TUN name'));
+		tunName.depends('capture', 'tun');
+		const tunMtu = s.option(form.Value, 'tun_mtu', _('TUN MTU'));
+		tunMtu.depends('capture', 'tun');
+		tunMtu.datatype = 'range(576,65535)';
 		const tproxyPort = s.option(form.Value, 'tproxy_port', _('TPROXY port'));
 		tproxyPort.depends('capture', 'tproxy');
 		tproxyPort.datatype = 'port';
@@ -92,6 +97,14 @@ return view.extend({
 		dnsMode.value('profile', _('Use Profile setting'));
 		dnsMode.value('fake-ip', _('Fake IP'));
 		dnsMode.value('redir-host', _('Redir host'));
+		const disableSkipProxy = s.option(
+			form.Flag,
+			'disable_skip_proxy',
+			_('Disable skip-proxy'),
+			_('Recommended for transparent capture so matching traffic still reaches Profile rules.')
+		);
+		disableSkipProxy.depends('capture', 'tun');
+		disableSkipProxy.depends('capture', 'tproxy');
 
 		return m.render().then((node) => {
 			const recipeSelect = E('select', { 'id': 'spike-gateway-recipe' },
