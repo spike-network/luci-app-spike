@@ -62,6 +62,9 @@ assert "ev.stopPropagation()" in groups
 assert "disabled: selected" not in groups
 assert 'class: "spike-member-latency"' in groups
 assert 'class: "spike-group-test%s"' in groups
+assert "PINNED_GROUPS_KEY" in groups
+assert "togglePinned" in groups
+assert 'activeTask ? _("Cancel") : _("Test all")' in groups
 assert "this.taskBox" not in groups
 assert "handleAuto" not in groups
 assert "if (resultsChanged) this.renderGroups()" not in groups
