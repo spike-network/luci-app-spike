@@ -3,6 +3,18 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 #, javascript-format
+msgid "%d change(s) have not been applied."
+msgstr ""
+
+#, javascript-format
+msgid "%d d %d hr"
+msgstr ""
+
+#, javascript-format
+msgid "%d hr %d min"
+msgstr ""
+
+#, javascript-format
 msgid "%d live / %d recent"
 msgstr ""
 
@@ -11,7 +23,23 @@ msgid "%d members"
 msgstr ""
 
 #, javascript-format
+msgid "%d min"
+msgstr ""
+
+#, javascript-format
 msgid "%d of %d entries"
+msgstr ""
+
+#, javascript-format
+msgid "%d sec"
+msgstr ""
+
+#, javascript-format
+msgid "%s capture"
+msgstr ""
+
+#, javascript-format
+msgid "%s live connection(s)"
 msgstr ""
 
 msgid "A bounded operational timeline classified by the Core. Runtime logs remain on the Log page."
@@ -23,7 +51,13 @@ msgstr ""
 msgid "Action"
 msgstr ""
 
+msgid "Activation"
+msgstr ""
+
 msgid "Active"
+msgstr ""
+
+msgid "Active Profile"
 msgstr ""
 
 msgid "Active operation"
@@ -44,7 +78,7 @@ msgstr ""
 msgid "Admit LAN clients"
 msgstr ""
 
-msgid "Admit forwarded clients from the selected interface. Required for other machines that use this node as gateway. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
+msgid "Advanced"
 msgstr ""
 
 msgid "Advanced request context"
@@ -53,7 +87,16 @@ msgstr ""
 msgid "After"
 msgstr ""
 
+msgid "All clients"
+msgstr ""
+
+msgid "All events"
+msgstr ""
+
 msgid "All levels"
+msgstr ""
+
+msgid "All policies"
 msgstr ""
 
 msgid "All providers"
@@ -68,10 +111,13 @@ msgstr ""
 msgid "Any exact semantic version"
 msgstr ""
 
-msgid "Apply mode"
+msgid "Apply policy"
 msgstr ""
 
 msgid "Apply readiness timeout"
+msgstr ""
+
+msgid "Apply the current settings once to establish a known-good baseline."
 msgstr ""
 
 msgid "Architecture"
@@ -95,10 +141,7 @@ msgstr ""
 msgid "Binary lifecycle"
 msgstr ""
 
-msgid "Bind for mixed/HTTP/SOCKS. Use 0.0.0.0 for LAN clients. Public listeners require proxy authentication or proxy-restricted-to-lan in the profile."
-msgstr ""
-
-msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
+msgid "Bind address for the explicit mixed, HTTP, and SOCKS listeners."
 msgstr ""
 
 msgid "Cached"
@@ -113,6 +156,9 @@ msgstr ""
 msgid "Capture mode"
 msgstr ""
 
+msgid "Capture plan"
+msgstr ""
+
 msgid "Category"
 msgstr ""
 
@@ -122,13 +168,22 @@ msgstr ""
 msgid "Check"
 msgstr ""
 
-msgid "Check compatibility"
+msgid "Check draft"
 msgstr ""
 
-msgid "Checking…"
+msgid "Check service health, change the active policy, and reach common tasks without searching through settings."
+msgstr ""
+
+msgid "Checking draft…"
+msgstr ""
+
+msgid "Choose a global policy to continue."
 msgstr ""
 
 msgid "Choose a known-safe starting point. The wizard stages existing UCI fields only; it does not apply or bypass preflight."
+msgstr ""
+
+msgid "Choose which releases are allowed and how verified archives are downloaded."
 msgstr ""
 
 msgid "Chosen per connection"
@@ -170,13 +225,10 @@ msgstr ""
 msgid "Configuration"
 msgstr ""
 
-msgid "Configuration difference is unavailable."
+msgid "Configuration pending"
 msgstr ""
 
-msgid "Configuration operation"
-msgstr ""
-
-msgid "Configuration state"
+msgid "Configure service startup, explicit proxy listeners, logging, and advanced runtime behavior."
 msgstr ""
 
 msgid "Configured"
@@ -194,9 +246,6 @@ msgstr ""
 msgid "Connections"
 msgstr ""
 
-msgid "Control"
-msgstr ""
-
 msgid "Control API"
 msgstr ""
 
@@ -206,10 +255,13 @@ msgstr ""
 msgid "Control API port"
 msgstr ""
 
-msgid "Controls runtime tracing after Apply restarts Spike. The service lifecycle log on the Log page is a separate source."
+msgid "Control center"
 msgstr ""
 
-msgid "Controls which exact semantic versions may be installed. It does not automatically replace Core."
+msgid "Controls runtime tracing after Apply restarts Spike. Lifecycle logs are kept separately."
+msgstr ""
+
+msgid "Controls which exact semantic versions may be installed. It does not update Core automatically."
 msgstr ""
 
 msgid "Core"
@@ -221,14 +273,16 @@ msgstr ""
 msgid "Core release channel"
 msgstr ""
 
-#, javascript-format
-msgid "Core reload preview: %s"
+msgid "Core update settings"
 msgstr ""
 
 msgid "Core-owned tests and refreshes continue after their source page closes."
 msgstr ""
 
 msgid "Created / rebuilt / evicted"
+msgstr ""
+
+msgid "Current Core"
 msgstr ""
 
 msgid "Cycle substitute"
@@ -244,6 +298,12 @@ msgid "DNS cache / fake-IP"
 msgstr ""
 
 msgid "DNS cache is empty."
+msgstr ""
+
+msgid "DNS operation completed"
+msgstr ""
+
+msgid "DNS operation needs attention"
 msgstr ""
 
 msgid "DNS response mode"
@@ -265,13 +325,16 @@ msgstr ""
 msgid "Delete %s?"
 msgstr ""
 
+msgid "Delete file"
+msgstr ""
+
+msgid "Delete log"
+msgstr ""
+
 msgid "Delete profile"
 msgstr ""
 
 msgid "Desired UCI"
-msgstr ""
-
-msgid "Desired UCI matches the last successful apply"
 msgstr ""
 
 msgid "Detail"
@@ -295,7 +358,7 @@ msgstr ""
 msgid "Direct GitHub"
 msgstr ""
 
-msgid "Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub."
+msgid "Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives."
 msgstr ""
 
 msgid "Disable"
@@ -311,6 +374,9 @@ msgid "Disable transparent capture and LAN gateway admission; keep explicit list
 msgstr ""
 
 msgid "Disabled"
+msgstr ""
+
+msgid "Discard the unsaved draft and load another file?"
 msgstr ""
 
 msgid "Display order"
@@ -338,16 +404,22 @@ msgstr ""
 msgid "Download path"
 msgstr ""
 
-msgid "Download rate"
+msgid "Download support bundle"
 msgstr ""
 
-msgid "Download support bundle"
+msgid "Draft check failed"
+msgstr ""
+
+msgid "Draft is compatible"
+msgstr ""
+
+msgid "Draft needs attention"
 msgstr ""
 
 msgid "Duration"
 msgstr ""
 
-msgid "Editor"
+msgid "Edit and validate Surge profiles, choose the active file, and manage remote subscriptions."
 msgstr ""
 
 msgid "Empty group substitute"
@@ -356,7 +428,7 @@ msgstr ""
 msgid "Enable"
 msgstr ""
 
-msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners from the profile."
+msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners declared by the Profile."
 msgstr ""
 
 msgid "Enabled"
@@ -425,7 +497,7 @@ msgstr ""
 msgid "External owner"
 msgstr ""
 
-msgid "Fail startup on parse-only or unsupported profile capabilities."
+msgid "Fail startup on parse-only or unsupported Profile capabilities."
 msgstr ""
 
 msgid "Failed"
@@ -440,14 +512,10 @@ msgstr ""
 msgid "Field"
 msgstr ""
 
+msgid "File actions"
+msgstr ""
+
 msgid "File stem"
-msgstr ""
-
-msgid "Files in /etc/spike/profiles. Upload or edit them on the Profile page."
-msgstr ""
-
-#, javascript-format
-msgid "Filtered by client %s"
 msgstr ""
 
 msgid "Final node"
@@ -483,9 +551,6 @@ msgstr ""
 msgid "Gateway guard"
 msgstr ""
 
-msgid "Gateway interface"
-msgstr ""
-
 msgid "Gateway inventory"
 msgstr ""
 
@@ -496,6 +561,12 @@ msgid "Gateway mode wizard"
 msgstr ""
 
 msgid "Gateway recipe staged. Run preflight before applying."
+msgstr ""
+
+msgid "General"
+msgstr ""
+
+msgid "General settings"
 msgstr ""
 
 msgid "GeoIP"
@@ -534,10 +605,19 @@ msgstr ""
 msgid "HTTP port"
 msgstr ""
 
+msgid "Health"
+msgstr ""
+
 msgid "Hidden"
 msgstr ""
 
 msgid "Hide"
+msgstr ""
+
+msgid "Host prerequisites"
+msgstr ""
+
+msgid "Host, policy, client, or ID"
 msgstr ""
 
 msgid "Hot applied"
@@ -555,9 +635,6 @@ msgstr ""
 msgid "Idle"
 msgstr ""
 
-msgid "Ignore [General] skip-proxy so captured traffic still hits rules. Recommended for TUN/TPROXY."
-msgstr ""
-
 msgid "In sync"
 msgstr ""
 
@@ -571,6 +648,9 @@ msgid "Incompatible or unavailable"
 msgstr ""
 
 msgid "Info"
+msgstr ""
+
+msgid "Inspect API compatibility, configure verified downloads, and replace or restore the Core binary."
 msgstr ""
 
 msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks continue in Spike when this page closes."
@@ -622,19 +702,16 @@ msgstr ""
 msgid "LAN Clients"
 msgstr ""
 
-msgid "LAN client policies"
-msgstr ""
-
 msgid "LAN clients"
-msgstr ""
-
-msgid "LAN gateway"
 msgstr ""
 
 msgid "LAN interface"
 msgstr ""
 
 msgid "Last applied"
+msgstr ""
+
+msgid "Last operation"
 msgstr ""
 
 msgid "Last updated"
@@ -652,9 +729,6 @@ msgstr ""
 msgid "Latest smart choice"
 msgstr ""
 
-msgid "Let Spike install its IPv4/IPv6 policy routes. Required for gateway mode."
-msgstr ""
-
 msgid "Level"
 msgstr ""
 
@@ -670,11 +744,17 @@ msgstr ""
 msgid "Listeners"
 msgstr ""
 
+msgid "Listeners, counters, configuration metadata, and session pool internals"
+msgstr ""
+
 msgid "Live"
 msgstr ""
 
 #, javascript-format
 msgid "Live (%d)"
+msgstr ""
+
+msgid "Live and recent"
 msgstr ""
 
 msgid "Live and recently finished connections from the Spike Control API."
@@ -683,10 +763,22 @@ msgstr ""
 msgid "Live connections"
 msgstr ""
 
-msgid "Load"
+msgid "Live only"
+msgstr ""
+
+msgid "Live summary"
+msgstr ""
+
+msgid "Live traffic"
 msgstr ""
 
 msgid "Loaded"
+msgstr ""
+
+msgid "Loading profile…"
+msgstr ""
+
+msgid "Local files"
 msgstr ""
 
 msgid "Log"
@@ -698,7 +790,16 @@ msgstr ""
 msgid "Log level"
 msgstr ""
 
+msgid "Logging"
+msgstr ""
+
+msgid "Logs"
+msgstr ""
+
 msgid "Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."
+msgstr ""
+
+msgid "LuCI API"
 msgstr ""
 
 msgid "LuCI API compatibility"
@@ -710,9 +811,6 @@ msgstr ""
 msgid "MAC / IP"
 msgstr ""
 
-msgid "Managed (Spike owns nft/route)"
-msgstr ""
-
 msgid "Managed TPROXY gateway"
 msgstr ""
 
@@ -722,12 +820,6 @@ msgstr ""
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
 msgstr ""
 
-msgid "Manual (external nft owner)"
-msgstr ""
-
-msgid "Maximum seconds to wait for a new Spike process before restoring the last known good configuration."
-msgstr ""
-
 msgid "Measure Core DNS delay and inspect the bounded runtime cache."
 msgstr ""
 
@@ -735,9 +827,6 @@ msgid "Measure delay"
 msgstr ""
 
 msgid "Message"
-msgstr ""
-
-msgid "Metrics are unavailable while Spike is stopped."
 msgstr ""
 
 msgid "Missing"
@@ -767,10 +856,16 @@ msgstr ""
 msgid "Names and traffic are read from Core connection metadata; naming overrides remain bounded Core state."
 msgstr ""
 
+msgid "Needs attention"
+msgstr ""
+
 msgid "Network condition"
 msgstr ""
 
 msgid "Never updated"
+msgstr ""
+
+msgid "New Profile file name"
 msgstr ""
 
 msgid "Newest first"
@@ -788,10 +883,19 @@ msgstr ""
 msgid "No LAN client metadata is available yet."
 msgstr ""
 
+msgid "No action required"
+msgstr ""
+
 msgid "No active listeners. Start Spike with a valid profile."
 msgstr ""
 
 msgid "No active member"
+msgstr ""
+
+msgid "No additional summary was reported."
+msgstr ""
+
+msgid "No applied baseline"
 msgstr ""
 
 msgid "No configured scripts."
@@ -804,6 +908,9 @@ msgid "No effective runtime changes."
 msgstr ""
 
 msgid "No external providers."
+msgstr ""
+
+msgid "No global policy selected"
 msgstr ""
 
 msgid "No installed modules."
@@ -830,9 +937,6 @@ msgstr ""
 msgid "No session pool metrics are available."
 msgstr ""
 
-msgid "No successful apply baseline is available yet."
-msgstr ""
-
 msgid "No transition currently owns the operation lock."
 msgstr ""
 
@@ -849,6 +953,9 @@ msgid "Not installed"
 msgstr ""
 
 msgid "Not loaded"
+msgstr ""
+
+msgid "Not run"
 msgstr ""
 
 msgid "Observability"
@@ -875,7 +982,16 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+msgid "Open policy groups"
+msgstr ""
+
+msgid "Open settings"
+msgstr ""
+
 msgid "Operation ID"
+msgstr ""
+
+msgid "Operation in progress"
 msgstr ""
 
 msgid "Operation submission failed"
@@ -884,19 +1000,13 @@ msgstr ""
 msgid "Operations"
 msgstr ""
 
-msgid "Optional key=value entries applied to the runtime copy of the active Profile. Core validation and reload preview still decide whether each value is valid and whether a restart is required. Listener keys managed below are not accepted."
+msgid "Optional token for a private release repository. It is never returned by the API or written to operation logs."
 msgstr ""
 
-msgid "Optional. Required while the release repository is private. Stored in UCI, never returned by the API or written to operation logs. Third-party mirrors are disabled when a token is configured."
-msgstr ""
-
-msgid "Optional. When empty, Spike uses its LAN CIDR set if the profile leaves gateway-restricted-to-lan enabled."
+msgid "Ordered key=value entries applied only to the runtime copy. Profile source files remain unchanged."
 msgstr ""
 
 msgid "Ordered source policies are compiled into an auditable local Profile module. They affect new connections only."
-msgstr ""
-
-msgid "Outbound"
 msgstr ""
 
 msgid "Outbound mode"
@@ -911,16 +1021,31 @@ msgstr ""
 msgid "Overview"
 msgstr ""
 
+msgid "Passed"
+msgstr ""
+
 msgid "Peer"
 msgstr ""
 
 msgid "Pending"
 msgstr ""
 
-msgid "Pending changes"
+msgid "Pending configuration"
+msgstr ""
+
+msgid "Permanently delete the lifecycle log stored on this router?"
 msgstr ""
 
 msgid "Phase"
+msgstr ""
+
+msgid "Pin"
+msgstr ""
+
+msgid "Pinned"
+msgstr ""
+
+msgid "Policies"
 msgstr ""
 
 msgid "Policy"
@@ -941,6 +1066,12 @@ msgstr ""
 msgid "Preflight and recovery"
 msgstr ""
 
+msgid "Preflight needs attention"
+msgstr ""
+
+msgid "Preflight passed"
+msgstr ""
+
 msgid "Preflight renders the pending UCI values and runs Core validation, capture planning and host doctor checks without activating them."
 msgstr ""
 
@@ -950,25 +1081,19 @@ msgstr ""
 msgid "Previewing…"
 msgstr ""
 
-msgid "Profile"
-msgstr ""
-
-msgid "Profile check passed."
-msgstr ""
-
-msgid "Profile check reported problems."
-msgstr ""
-
 msgid "Profile creation failed"
 msgstr ""
 
 msgid "Profile default"
 msgstr ""
 
-msgid "Profile default preserves always-real-ip from the active Profile. Fake IP removes it from the runtime copy. Redir host returns real addresses and keeps client-scoped domain mappings for transparent routing."
+msgid "Profile deletion failed"
 msgstr ""
 
-msgid "Profile deletion failed"
+msgid "Profile editor"
+msgstr ""
+
+msgid "Profile file"
 msgstr ""
 
 msgid "Profile overlays"
@@ -977,14 +1102,13 @@ msgstr ""
 msgid "Profile save failed"
 msgstr ""
 
-msgid "Profile save is running…"
-msgstr ""
-
 msgid "Profile saved and applied."
 msgstr ""
 
-#, javascript-format
-msgid "Profile: %s"
+msgid "Profile validation"
+msgstr ""
+
+msgid "Profiles"
 msgstr ""
 
 msgid "Provider inventory"
@@ -1015,7 +1139,25 @@ msgstr ""
 msgid "Recent (%d)"
 msgstr ""
 
+msgid "Recent only"
+msgstr ""
+
 msgid "Recent operations"
+msgstr ""
+
+msgid "Recent warning"
+msgstr ""
+
+msgid "Recent warnings"
+msgstr ""
+
+msgid "Recommended action"
+msgstr ""
+
+msgid "Recommended explicit proxy endpoint for LAN clients."
+msgstr ""
+
+msgid "Recommended for transparent capture so matching traffic still reaches Profile rules."
 msgstr ""
 
 msgid "Recommended transparent gateway. Managed capture with fake-IP DNS responses."
@@ -1045,6 +1187,9 @@ msgstr ""
 msgid "Refresh tasks"
 msgstr ""
 
+msgid "Reject startup when the active Profile fails Core validation."
+msgstr ""
+
 msgid "Release channel"
 msgstr ""
 
@@ -1062,6 +1207,21 @@ msgid "Remember"
 msgstr ""
 
 msgid "Remote resources"
+msgstr ""
+
+#, javascript-format
+msgid "Remove %s and reload the active Profile?"
+msgstr ""
+
+msgid "Remove all cached DNS answers from the running Core?"
+msgstr ""
+
+#, javascript-format
+msgid "Replace %s with its previous downloaded version and apply it?"
+msgstr ""
+
+#, javascript-format
+msgid "Replace the installed Core with the single rollback version %s?"
 msgstr ""
 
 msgid "Request failed"
@@ -1094,6 +1254,15 @@ msgstr ""
 msgid "Reuse / miss"
 msgstr ""
 
+msgid "Review settings"
+msgstr ""
+
+msgid "Review the failed or incomplete step before applying."
+msgstr ""
+
+msgid "Review the values that differ from the last successful apply."
+msgstr ""
+
 msgid "Revision"
 msgstr ""
 
@@ -1101,6 +1270,12 @@ msgid "Roll back"
 msgstr ""
 
 msgid "Roll back Core"
+msgstr ""
+
+msgid "Roll back Spike Core"
+msgstr ""
+
+msgid "Roll back subscription"
 msgstr ""
 
 msgid "Rollback Core"
@@ -1119,9 +1294,6 @@ msgid "Rule type"
 msgstr ""
 
 msgid "Rule value"
-msgstr ""
-
-msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
 msgstr ""
 
 msgid "Run cron"
@@ -1154,7 +1326,13 @@ msgstr ""
 msgid "Runtime configuration"
 msgstr ""
 
+msgid "Runtime details"
+msgstr ""
+
 msgid "Runtime instruments"
+msgstr ""
+
+msgid "Runtime settings"
 msgstr ""
 
 msgid "Runtime structured log"
@@ -1169,13 +1347,28 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-msgid "Save as"
+msgid "Save and apply"
 msgstr ""
 
-msgid "Save file"
+msgid "Save as and apply"
+msgstr ""
+
+msgid "Save failed"
+msgstr ""
+
+msgid "Saved and applied"
 msgstr ""
 
 msgid "Saved as /etc/spike/profiles/<name>.conf"
+msgstr ""
+
+msgid "Saved file checked"
+msgstr ""
+
+msgid "Saved file loaded"
+msgstr ""
+
+msgid "Saving and applying…"
 msgstr ""
 
 msgid "Schedule / event"
@@ -1193,6 +1386,9 @@ msgstr ""
 msgid "Search, select, test, and resume Core-owned group tasks. Existing connections keep their established chain."
 msgstr ""
 
+msgid "Seconds to wait for a new process before restoring the last known-good configuration."
+msgstr ""
+
 msgid "Select"
 msgstr ""
 
@@ -1202,28 +1398,31 @@ msgstr ""
 msgid "Selected"
 msgstr ""
 
-msgid "Selected file"
-msgstr ""
-
 msgid "Selected manually"
 msgstr ""
 
 msgid "Service"
 msgstr ""
 
+msgid "Service control"
+msgstr ""
+
 msgid "Service lifecycle log"
+msgstr ""
+
+msgid "Service needs attention"
 msgstr ""
 
 msgid "Session pools"
 msgstr ""
 
-msgid "Set net.ipv4.ip_forward and IPv6 forwarding when gateway capture starts. Spike itself will not write sysctl."
+msgid "Settings"
 msgstr ""
 
 msgid "Severity"
 msgstr ""
 
-msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the profile sets proxy-restricted-to-lan."
+msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the Profile restricts proxy access to LAN."
 msgstr ""
 
 msgid "Show all"
@@ -1247,10 +1446,16 @@ msgstr ""
 msgid "Spike Core"
 msgstr ""
 
+msgid "Spike is accepting traffic."
+msgstr ""
+
+msgid "Spike is enabled at boot but is not running."
+msgstr ""
+
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
 msgstr ""
 
-msgid "Spike reads a Surge .conf. This page does not invent a second policy format."
+msgid "Spike will restart if the rollback passes validation."
 msgstr ""
 
 msgid "Stable and pre-release"
@@ -1274,10 +1479,19 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+msgid "Start Spike after confirming the active Profile and capture mode."
+msgstr ""
+
+msgid "Start automatically at boot"
+msgstr ""
+
 msgid "Started"
 msgstr ""
 
 msgid "Started / finished"
+msgstr ""
+
+msgid "Startup"
 msgstr ""
 
 msgid "Startup, validation, apply and recovery messages. Runtime log levels do not filter this source."
@@ -1325,12 +1539,6 @@ msgstr ""
 msgid "Supported architecture"
 msgstr ""
 
-msgid "TPROXY"
-msgstr ""
-
-msgid "TPROXY mode"
-msgstr ""
-
 msgid "TPROXY ownership"
 msgstr ""
 
@@ -1343,13 +1551,7 @@ msgstr ""
 msgid "TPROXY · Redir Host"
 msgstr ""
 
-msgid "TUN"
-msgstr ""
-
 msgid "TUN MTU"
-msgstr ""
-
-msgid "TUN auto-route"
 msgstr ""
 
 msgid "TUN gateway"
@@ -1365,6 +1567,9 @@ msgid "Target"
 msgstr ""
 
 msgid "Task"
+msgstr ""
+
+msgid "Technical details"
 msgstr ""
 
 msgid "Test"
@@ -1388,10 +1593,19 @@ msgstr ""
 msgid "The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line."
 msgstr ""
 
+msgid "The latest warning and error events reported by Spike Core."
+msgstr ""
+
+msgid "The module source must be installed again before it can be re-enabled."
+msgstr ""
+
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr ""
 
 msgid "The stable channel only accepts stable versions."
+msgstr ""
+
+msgid "The staged gateway configuration is ready to apply."
 msgstr ""
 
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
@@ -1400,7 +1614,16 @@ msgstr ""
 msgid "This clears Spike DNS cache and fake-IP mappings."
 msgstr ""
 
-msgid "This option is managed by a dedicated field below."
+msgid "This controls boot behavior. Use the Overview page to start or stop the running service."
+msgstr ""
+
+msgid "This does not clear the bounded Control API log."
+msgstr ""
+
+msgid "This option is managed by a dedicated field."
+msgstr ""
+
+msgid "This step was not reached."
 msgstr ""
 
 msgid "Through running Spike"
@@ -1412,9 +1635,6 @@ msgstr ""
 msgid "Traffic"
 msgstr ""
 
-msgid "Traffic capture"
-msgstr ""
-
 msgid "Traffic sessions"
 msgstr ""
 
@@ -1422,6 +1642,9 @@ msgid "Transaction"
 msgstr ""
 
 msgid "Transparent gateway"
+msgstr ""
+
+msgid "Troubleshooting"
 msgstr ""
 
 msgid "Type"
@@ -1469,6 +1692,9 @@ msgstr ""
 msgid "Uninstall"
 msgstr ""
 
+msgid "Uninstall module"
+msgstr ""
+
 msgid "Unknown"
 msgstr ""
 
@@ -1476,6 +1702,15 @@ msgid "Unmanaged"
 msgstr ""
 
 msgid "Unnamed device"
+msgstr ""
+
+msgid "Unpin"
+msgstr ""
+
+msgid "Unsaved changes"
+msgstr ""
+
+msgid "Unsaved changes · draft checked"
 msgstr ""
 
 msgid "Update"
@@ -1496,9 +1731,6 @@ msgstr ""
 msgid "Upload"
 msgstr ""
 
-msgid "Upload rate"
-msgstr ""
-
 msgid "Uptime"
 msgstr ""
 
@@ -1508,13 +1740,22 @@ msgstr ""
 msgid "Use key=value syntax."
 msgstr ""
 
+msgid "Use only when another process writes Profile files in incomplete steps."
+msgstr ""
+
 msgid "Validate profile before start"
+msgstr ""
+
+msgid "Validate the current draft before saving. Saving replaces the file and applies it immediately."
 msgstr ""
 
 msgid "Value"
 msgstr ""
 
-msgid "Version"
+msgid "View activity"
+msgstr ""
+
+msgid "View events"
 msgstr ""
 
 msgid "Warning"
@@ -1572,9 +1813,6 @@ msgid "message, target or field"
 msgstr ""
 
 msgid "new-name.conf"
-msgstr ""
-
-msgid "none: explicit proxy only (clients must set HTTP/SOCKS to this node). tun: transparent gateway — LAN clients set this node as default gateway and DNS. tproxy: managed nft TPROXY. TUN and TPROXY cannot be combined. Stop OpenClash/Clash before enabling TUN."
 msgstr ""
 
 msgid "policy, group or chain"
