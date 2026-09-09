@@ -971,7 +971,7 @@ json_file_or_null() {
 }
 
 preflight_operation() {
-	local candidate ok=true capture_file
+	local candidate ok=true capture_file failed_step=""
 	prepare_dirs
 	if lock_is_live; then
 		printf '%s\n' '{"ok":false,"busy":true,"error":"another Spike transition is active"}'
@@ -983,16 +983,20 @@ preflight_operation() {
 	candidate="$operation_dir/candidate.conf"
 	if ! render_candidate "$candidate"; then
 		ok=false
+		failed_step=render
 	elif ! check_candidate "$candidate"; then
 		ok=false
+		failed_step=check
 	elif ! capture_plan_candidate "$candidate"; then
 		ok=false
+		failed_step=capture
 	elif ! doctor_candidate "$candidate"; then
 		ok=false
+		failed_step=doctor
 	fi
 	capture_file="$operation_dir/capture-plan.json"
 	[ -s "$capture_file" ] || capture_file="$operation_dir/tproxy-plan.json"
-	printf '{"ok":%s,"check":' "$ok"
+	printf '{"ok":%s,"failed_step":"%s","check":' "$ok" "$failed_step"
 	json_file_or_null "$operation_dir/check.json"
 	printf ',"capture":'
 	if [ -s "$capture_file" ]; then

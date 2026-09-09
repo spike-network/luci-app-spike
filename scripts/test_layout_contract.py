@@ -105,5 +105,7 @@ assert "font-size: clamp(" not in css
 assert "spike-more-actions" in status
 assert "table-layout: fixed" in css
 assert "min-width: 760px" not in css
+assert ".spike-preflight-grid" in css
+assert ".spike-events-table td::before" in css
 
 print("ok  layout contract")

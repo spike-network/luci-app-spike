@@ -11,4 +11,7 @@ assert "callEvents" in tools and "events: function" in tools
 for field in ("category", "severity", "summary", "action"):
     assert field in view
 assert "event.kind !== 'log'" in view
+assert "spike-events-table" in view
+assert "No action required" in view
+assert "event.details || event.context || event.data" in view
 print("event center contract tests passed")

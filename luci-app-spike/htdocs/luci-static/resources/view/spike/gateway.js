@@ -7,7 +7,70 @@
 'require tools.spike as spike';
 
 function output(value) {
-	return E('pre', { 'class': 'spike-output' }, JSON.stringify(value, null, 2));
+	return E('details', { 'class': 'spike-technical-details' }, [
+		E('summary', _('Technical details')),
+		E('pre', { 'class': 'spike-output' }, JSON.stringify(value, null, 2))
+	]);
+}
+
+function preflightFacts(value) {
+	if (!value || typeof value !== 'object')
+		return [];
+	return Object.entries(value)
+		.filter(([ key, item ]) => key !== 'ok' && key !== 'error' && ['string', 'number', 'boolean'].includes(typeof item))
+		.slice(0, 4)
+		.map(([ key, item ]) => E('li', [
+			E('span', key.replace(/_/g, ' ')),
+			E('strong', String(item))
+		]));
+}
+
+function preflightStep(title, value, state) {
+	const missing = state === 'not-run';
+	const ok = state === 'passed';
+	const facts = preflightFacts(value);
+	return E('div', { 'class': 'spike-preflight-step ' + (missing ? 'is-muted' : ok ? 'is-good' : 'is-bad') }, [
+		E('div', { 'class': 'spike-preflight-step-head' }, [
+			E('h4', title),
+			E('span', missing ? _('Not run') : ok ? _('Passed') : _('Needs attention'))
+		]),
+		value?.error ? E('p', value.error) : '',
+		facts.length ? E('ul', facts) : E('p', missing ? _('This step was not reached.') : _('No additional summary was reported.'))
+	]);
+}
+
+function preflightState(step, report) {
+	if (report?.ok === true)
+		return 'passed';
+	const order = ['check', 'capture', 'doctor'];
+	const failed = report?.failed_step === 'render' ? 'check' : report?.failed_step;
+	if (order.includes(failed)) {
+		if (order.indexOf(step) < order.indexOf(failed))
+			return 'passed';
+		if (step === failed)
+			return 'failed';
+		return 'not-run';
+	}
+	const value = report?.[step];
+	return value == null ? 'not-run' : value.ok === false || value.error ? 'failed' : 'passed';
+}
+
+function renderPreflight(report) {
+	const ok = report?.ok === true;
+	return E('div', { 'class': 'spike-preflight-result' }, [
+		E('div', { 'class': 'alert-message ' + (ok ? 'success' : 'warning') }, [
+			E('strong', ok ? _('Preflight passed') : _('Preflight needs attention')),
+			E('p', ok
+				? _('The staged gateway configuration is ready to apply.')
+				: (report?.error || _('Review the failed or incomplete step before applying.')))
+		]),
+		E('div', { 'class': 'spike-preflight-grid' }, [
+			preflightStep(_('Profile validation'), report?.check, preflightState('check', report)),
+			preflightStep(_('Capture plan'), report?.capture, preflightState('capture', report)),
+			preflightStep(_('Host prerequisites'), report?.doctor, preflightState('doctor', report))
+		]),
+		output(report)
+	]);
 }
 
 const GATEWAY_RECIPES = {
@@ -194,7 +257,7 @@ return view.extend({
 		const result = document.getElementById('spike-gateway-result');
 		result.replaceChildren(E('p', _('Running preflight…')));
 		return this.map.save().then(() => spike.gatewayPreflight()).then((report) => {
-			result.replaceChildren(output(report));
+			result.replaceChildren(renderPreflight(report));
 		});
 	},
 

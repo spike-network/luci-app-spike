@@ -8,12 +8,27 @@ function eventText(event) {
 }
 
 function eventRow(event) {
+	const occurred = event.occurred_at_unix_ms
+		? new Date(event.occurred_at_unix_ms).toLocaleString()
+		: '—';
+	const technical = event.details || event.context || event.data;
 	return E('tr', { 'class': 'spike-event-' + (event.severity || 'info') }, [
-		E('td', new Date(event.occurred_at_unix_ms || 0).toLocaleString()),
-		E('td', event.severity || 'info'),
-		E('td', event.category || 'runtime'),
-		E('td', [ E('strong', event.summary || event.kind), E('br'), E('code', event.kind) ]),
-		E('td', event.action?.label || '—')
+		E('td', { 'data-title': _('Time') }, occurred),
+		E('td', { 'data-title': _('Severity') },
+			E('span', { 'class': 'spike-status-pill ' + (event.severity === 'error' ? 'is-bad' : event.severity === 'warning' ? 'is-warn' : 'is-ok') }, event.severity || 'info')),
+		E('td', { 'data-title': _('Category') }, event.category || 'runtime'),
+		E('td', { 'data-title': _('Event') }, [
+			E('strong', event.summary || event.kind),
+			E('div', { 'class': 'spike-event-kind' }, event.kind || '—'),
+			technical ? E('details', { 'class': 'spike-event-details' }, [
+				E('summary', _('Details')),
+				E('pre', { 'class': 'spike-output' }, JSON.stringify(technical, null, 2))
+			]) : ''
+		]),
+		E('td', { 'data-title': _('Action') }, event.action ? [
+			E('strong', event.action.label || _('Recommended action')),
+			event.action.description ? E('div', { 'class': 'spike-event-action-note' }, event.action.description) : ''
+		] : E('span', { 'class': 'spike-event-action-note' }, _('No action required')))
 	]);
 }
 
@@ -42,7 +57,7 @@ return view.extend({
 					E('option', { 'value': 'error' }, _('Error'))
 				]) ])
 			]),
-			E('div', { 'class': 'table cbi-section' }, E('table', { 'class': 'table' }, [
+			E('div', { 'class': 'table cbi-section' }, E('table', { 'class': 'table spike-events-table' }, [
 				E('thead', E('tr', [ _('Time'), _('Severity'), _('Category'), _('Event'), _('Action') ].map((label) => E('th', label)))),
 				this.body
 			]))
