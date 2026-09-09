@@ -1,5 +1,7 @@
 'use strict';
 'require view';
+'require form';
+'require uci';
 'require poll';
 'require ui';
 'require tools.spike as spike';
@@ -10,31 +12,77 @@ function text(value) {
 
 function row(label, value) {
 	return E('tr', { 'class': 'tr' }, [
-		E('td', { 'class': 'td left', 'style': 'width:220px' }, [ text(label) ]),
+		E('td', { 'class': 'td left spike-kv-label' }, [ text(label) ]),
 		E('td', { 'class': 'td left' }, [ text(value) ])
 	]);
 }
 
 return view.extend({
+	handleSaveApply: function (ev, mode) {
+		return spike.handleSaveApply(this, ev, mode);
+	},
+
 	load: function () {
 		return Promise.all([
+			uci.load('spike'),
 			spike.coreStatus(),
 			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' }))
 		]);
 	},
 
 	render: function (data) {
-		const core = data[0] || {};
+		const core = data[1] || {};
 		this.core = core;
-		const operation = data[1] || { phase: 'idle', result: 'idle' };
+		const operation = data[2] || { phase: 'idle', result: 'idle' };
 		const transitioning = operation.result === 'running';
+		const m = new form.Map('spike');
+		const settings = m.section(
+			form.NamedSection,
+			'main',
+			'spike',
+			_('Core update settings'),
+			_('Choose which releases are allowed and how verified archives are downloaded.')
+		);
+		settings.addremove = false;
+
+		const coreChannel = settings.option(
+			form.ListValue,
+			'core_release_channel',
+			_('Core release channel'),
+			_('Controls which exact semantic versions may be installed. It does not update Core automatically.')
+		);
+		coreChannel.value('stable', _('Stable releases'));
+		coreChannel.value('beta', _('Stable and pre-release'));
+		coreChannel.value('manual', _('Any exact semantic version'));
+		coreChannel.default = 'stable';
+
+		const coreSource = settings.option(
+			form.ListValue,
+			'core_download_source',
+			_('Core download path'),
+			_('Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives.')
+		);
+		coreSource.value('direct', _('Direct GitHub'));
+		coreSource.value('spike', _('Through running Spike'));
+		coreSource.value('ghfast', _('ghfast public mirror'));
+		coreSource.default = 'direct';
+
+		const githubToken = settings.option(
+			form.Value,
+			'core_github_token',
+			_('GitHub token'),
+			_('Optional token for a private release repository. It is never returned by the API or written to operation logs.')
+		);
+		githubToken.password = true;
+		githubToken.datatype = 'and(minlength(1),maxlength(255))';
+
 		const versionInput = E('input', {
 			'id': 'spike-core-version',
 			'type': 'text',
 			'placeholder': '0.1.0-beta.1',
 			'disabled': transitioning ? '' : null
 		});
-		const table = E('table', { 'class': 'table spike-kv-table' }, [
+		const statusTable = E('table', { 'class': 'table spike-kv-table' }, [
 			row(_('Installed'), core.installed),
 			row(_('Architecture'), core.architecture),
 			row(_('Supported architecture'), core.supported ? _('Yes') : _('No')),
@@ -51,7 +99,7 @@ return view.extend({
 		]);
 		const operationBox = operation.phase === 'idle' ? '' : E('div', { 'class': 'cbi-section spike-operation-card' }, [
 			E('h3', _('Latest operation')),
-			E('table', { 'class': 'table' }, [
+			E('table', { 'class': 'table spike-kv-table' }, [
 				row(_('Operation ID'), operation.operation_id),
 				row(_('Action'), operation.action),
 				row(_('Phase'), operation.phase),
@@ -59,38 +107,57 @@ return view.extend({
 				row(_('Message'), operation.message)
 			])
 		]);
-		const body = E('div', { 'class': 'cbi-map' }, [
-			E('h2', _('Spike Core')),
-			E('div', { 'class': 'cbi-section' }, [ table ]),
-			E('div', { 'class': 'cbi-section' }, [
-				E('h3', _('Install release')),
-				E('p', [ text(_('Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary.')) ]),
-				core.api_compatible ? '' : E('p', { 'class': 'alert-message warning' },
-					_('The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features.')),
-				versionInput,
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-action important',
-					'disabled': transitioning || !core.supported ? '' : null,
-					'click': ui.createHandlerFn(this, 'handleInstall')
-				}, _('Download and install')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-negative important',
-					'disabled': transitioning || !core.rollback_available ? '' : null,
-					'click': ui.createHandlerFn(this, 'handleRollback')
-				}, _('Roll back Core'))
-			]),
-			operationBox
-		]);
-		spike.decorate(body, _('Binary lifecycle'));
-		if (transitioning) {
-			poll.add(() => spike.applyStatus(operation.operation_id || '').then((next) => {
-				if (next.result !== 'running')
-					location.reload();
-			}), 1);
-		}
-		return body;
+
+		return m.render().then((settingsNode) => {
+			const body = E('div', { 'class': 'cbi-map' }, [
+				spike.pageHeader(
+					_('Binary lifecycle'),
+					_('Spike Core'),
+					_('Inspect API compatibility, configure verified downloads, and replace or restore the Core binary.'),
+					[
+						spike.signal(core.installed || _('Not installed'), _('Installed')),
+						spike.signal(
+							core.api_compatible ? _('Compatible') : _('Needs attention'),
+							_('LuCI API'),
+							core.api_compatible ? 'is-good' : 'is-warn'
+						)
+					]
+				),
+				E('div', { 'class': 'cbi-section' }, [
+					E('h3', _('Current Core')),
+					statusTable
+				]),
+				settingsNode,
+				E('div', { 'class': 'cbi-section' }, [
+					E('h3', _('Install release')),
+					E('p', [ text(_('Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary.')) ]),
+					core.api_compatible ? '' : E('p', { 'class': 'alert-message warning' },
+						_('The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features.')),
+					E('div', { 'class': 'spike-action-row' }, [
+						versionInput,
+						E('button', {
+							'class': 'btn cbi-button-action important',
+							'disabled': transitioning || !core.supported ? '' : null,
+							'click': ui.createHandlerFn(this, 'handleInstall')
+						}, _('Download and install')),
+						E('button', {
+							'class': 'btn cbi-button-negative important',
+							'disabled': transitioning || !core.rollback_available ? '' : null,
+							'click': ui.createHandlerFn(this, 'handleRollback')
+						}, _('Roll back Core'))
+					])
+				]),
+				operationBox
+			]);
+			spike.decorate(body);
+			if (transitioning) {
+				poll.add(() => spike.applyStatus(operation.operation_id || '').then((next) => {
+					if (next.result !== 'running')
+						location.reload();
+				}), 1);
+			}
+			return body;
+		});
 	},
 
 	runOperation: function (promise) {
@@ -125,9 +192,5 @@ return view.extend({
 
 	handleRollback: function () {
 		return this.runOperation(spike.coreRollback());
-	},
-
-	handleSaveApply: null,
-	handleSave: null,
-	handleReset: null
+	}
 });
