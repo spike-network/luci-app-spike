@@ -935,9 +935,6 @@ msgstr "没有匹配当前筛选条件的运行事件。"
 msgid "No previous subscription version is available."
 msgstr "没有可用的上一版订阅。"
 
-msgid "No provider refresh tasks."
-msgstr "没有资源刷新任务。"
-
 msgid "No recoverable background tasks."
 msgstr "没有可恢复的后台任务。"
 
@@ -1967,6 +1964,9 @@ msgstr "未知规则"
 
 #~ msgid "No groups. Start Spike or wait until the Control API is up."
 #~ msgstr "没有策略组。请先启动 Spike，或等待 Control API 就绪。"
+
+#~ msgid "No provider refresh tasks."
+#~ msgstr "没有资源刷新任务。"
 
 #~ msgid "No successful apply baseline is available yet."
 #~ msgstr "暂无成功应用的配置基线。"

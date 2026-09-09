@@ -13,9 +13,13 @@ assert "providerRefreshIds" in tasks
 assert "rememberProviderRefresh" in tasks
 assert "tools.spike_tasks as taskState" in providers
 assert "taskState.rememberProviderRefresh(task.id)" in providers
+assert "this.taskBox.hidden = tasks.length === 0" in providers
+assert "spike-providers-table" in providers
 assert "spike.groupTestTasks(100)" in operations
 assert "spike.providerRefreshTask(id)" in operations
 assert "Background tasks" in operations
+assert "spike-operations-table" in operations
+assert "spike-task-table" in operations
 assert "Core-owned tests and refreshes continue" in operations
 assert "spike.groupTestTasks(100)" in groups
 assert "activeGroupTask" in groups

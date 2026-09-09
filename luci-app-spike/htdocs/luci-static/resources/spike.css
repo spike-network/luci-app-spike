@@ -1547,6 +1547,31 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table),
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table) tbody {
+    display: block;
+  }
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table) .table-titles {
+    display: none;
+  }
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table) tr:not(.table-titles) {
+    display: block;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--spike-line);
+  }
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table) td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+  .spike-app :is(.spike-providers-table, .spike-operations-table, .spike-task-table) td::before {
+    display: block;
+    margin-bottom: 0.1rem;
+    color: var(--spike-ink-soft);
+    content: attr(data-title);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .spike-app *,
