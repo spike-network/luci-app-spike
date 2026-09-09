@@ -15,6 +15,9 @@ assert "callCheckContent" in tools and "checkContent:" in tools
 assert "spike.checkContent(textarea.value)" in view
 assert "beforeunload" in view
 assert "editorDirty" in view
+assert "editorLoaded" in view
+assert "select.value !== this.editorName" in view
+assert "Profile unavailable" in view
 assert "Save and apply" in view
 rendered_body = view.split("const body = E('div', { 'class': 'cbi-map' }", 1)[1]
 assert rendered_body.index("editor,") < rendered_body.index("settingsNode")

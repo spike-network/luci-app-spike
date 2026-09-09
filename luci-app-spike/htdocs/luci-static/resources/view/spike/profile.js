@@ -26,6 +26,7 @@ return view.extend({
 	},
 
 	render: function (data) {
+		this.editorLoaded = false;
 		const profiles = data[1]?.profiles || [];
 		const active = uci.get('spike', 'main', 'profile') || 'example.conf';
 		const subscriptionStatus = new Map((data[2]?.subscriptions || []).map((item) => [item.id, item]));
@@ -230,10 +231,15 @@ return view.extend({
 	},
 
 	setEditorBusy: function (busy) {
-		for (const id of ['spike-profile-text', 'spike-profile-select', 'spike-profile-check-button', 'spike-profile-save-button']) {
+		for (const id of ['spike-profile-text', 'spike-profile-select']) {
 			const node = document.getElementById(id);
 			if (node)
 				node.disabled = busy;
+		}
+		for (const id of ['spike-profile-check-button', 'spike-profile-save-button']) {
+			const node = document.getElementById(id);
+			if (node)
+				node.disabled = busy || !this.editorLoaded;
 		}
 	},
 
@@ -258,27 +264,48 @@ return view.extend({
 	},
 
 	loadEditor: function (name) {
+		this.editorLoaded = false;
 		this.setEditorBusy(true);
 		this.setEditorState(_('Loading profile…'));
 		return spike.readProfile(name).then((result) => {
-			if (notifyError(result, _('Unable to read profile')))
+			if (notifyError(result, _('Unable to read profile'))) {
+				const textarea = document.getElementById('spike-profile-text');
+				if (textarea)
+					textarea.value = '';
+				this.editorName = null;
+				this.editorOriginal = '';
+				this.editorDirty = false;
+				this.setEditorState(_('Profile unavailable'), 'is-bad');
 				return;
+			}
 			const textarea = document.getElementById('spike-profile-text');
 			if (textarea)
 				textarea.value = result.content || '';
 			this.editorName = result.name || name;
 			this.editorOriginal = result.content || '';
 			this.editorDirty = false;
+			this.editorLoaded = true;
 			this.setEditorState(_('Saved file loaded'), 'is-good');
 			const check = document.getElementById('spike-profile-check');
 			if (check)
 				check.hidden = true;
+		}).catch((error) => {
+			const textarea = document.getElementById('spike-profile-text');
+			if (textarea)
+				textarea.value = '';
+			this.editorName = null;
+			this.editorOriginal = '';
+			this.editorDirty = false;
+			this.setEditorState(_('Profile unavailable'), 'is-bad');
+			ui.addNotification(null, E('p', error.message || String(error)), 'danger');
 		}).finally(() => this.setEditorBusy(false));
 	},
 
 	handleSaveEditor: function () {
 		const select = document.getElementById('spike-profile-select');
 		const textarea = document.getElementById('spike-profile-text');
+		if (!this.editorLoaded || !select || select.value !== this.editorName)
+			return ui.addNotification(null, E('p', _('Load the selected Profile before saving.')), 'warning');
 		this.setEditorBusy(true);
 		this.setEditorState(_('Saving and applying…'));
 		return spike.writeProfile(select.value, textarea.value).then((result) => {
