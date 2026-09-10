@@ -220,6 +220,9 @@ msgstr "清除覆盖"
 msgid "Clear service log file"
 msgstr "清空服务日志文件"
 
+msgid "Click to resume automatic selection"
+msgstr "点击恢复自动选择"
+
 msgid "Client"
 msgstr "客户端"
 
@@ -702,6 +705,9 @@ msgstr "仅用于设备清单关联；路由按源 IP/CIDR 匹配。"
 msgid "JSON"
 msgstr "JSON"
 
+msgid "Keep on top"
+msgstr "置顶"
+
 msgid "Keyword"
 msgstr "关键字"
 
@@ -992,6 +998,9 @@ msgstr "离线"
 msgid "Oldest first"
 msgstr "最早在前"
 
+msgid "On top"
+msgstr "已置顶"
+
 msgid "One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement."
 msgstr "统一事务锁协调 UCI 应用、运行时生命周期、Profile 变更和 Core 替换。"
 
@@ -1061,11 +1070,8 @@ msgstr "永久删除此路由器上保存的生命周期日志吗？"
 msgid "Phase"
 msgstr "阶段"
 
-msgid "Pin"
-msgstr "置顶"
-
-msgid "Pinned"
-msgstr "已置顶"
+msgid "Pinned route"
+msgstr "已固定"
 
 msgid "Policies"
 msgstr "策略"
@@ -1244,6 +1250,9 @@ msgstr "移除 %s 并重新加载活动 Profile 吗？"
 msgid "Remove all cached DNS answers from the running Core?"
 msgstr "移除当前 Core 中缓存的全部 DNS 应答吗？"
 
+msgid "Remove from top"
+msgstr "取消置顶"
+
 #, javascript-format
 msgid "Replace %s with its previous downloaded version and apply it?"
 msgstr "用上一次下载的版本替换 %s 并应用吗？"
@@ -1278,6 +1287,12 @@ msgstr "结果"
 
 msgid "Results"
 msgstr "结果"
+
+msgid "Resume automatic"
+msgstr "恢复自动"
+
+msgid "Resume automatic selection"
+msgstr "恢复自动选择"
 
 msgid "Retrying in order"
 msgstr "按顺序重试"
@@ -1437,6 +1452,9 @@ msgstr "已选择"
 
 msgid "Selected manually"
 msgstr "手动选择"
+
+msgid "Selection changed, but status refresh failed"
+msgstr "选择已变更，但状态刷新失败"
 
 msgid "Service"
 msgstr "服务"
@@ -1744,9 +1762,6 @@ msgstr "未托管"
 msgid "Unnamed device"
 msgstr "未命名设备"
 
-msgid "Unpin"
-msgstr "取消置顶"
-
 msgid "Unsaved changes"
 msgstr "有未保存的更改"
 
@@ -2034,6 +2049,12 @@ msgstr "未知规则"
 #~ msgid "Pending changes"
 #~ msgstr "待应用变更"
 
+#~ msgid "Pin"
+#~ msgstr "置顶"
+
+#~ msgid "Pinned"
+#~ msgstr "已置顶"
+
 #~ msgid "Profile"
 #~ msgstr "配置"
 
@@ -2112,6 +2133,9 @@ msgstr "未知规则"
 
 #~ msgid "Unable to save profile"
 #~ msgstr "无法保存配置"
+
+#~ msgid "Unpin"
+#~ msgstr "取消置顶"
 
 #~ msgid "Upload rate"
 #~ msgstr "上传速率"

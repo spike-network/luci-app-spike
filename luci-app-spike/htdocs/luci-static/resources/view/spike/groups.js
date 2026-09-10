@@ -48,6 +48,22 @@ function selectedMember(group) {
   return String(group?.override_member || group?.selected || "").trim();
 }
 
+function automaticGroup(kind) {
+  return ["url-test", "fallback", "smart"].includes(String(kind || "").toLowerCase());
+}
+
+function groupMemberAction(group, member) {
+  const kind = String(group?.kind || "").toLowerCase();
+  if (!["select", "other", "url-test", "fallback", "smart"].includes(kind)) return "none";
+  if (automaticGroup(kind) && group?.override_member === member) return "auto";
+  if (!automaticGroup(kind) && group?.selected === member) return "none";
+  return "select";
+}
+
+function pinIcon() {
+  return E("span", { class: "spike-pin-icon", "aria-hidden": "true" });
+}
+
 function selectionBasisLabel(basis) {
   return (
     {
@@ -214,6 +230,7 @@ return view.extend({
     this.tasks = data[1]?.tasks || [];
     this.testTargets = new Map();
     this.submittingTests = new Set();
+    this.submittingSelections = new Set();
     this.taskNamespace = String(data[1]?.task_namespace || "");
     this.taskRefresh = null;
     this.taskMonitorFailed = false;
@@ -352,6 +369,8 @@ return view.extend({
       members.forEach((member) => {
         const info = (group.member_info || []).find((item) => item.name === member);
         const selected = group.selected === member || group.override_member === member;
+        const overridden = group.override_member === member;
+        const action = groupMemberAction(group, member);
         const result = taskResults.get(group.name + "\0" + member);
         const type = info ? (info.udp ? "%s/UDP".format(info.type) : info.type) : "—";
         const latency = E("button", {
@@ -374,31 +393,36 @@ return view.extend({
           E(
             "div",
             {
-              class: "spike-member-row%s".format(selected ? " is-selected" : ""),
+              class: "spike-member-row%s%s%s".format(
+                selected ? " is-selected" : "",
+                overridden ? " is-overridden" : "",
+                action !== "none" ? " is-actionable" : "",
+              ),
               "data-group": group.name,
               "data-member": member,
-              role: "button",
-              tabindex: "0",
-              "aria-label": _("Select") + ": " + member,
-              "aria-pressed": selected ? "true" : "false",
-              click: (ev) =>
-                ev.currentTarget.classList.contains("is-selected")
-                  ? null
-                  : this.handleSelect(group.name, member),
+              role: action !== "none" ? "button" : null,
+              tabindex: action !== "none" ? "0" : null,
+              "aria-label": overridden ? _("Resume automatic selection") : _("Select") + ": " + member,
+              "aria-pressed": action !== "none" ? (selected ? "true" : "false") : null,
+              title: overridden ? _("Click to resume automatic selection") : null,
+              click: () => this.handleMember(group.name, member),
               keydown: (ev) => {
-                if (
-                  ev.target !== ev.currentTarget ||
-                  ev.currentTarget.classList.contains("is-selected")
-                )
-                  return;
+                if (ev.target !== ev.currentTarget) return;
                 if (ev.key !== "Enter" && ev.key !== " ") return;
                 ev.preventDefault();
-                return this.handleSelect(group.name, member);
+                return this.handleMember(group.name, member);
               },
             },
             [
               E("div", { class: "spike-member-choice" }, [
-                E("strong", { class: "spike-member-name", title: member }, member),
+                E("div", { class: "spike-member-name-line" }, [
+                  E(
+                    "span",
+                    { class: "spike-member-selection-marker", "aria-hidden": "true" },
+                    overridden ? pinIcon() : "",
+                  ),
+                  E("strong", { class: "spike-member-name", title: member }, member),
+                ]),
                 E("div", { class: "spike-member-meta" }, [
                   E("span", { class: "spike-member-type" }, type),
                 ]),
@@ -414,15 +438,36 @@ return view.extend({
         type: "button",
         class: "spike-group-pin%s".format(pinned ? " is-pinned" : ""),
         "data-group": group.name,
-        title: pinned ? _("Unpin") : _("Pin"),
-        "aria-label": pinned ? _("Unpin") : _("Pin"),
+        title: pinned ? _("Remove from top") : _("Keep on top"),
+        "aria-label": pinned ? _("Remove from top") : _("Keep on top"),
         "aria-pressed": pinned ? "true" : "false",
         click: (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
           this.togglePinned(group.name);
         },
-      }, pinned ? _("Pinned") : _("Pin"));
+      }, pinned ? _("On top") : _("Keep on top"));
+      const overrideBadge = E(
+        "span",
+        {
+          class: "spike-selected-pill spike-override-pill",
+          hidden: group.override_member ? null : "",
+        },
+        [pinIcon(), E("span", _("Pinned route"))],
+      );
+      const resumeAuto = E("button", {
+        type: "button",
+        class: "spike-group-auto",
+        "data-group": group.name,
+        hidden: group.override_member ? null : "",
+        title: _("Resume automatic selection"),
+        "aria-label": _("Resume automatic selection"),
+        click: (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          return this.handleAuto(group.name);
+        },
+      }, "↺ " + _("Resume automatic"));
       const groupTest = E("button", {
         type: "button",
         class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
@@ -449,6 +494,7 @@ return view.extend({
               E("div", { class: "spike-group-title-line" }, [
                 E("h3", { title: group.name }, group.name),
                 E("span", { class: "spike-group-kind" }, group.kind || "—"),
+                overrideBadge,
                 group.hidden ? E("span", { class: "spike-selected-pill" }, _("hidden")) : "",
               ]),
               E("div", { class: "spike-group-meta" }, [
@@ -457,7 +503,7 @@ return view.extend({
                 E("small", _("%d members").format(members.length)),
               ]),
             ]),
-            E("div", { class: "spike-group-actions" }, [pinButton, groupTest]),
+            E("div", { class: "spike-group-actions" }, [resumeAuto, pinButton, groupTest]),
           ]),
           memberList,
         ],
@@ -507,8 +553,27 @@ return view.extend({
       if (row.dataset.group !== groupName) return;
       const selected =
         group.selected === row.dataset.member || group.override_member === row.dataset.member;
+      const overridden = group.override_member === row.dataset.member;
+      const action = groupMemberAction(group, row.dataset.member);
       row.classList.toggle("is-selected", selected);
-      row.setAttribute("aria-pressed", selected ? "true" : "false");
+      row.classList.toggle("is-overridden", overridden);
+      row.classList.toggle("is-actionable", action !== "none");
+      if (action === "none") {
+        row.removeAttribute("role");
+        row.removeAttribute("tabindex");
+        row.removeAttribute("aria-pressed");
+      } else {
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+        row.setAttribute("aria-pressed", selected ? "true" : "false");
+      }
+      row.setAttribute(
+        "aria-label",
+        overridden ? _("Resume automatic selection") : _("Select") + ": " + row.dataset.member,
+      );
+      row.title = overridden ? _("Click to resume automatic selection") : "";
+      const marker = row.querySelector(".spike-member-selection-marker");
+      if (marker) marker.replaceChildren(...(overridden ? [pinIcon()] : []));
     });
 
     const card = Array.from(this.groupBox.querySelectorAll(".spike-group-card")).find(
@@ -523,6 +588,10 @@ return view.extend({
     }
     const basisNode = card.querySelector(".spike-group-selection-basis");
     if (basisNode) basisNode.textContent = selectionBasisLabel(group.selection_basis);
+    const overrideBadge = card.querySelector(".spike-override-pill");
+    if (overrideBadge) overrideBadge.hidden = !group.override_member;
+    const resumeAuto = card.querySelector(".spike-group-auto");
+    if (resumeAuto) resumeAuto.hidden = !group.override_member;
   },
 
   refreshTasks: function () {
@@ -614,12 +683,90 @@ return view.extend({
     });
   },
 
-  handleSelect: function (group, member) {
-    return spike.groupSelect(group, member).then((result) => {
-      const err = spike.errorText(result);
-      if (err) return ui.addNotification(null, E("p", err), "danger");
-      return this.refreshGroups(group);
+  handleMember: function (groupName, member) {
+    if (this.submittingSelections.has(groupName)) return Promise.resolve();
+    const group = this.groups.find((candidate) => candidate.name === groupName);
+    const action = groupMemberAction(group, member);
+    if (action === "auto") return this.handleAuto(groupName);
+    if (action === "select") return this.handleSelect(groupName, member);
+    return Promise.resolve();
+  },
+
+  setSelectionBusy: function (groupName, busy) {
+    if (!this.groupBox) return;
+    this.groupBox.querySelectorAll(".spike-member-row").forEach((row) => {
+      if (row.dataset.group !== groupName) return;
+      row.classList.toggle("is-busy", busy);
+      row.setAttribute("aria-disabled", busy ? "true" : "false");
     });
+    const button = this.groupBox.querySelector(
+      '.spike-group-auto[data-group="%s"]'.format(CSS.escape(groupName)),
+    );
+    if (button) button.disabled = busy;
+  },
+
+  handleSelect: function (group, member) {
+    if (this.submittingSelections.has(group)) return Promise.resolve();
+    this.submittingSelections.add(group);
+    this.setSelectionBusy(group, true);
+    return spike
+      .groupSelect(group, member)
+      .then((result) => {
+        const err = spike.errorText(result);
+        if (err) return ui.addNotification(null, E("p", err), "danger");
+        const current = this.groups.find((candidate) => candidate.name === group);
+        if (current) {
+          current.selected = result?.member || member;
+          if (automaticGroup(current.kind)) {
+            current.override_member = result?.member || member;
+            current.selection_basis = "manual_override";
+          }
+          this.syncGroupSelection(group);
+        }
+        return this.refreshGroups(group).catch((error) =>
+          ui.addNotification(
+            null,
+            E("p", _("Selection changed, but status refresh failed") + ": " + String(error)),
+            "warning",
+          ),
+        );
+      })
+      .catch((error) => ui.addNotification(null, E("p", String(error)), "danger"))
+      .finally(() => {
+        this.submittingSelections.delete(group);
+        this.setSelectionBusy(group, false);
+      });
+  },
+
+  handleAuto: function (group) {
+    if (this.submittingSelections.has(group)) return Promise.resolve();
+    this.submittingSelections.add(group);
+    this.setSelectionBusy(group, true);
+    return spike
+      .groupAuto(group)
+      .then((result) => {
+        const err = spike.errorText(result);
+        if (err) return ui.addNotification(null, E("p", err), "danger");
+        const current = this.groups.find((candidate) => candidate.name === group);
+        if (current) {
+          current.override_member = null;
+          current.selected = result?.member || current.selected;
+          current.selection_basis = null;
+          this.syncGroupSelection(group);
+        }
+        return this.refreshGroups(group).catch((error) =>
+          ui.addNotification(
+            null,
+            E("p", _("Selection changed, but status refresh failed") + ": " + String(error)),
+            "warning",
+          ),
+        );
+      })
+      .catch((error) => ui.addNotification(null, E("p", String(error)), "danger"))
+      .finally(() => {
+        this.submittingSelections.delete(group);
+        this.setSelectionBusy(group, false);
+      });
   },
 
   handleTest: function (group, member) {

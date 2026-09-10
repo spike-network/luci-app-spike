@@ -620,7 +620,7 @@ const methods = {
 			const member = req_args(request).member;
 			if (!group || !member)
 				return { ok: false, error: 'group and member are required' };
-			return ctl_json('group select ' + quote(group) + ' ' + quote(member));
+			return ctl_json('group select ' + quote(group) + ' ' + quote(member) + ' --keep-active');
 		}
 	},
 
@@ -630,7 +630,7 @@ const methods = {
 			const group = req_args(request).group;
 			if (!group)
 				return { ok: false, error: 'group is required' };
-			return ctl_json('group auto ' + quote(group));
+			return ctl_json('group auto ' + quote(group) + ' --keep-active');
 		}
 	},
 

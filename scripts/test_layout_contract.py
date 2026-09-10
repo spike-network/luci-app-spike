@@ -55,12 +55,12 @@ assert "margin-right:8px" not in diagnostics
 assert 'class: "spike-group-list"' in groups
 assert "spike-group-search" in groups
 assert 'class: "spike-member-list"' in groups
-assert 'class: "spike-member-row%s"' in groups
+assert 'class: "spike-member-row%s%s%s"' in groups
 assert 'class: "spike-member-choice"' in groups
-assert 'role: "button"' in groups
-assert 'tabindex: "0"' in groups
+assert 'role: action !== "none" ? "button" : null' in groups
+assert 'tabindex: action !== "none" ? "0" : null' in groups
 assert "ev.target !== ev.currentTarget" in groups
-assert 'ev.currentTarget.classList.contains("is-selected")' in groups
+assert "groupMemberAction" in groups
 assert "ev.stopPropagation()" in groups
 assert "disabled: selected" not in groups
 assert 'class: "spike-member-latency"' in groups
@@ -69,7 +69,11 @@ assert "PINNED_GROUPS_KEY" in groups
 assert "togglePinned" in groups
 assert 'activeTask ? _("Cancel") : _("Test all")' in groups
 assert "this.taskBox" not in groups
-assert "handleAuto" not in groups
+assert "handleAuto" in groups
+assert ".groupAuto(group)" in groups
+assert "overridden ? pinIcon()" in groups
+assert '_("Resume automatic selection")' in groups
+assert '_("Keep on top")' in groups
 assert "if (resultsChanged) this.renderGroups()" not in groups
 assert "this.syncTestState()" in groups
 assert "this.syncGroupSelection(groupName)" in groups
@@ -82,7 +86,7 @@ assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in two_column_member_g
 assert "grid-template-columns: minmax(0, 1fr)" in single_column_member_grid
 assert "flex-direction: column" in css
 assert ".spike-member-choice" in css
-assert ".spike-member-row:not(.is-selected):hover" in css
+assert ".spike-member-row.is-actionable:hover" in css
 assert "box-shadow: inset 2px 0 0 var(--spike-cyan)" in css
 assert ".spike-member-latency.is-testing" in css
 assert ".spike-member-row:hover .spike-member-latency.is-empty" in css

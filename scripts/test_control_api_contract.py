@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'scripts/fixtures/control-api-v1.json'
 CLI = ROOT / 'spike/files/spike-api'
 CONNECTIONS = ROOT / 'luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js'
+RPC = ROOT / 'luci-app-spike/root/usr/share/rpcd/ucode/luci.spike'
 
 
 def main():
@@ -26,6 +27,9 @@ def main():
     assert required <= contract['features'].keys()
     assert 'Spike-Control-Api-Version:1' in CLI.read_text()
     assert 'row.decision_trace' in CONNECTIONS.read_text()
+    rpc = RPC.read_text()
+    assert "group select ' + quote(group) + ' ' + quote(member) + ' --keep-active'" in rpc
+    assert "group auto ' + quote(group) + ' --keep-active'" in rpc
 
 
 if __name__ == '__main__':
