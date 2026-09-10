@@ -607,6 +607,15 @@ save_active_state() {
 	mv "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$" "$ACTIVE_SOURCE_FINGERPRINT"
 }
 
+record_active_state() {
+	local fingerprint="$1"
+	if save_active_state "$fingerprint"; then
+		return 0
+	fi
+	fail_operation "Recording the active configuration failed"
+	return 1
+}
+
 restore_active_files() {
 	local tmp
 	[ -f "$ACTIVE_UCI" ] || return 1
@@ -760,6 +769,7 @@ run_profile_delete() {
 }
 
 rollback() {
+	local bearer
 	write_state "rolling_back" "running" "Restoring the last known good configuration" "$runtime_change_kind"
 	restore_active_files || return 1
 	restore_profile_target || return 1
@@ -774,8 +784,15 @@ rollback() {
 			wait_stopped 20 || return 1
 		fi
 		;;
-	reload|none)
-		# A failed reload retains the old immutable runtime snapshot.
+	reload)
+		# Reloading the restored file is harmless when Core retained the old
+		# snapshot, and required when persistence failed after a successful reload.
+		if [ "$was_running" -eq 1 ]; then
+			bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
+			hot_reload "$bearer" || return 1
+		fi
+		;;
+	none)
 		;;
 	esac
 }
@@ -1292,7 +1309,7 @@ run_operation() {
 	case "$action" in
 	none)
 		write_state "committing" "running" "Recording the active configuration" "none"
-		save_active_state "$candidate_fingerprint"
+		record_active_state "$candidate_fingerprint" || return
 		write_state "committed" "succeeded" "Configuration is already active" "none"
 		;;
 	stop)
@@ -1306,7 +1323,7 @@ run_operation() {
 			fail_operation "Spike did not stop before the deadline"
 			return
 		}
-		save_active_state "$candidate_fingerprint"
+		record_active_state "$candidate_fingerprint" || return
 		write_state "committed" "succeeded" "Spike is stopped" "stop"
 		;;
 	start)
@@ -1330,7 +1347,7 @@ run_operation() {
 			fail_operation "$wait_ready_error"
 			return
 		}
-		save_active_state "$candidate_fingerprint"
+		record_active_state "$candidate_fingerprint" || return
 		write_state "committed" "succeeded" "The candidate configuration is active" "start"
 		;;
 	restart)
@@ -1363,7 +1380,7 @@ run_operation() {
 			fail_operation "$wait_ready_error"
 			return
 		}
-		save_active_state "$candidate_fingerprint"
+		record_active_state "$candidate_fingerprint" || return
 		write_state "committed" "succeeded" "The candidate configuration is active" "restart"
 		;;
 	reload)
@@ -1413,7 +1430,7 @@ run_operation() {
 				return
 			}
 		fi
-		save_active_state "$candidate_fingerprint"
+		record_active_state "$candidate_fingerprint" || return
 		write_state "committed" "succeeded" "The candidate configuration is active" "$runtime_change_kind"
 		;;
 	*)
