@@ -111,16 +111,22 @@ msgstr ""
 msgid "Any exact semantic version"
 msgstr ""
 
-msgid "Apply Profile changes"
+msgid "Applied"
 msgstr ""
 
-msgid "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process."
+msgid "Apply configuration"
+msgstr ""
+
+msgid "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
 msgstr ""
 
 msgid "Apply policy"
 msgstr ""
 
 msgid "Apply readiness timeout"
+msgstr ""
+
+msgid "Apply required"
 msgstr ""
 
 msgid "Apply the current settings once to establish a known-good baseline."
@@ -234,6 +240,9 @@ msgstr ""
 msgid "Configuration pending"
 msgstr ""
 
+msgid "Configuration status unavailable"
+msgstr ""
+
 msgid "Configure service startup, explicit proxy listeners, logging, and advanced runtime behavior."
 msgstr ""
 
@@ -288,6 +297,9 @@ msgstr ""
 msgid "Created / rebuilt / evicted"
 msgstr ""
 
+msgid "Current"
+msgstr ""
+
 msgid "Current Core"
 msgstr ""
 
@@ -338,9 +350,6 @@ msgid "Delete log"
 msgstr ""
 
 msgid "Delete profile"
-msgstr ""
-
-msgid "Desired UCI"
 msgstr ""
 
 msgid "Detail"
@@ -844,6 +853,9 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
+msgid "Modified"
+msgstr ""
+
 msgid "Modules"
 msgstr ""
 
@@ -982,6 +994,9 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+msgid "Open Profile"
+msgstr ""
+
 msgid "Open policy groups"
 msgstr ""
 
@@ -1103,6 +1118,9 @@ msgid "Profile save failed"
 msgstr ""
 
 msgid "Profile saved and applied."
+msgstr ""
+
+msgid "Profile source"
 msgstr ""
 
 msgid "Profile unavailable"
@@ -1258,6 +1276,9 @@ msgid "Retrying in order"
 msgstr ""
 
 msgid "Reuse / miss"
+msgstr ""
+
+msgid "Review Profile"
 msgstr ""
 
 msgid "Review settings"
@@ -1594,6 +1615,9 @@ msgid "Text"
 msgstr ""
 
 msgid "Text match"
+msgstr ""
+
+msgid "The active Profile dependencies could not be inspected."
 msgstr ""
 
 msgid "The beta channel does not accept build metadata."
