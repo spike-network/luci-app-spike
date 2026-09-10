@@ -43,11 +43,25 @@ function diffTable(changes) {
     E("tr", { class: "tr table-titles" }, [
       E("th", { class: "th left" }, [safeNode(_("Field"))]),
       E("th", { class: "th left" }, [safeNode(_("Last applied"))]),
-      E("th", { class: "th left" }, [safeNode(_("Desired UCI"))]),
+      E("th", { class: "th left" }, [safeNode(_("Current"))]),
     ]),
   ]);
   changes.forEach((change, index) => {
-    let after = change.after;
+    const sourceLabels = {
+      unknown: _("Unknown"),
+      "apply required": _("Apply required"),
+      applied: _("Applied"),
+      modified: _("Modified"),
+    };
+    const field = change.field === "profile_source"
+      ? _("Profile source")
+      : (change.field || "").replace(/_/g, " ");
+    const before = change.field === "profile_source"
+      ? sourceLabels[change.before] || change.before
+      : change.before;
+    let after = change.field === "profile_source"
+      ? sourceLabels[change.after] || change.after
+      : change.after;
     if (change.sensitive && change.before === change.after)
       after = "%s (%s)".format(after, _("changed"));
     table.appendChild(
@@ -56,9 +70,9 @@ function diffTable(changes) {
         { class: index % 2 ? "tr cbi-rowstyle-2" : "tr cbi-rowstyle-1" },
         [
           E("td", { class: "td left" }, [
-            safeNode((change.field || "").replace(/_/g, " ")),
+            safeNode(field),
           ]),
-          E("td", { class: "td left" }, [safeNode(change.before)]),
+          E("td", { class: "td left" }, [safeNode(before)]),
           E("td", { class: "td left" }, [safeNode(after)]),
         ],
       ),
@@ -195,7 +209,15 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
       ]),
     );
   }
-  if (configDiff?.baseline_available === false) {
+  if (configDiff?.source_error) {
+    items.push(
+      E("li", { class: "is-warning" }, [
+        E("strong", _("Configuration status unavailable")),
+        E("span", _("The active Profile dependencies could not be inspected.")),
+        navLink("troubleshooting/operations", _("View activity")),
+      ]),
+    );
+  } else if (configDiff?.baseline_available === false) {
     items.push(
       E("li", { class: "is-warning" }, [
         E("strong", _("No applied baseline")),
@@ -203,6 +225,7 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
       ]),
     );
   } else if (configDiff && configDiff.in_sync === false) {
+    const sourcePending = configDiff.changes?.some((change) => change.field === "profile_source");
     items.push(
       E("li", { class: "is-warning" }, [
         E("strong", _("Configuration pending")),
@@ -210,7 +233,10 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
           "span",
           _("%d change(s) have not been applied.").format(configDiff.changes?.length || 0),
         ),
-        navLink("settings/config", _("Review settings")),
+        navLink(
+          sourcePending ? "resources/profile" : "settings/config",
+          sourcePending ? _("Review Profile") : _("Review settings"),
+        ),
       ]),
     );
   }
@@ -400,8 +426,8 @@ return view.extend({
             actionButton.call(
               this,
               "btn-reload",
-              _("Apply Profile changes"),
-              "handleReload",
+              _("Apply configuration"),
+              "handleApplyConfiguration",
               "cbi-button-apply",
               transitioning || !running,
             ),
@@ -427,7 +453,7 @@ return view.extend({
             "p",
             { class: "spike-control-note" },
             _(
-              "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process.",
+              "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process.",
             ),
           ),
         ]),
@@ -477,6 +503,7 @@ return view.extend({
     );
 
     if (configDiff?.changes?.length) {
+      const sourcePending = configDiff.changes.some((change) => change.field === "profile_source");
       body.appendChild(
         E("section", { class: "cbi-section spike-config-state" }, [
           E("div", { class: "spike-section-heading" }, [
@@ -484,7 +511,10 @@ return view.extend({
               E("h3", _("Pending configuration")),
               E("p", _("Review the values that differ from the last successful apply.")),
             ]),
-            navLink("settings/config", _("Open settings")),
+            navLink(
+              sourcePending ? "resources/profile" : "settings/config",
+              sourcePending ? _("Open Profile") : _("Open settings"),
+            ),
           ]),
           diffTable(configDiff.changes),
         ]),
@@ -667,7 +697,7 @@ return view.extend({
     return this.runTransition("restart");
   },
 
-  handleReload: function () {
+  handleApplyConfiguration: function () {
     return this.runTransition("reload");
   },
 

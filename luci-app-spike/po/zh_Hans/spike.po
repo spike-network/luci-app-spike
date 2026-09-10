@@ -118,17 +118,23 @@ msgstr "全部状态"
 msgid "Any exact semantic version"
 msgstr "任意精确语义版本"
 
-msgid "Apply Profile changes"
-msgstr "应用 Profile 变更"
+msgid "Applied"
+msgstr "已应用"
 
-msgid "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process."
-msgstr "应用 Profile 变更时会尽量热加载，并在必要时自动重启；重启服务则始终重新创建进程。"
+msgid "Apply configuration"
+msgstr "应用配置"
+
+msgid "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
+msgstr "应用配置会根据当前 Profile 和已保存的 LuCI 选项生成并校验 effective.conf，然后热重载 Spike；必要时会自动重启。重启服务始终会重新创建进程。"
 
 msgid "Apply policy"
 msgstr "应用策略"
 
 msgid "Apply readiness timeout"
 msgstr "应用就绪超时"
+
+msgid "Apply required"
+msgstr "需要应用"
 
 msgid "Apply the current settings once to establish a known-good baseline."
 msgstr "应用一次当前设置以建立已知可用的基线。"
@@ -241,6 +247,9 @@ msgstr "配置"
 msgid "Configuration pending"
 msgstr "配置待应用"
 
+msgid "Configuration status unavailable"
+msgstr "无法获取配置状态"
+
 msgid "Configure service startup, explicit proxy listeners, logging, and advanced runtime behavior."
 msgstr "配置服务启动、显式代理监听、日志和高级运行行为。"
 
@@ -295,6 +304,9 @@ msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续�
 msgid "Created / rebuilt / evicted"
 msgstr "创建 / 重建 / 淘汰"
 
+msgid "Current"
+msgstr "当前值"
+
 msgid "Current Core"
 msgstr "当前 Core"
 
@@ -346,9 +358,6 @@ msgstr "删除日志"
 
 msgid "Delete profile"
 msgstr "删除配置"
-
-msgid "Desired UCI"
-msgstr "待应用 UCI"
 
 msgid "Detail"
 msgstr "详情"
@@ -851,6 +860,9 @@ msgstr "混合端口"
 msgid "Mode"
 msgstr "模式"
 
+msgid "Modified"
+msgstr "已修改"
+
 msgid "Modules"
 msgstr "模块"
 
@@ -989,6 +1001,9 @@ msgstr "在线"
 msgid "Open"
 msgstr "打开"
 
+msgid "Open Profile"
+msgstr "打开 Profile"
+
 msgid "Open policy groups"
 msgstr "打开策略组"
 
@@ -1111,6 +1126,9 @@ msgstr "Profile 保存失败"
 
 msgid "Profile saved and applied."
 msgstr "Profile 已保存并应用。"
+
+msgid "Profile source"
+msgstr "Profile 源文件"
 
 msgid "Profile unavailable"
 msgstr "Profile 不可用"
@@ -1266,6 +1284,9 @@ msgstr "按顺序重试"
 
 msgid "Reuse / miss"
 msgstr "复用 / 未命中"
+
+msgid "Review Profile"
+msgstr "查看 Profile"
 
 msgid "Review settings"
 msgstr "检查设置"
@@ -1603,6 +1624,9 @@ msgstr "文本"
 msgid "Text match"
 msgstr "文本匹配"
 
+msgid "The active Profile dependencies could not be inspected."
+msgstr "无法检查当前 Profile 的依赖文件。"
+
 msgid "The beta channel does not accept build metadata."
 msgstr "测试版渠道不接受构建元数据。"
 
@@ -1858,6 +1882,12 @@ msgstr "未知规则"
 #~ msgid "Admit forwarded clients from the selected interface. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
 #~ msgstr "接纳所选接口上的转发客户端。除非打开「确保 IP 转发」，Spike 不会改 sysctl。"
 
+#~ msgid "Apply Profile changes"
+#~ msgstr "应用 Profile 变更"
+
+#~ msgid "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process."
+#~ msgstr "应用 Profile 变更时会尽量热加载，并在必要时自动重启；重启服务则始终重新创建进程。"
+
 #~ msgid "Apply mode"
 #~ msgstr "应用模式"
 
@@ -1894,6 +1924,9 @@ msgstr "未知规则"
 #, javascript-format
 #~ msgid "Core reload preview: %s"
 #~ msgstr "核心重载预览：%s"
+
+#~ msgid "Desired UCI"
+#~ msgstr "待应用 UCI"
 
 #~ msgid "Desired UCI matches the last successful apply"
 #~ msgstr "待应用 UCI 与上次成功应用一致"

@@ -107,7 +107,10 @@ assert ":root.spike-theme-dark .spike-app" in css
 assert "font-size: clamp(" not in css
 assert "spike-more-actions" not in status
 assert '"btn-restart"' in status
-assert "Apply Profile changes uses hot reload when possible" in status
+assert '_("Apply configuration")' in status
+assert "Apply configuration builds and validates effective.conf" in status
+assert '"handleApplyConfiguration"' in status
+assert 'change.field === "profile_source"' in status
 assert '_("Restart service")' in status
 assert "table-layout: fixed" in css
 assert "min-width: 760px" not in css
