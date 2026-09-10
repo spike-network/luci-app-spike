@@ -31,6 +31,11 @@ assert "no_profile_watch" not in general
 init = (ROOT / "spike/files/spike.init").read_text()
 assert "procd_append_param command --no-profile-watch" in init
 assert 'config_get_bool no_profile_watch' not in init
+assert 'procd_set_param reload_signal HUP' not in init
+assert 'procd_set_param file "$profile_file"' not in init
+assert 'procd_add_reload_interface_trigger "lan"' not in init
+assert 'procd_add_interface_trigger "interface.*" "lan" /etc/init.d/spike refresh_gateway' in init
+assert '"$SPIKE_ETC/scripts/firewall.include" apply' in init
 
 apply = (ROOT / "spike/files/spike-apply").read_text()
 rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
