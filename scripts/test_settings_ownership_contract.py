@@ -32,4 +32,12 @@ init = (ROOT / "spike/files/spike.init").read_text()
 assert "procd_append_param command --no-profile-watch" in init
 assert 'config_get_bool no_profile_watch' not in init
 
+apply = (ROOT / "spike/files/spike-apply").read_text()
+rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
+assert 'source-fingerprint)' in apply
+assert 'profile_source_fingerprint >' not in apply
+assert "ACTIVE_SOURCE_FINGERPRINT" in rpc
+assert "SPIKE_APPLY + ' source-fingerprint'" in rpc
+assert "field: 'profile_source'" in rpc
+
 print("ok  settings ownership contract")

@@ -19,6 +19,7 @@ CURRENT_FILE="$SPIKE_RUN/current"
 ACTIVE_UCI="$SPIKE_STATE/active.uci"
 ACTIVE_EFFECTIVE="$SPIKE_STATE/active.effective.conf"
 ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
+ACTIVE_SOURCE_FINGERPRINT="$SPIKE_STATE/active.source.fingerprint"
 EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
 GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready}"
 CORE_STATE="$SPIKE_STATE/core"
@@ -223,6 +224,113 @@ startup_fingerprint() {
 	done | sha256sum | awk '{ print $1 }'
 }
 
+profile_source_fingerprint() {
+	local name entry profile_root module_root work queue seen manifest current canonical digest
+	local deps kind first second dependency installed
+	prepare_dirs
+	name="$(uci -q get spike.main.profile || echo example.conf)"
+	name="$(basename "$name")"
+	entry="$SPIKE_ETC/profiles/$name"
+	profile_root="$(readlink -f "$SPIKE_ETC/profiles" 2>/dev/null || true)"
+	module_root="$(readlink -f "${SPIKE_STATE%/control}/modules" 2>/dev/null || true)"
+	[ -n "$profile_root" ] || return 1
+	work="$(mktemp -d "$SPIKE_RUN/source-fingerprint.XXXXXX")" || return 1
+	queue="$work/queue"
+	seen="$work/seen"
+	manifest="$work/manifest"
+	: > "$seen"
+	: > "$manifest"
+	printf '%s\n' "$entry" > "$queue"
+
+	while IFS= read -r current || [ -n "$current" ]; do
+		canonical="$(readlink -f "$current" 2>/dev/null || true)"
+		if [ -z "$canonical" ]; then
+			printf 'missing\t%s\n' "$current" >> "$manifest"
+			continue
+		fi
+		case "$canonical" in
+		"$profile_root"/*) ;;
+		*)
+			[ -n "$module_root" ] || continue
+			case "$canonical" in "$module_root"/*) ;; *) continue ;; esac
+			;;
+		esac
+		if grep -Fqx "$canonical" "$seen"; then
+			continue
+		fi
+		printf '%s\n' "$canonical" >> "$seen"
+		if [ ! -f "$canonical" ]; then
+			printf 'missing\t%s\n' "$canonical" >> "$manifest"
+			continue
+		fi
+		digest="$(sha256sum "$canonical" | awk '{ print $1 }')" || {
+			rm -rf "$work"
+			return 1
+		}
+		printf 'file\t%s\t%s\n' "$canonical" "$digest" >> "$manifest"
+
+		deps="$work/deps"
+		awk '
+			BEGIN { section = "" }
+			{
+				line = $0
+				trimmed = line
+				sub(/^[ \t]+/, "", trimmed)
+				lower = tolower(trimmed)
+				if (lower ~ /^\[[^]]+\]/) {
+					section = lower
+					sub(/^\[/, "", section)
+					sub(/\].*$/, "", section)
+					gsub(/^[ \t]+|[ \t]+$/, "", section)
+				}
+				include_at = index(lower, "#!include")
+				if (include_at > 0) {
+					value = substr(trimmed, include_at + length("#!include"))
+					n = split(value, paths, ",")
+					for (i = 1; i <= n; i++) {
+						gsub(/^[ \t]+|[ \t]+$/, "", paths[i])
+						if (paths[i] != "") print "include\t" paths[i]
+					}
+				}
+				if (section == "module" && trimmed !~ /^[#;]/ && index(trimmed, "=") > 0) {
+					module_name = substr(trimmed, 1, index(trimmed, "=") - 1)
+					value = substr(trimmed, index(trimmed, "=") + 1)
+					sub(/,.*/, "", value)
+					gsub(/^[ \t]+|[ \t]+$/, "", module_name)
+					gsub(/^[ \t]+|[ \t]+$/, "", value)
+					if (module_name != "" && value != "") print "module\t" module_name "\t" value
+				}
+			}
+		' "$canonical" > "$deps"
+
+		while IFS="$(printf '\t')" read -r kind first second; do
+			case "$kind" in
+			include)
+				case "$first" in
+				http://*|https://*) continue ;;
+				/*) dependency="$profile_root/${first#/}" ;;
+				*) dependency="$(dirname "$canonical")/$first" ;;
+				esac
+				printf '%s\n' "$dependency" >> "$queue"
+				;;
+			module)
+				case "$first" in *[!A-Za-z0-9._-]*|"") continue ;; esac
+				installed="$module_root/$first.sgmodule"
+				case "$second" in
+				http://*|https://*) dependency="$installed" ;;
+				/*) dependency="$profile_root/${second#/}" ;;
+				*) dependency="$profile_root/$second" ;;
+				esac
+				printf '%s\n' "$dependency" >> "$queue"
+				;;
+			esac
+		done < "$deps"
+	done < "$queue"
+
+	sort "$manifest" | sha256sum | awk '{ print $1 }'
+	rm -rf "$work"
+}
+
 read_api_bearer() {
 	local file="$1"
 	[ -f "$file" ] || return 0
@@ -414,7 +522,8 @@ hot_reload() {
 }
 
 save_active_state() {
-	local fingerprint="$1" tmp
+	local fingerprint="$1" source_fingerprint tmp
+	source_fingerprint="$(profile_source_fingerprint)" || return 1
 	mkdir -p "$SPIKE_STATE"
 	tmp="$ACTIVE_UCI.tmp.$$"
 	cp "$SPIKE_CONFIG" "$tmp"
@@ -429,6 +538,9 @@ save_active_state() {
 	printf '%s\n' "$fingerprint" > "$ACTIVE_FINGERPRINT.tmp.$$"
 	chmod 0600 "$ACTIVE_FINGERPRINT.tmp.$$"
 	mv "$ACTIVE_FINGERPRINT.tmp.$$" "$ACTIVE_FINGERPRINT"
+	printf '%s\n' "$source_fingerprint" > "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$"
+	chmod 0600 "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$"
+	mv "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$" "$ACTIVE_SOURCE_FINGERPRINT"
 }
 
 restore_active_files() {
@@ -1443,6 +1555,9 @@ history)
 	shift
 	history_operations "$@"
 	;;
+source-fingerprint)
+	profile_source_fingerprint
+	;;
 preflight)
 	preflight_operation
 	;;
@@ -1455,7 +1570,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-	echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | preflight | confirm operation-id" >&2
+echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | source-fingerprint | preflight | confirm operation-id" >&2
 	exit 2
 	;;
 esac
