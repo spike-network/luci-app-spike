@@ -12,6 +12,19 @@ function notifyError(result, fallback) {
 	return err;
 }
 
+function waitProfileOperation(result, fallback) {
+	if (result?.busy)
+		return Promise.reject(new Error(_('Another operation is running. This request was not submitted.')));
+	const id = result?.operation_id;
+	if (result?.ok !== true || typeof id !== 'string' || !/^[0-9-]+$/.test(id))
+		return Promise.reject(new Error(spike.errorText(result, fallback) || fallback));
+	return spike.waitApply(id).then((operation) => {
+		if (operation?.operation_id !== id)
+			throw new Error(_('The operation response does not match this request.'));
+		return operation;
+	});
+}
+
 return view.extend({
 	handleSaveApply: function (ev, mode) {
 		return spike.handleSaveApply(this, ev, mode);
@@ -308,19 +321,17 @@ return view.extend({
 			return ui.addNotification(null, E('p', _('Load the selected Profile before saving.')), 'warning');
 		this.setEditorBusy(true);
 		this.setEditorState(_('Saving and applying…'));
-		return spike.writeProfile(select.value, textarea.value).then((result) => {
-			if ((!result || result.ok === false) && !result?.busy) {
-				notifyError(result, _('Unable to queue Profile save'));
-				return null;
-			}
-			return spike.waitApply(result.operation_id);
-		}).then((operation) => {
-			if (!operation)
-				return;
+		const name = select.value;
+		const content = textarea.value;
+		return spike.writeProfile(name, content)
+			.then((result) => waitProfileOperation(result, _('Unable to queue Profile save')))
+			.then((operation) => {
 			if (operation.result === 'succeeded') {
-				this.editorOriginal = textarea.value;
-				this.editorDirty = false;
-				this.setEditorState(_('Saved and applied'), 'is-good');
+				if (this.editorName === name && select.value === name) {
+					this.editorOriginal = content;
+					this.editorDirty = textarea.value !== content;
+					this.setEditorState(this.editorDirty ? _('Unsaved changes') : _('Saved and applied'), this.editorDirty ? 'is-warn' : 'is-good');
+				}
 				ui.addNotification(null, E('p', _('Profile saved and applied.')), 'info');
 			}
 			else {
@@ -338,48 +349,50 @@ return view.extend({
 		const textarea = document.getElementById('spike-profile-text');
 		if (!name)
 			return ui.addNotification(null, E('p', _('Enter a file name.')), 'danger');
-		return spike.writeProfile(name, textarea.value || '').then((result) => {
-			if ((!result || result.ok === false) && !result?.busy) {
-				notifyError(result, _('Unable to queue Profile creation'));
-				return;
-			}
-			return spike.waitApply(result.operation_id).then((operation) => {
+		const content = textarea.value || '';
+		const editorName = this.editorName;
+		return spike.writeProfile(name, content)
+			.then((result) => waitProfileOperation(result, _('Unable to queue Profile creation')))
+			.then((operation) => {
 				if (operation?.result === 'succeeded') {
-					this.editorDirty = false;
-					window.location.reload();
+					if (this.editorName === editorName && textarea.value === content) {
+						this.editorDirty = false;
+						window.location.reload();
+					}
 				}
 				else
 					ui.addNotification(null, E('p', operation?.message || _('Profile creation failed')), 'danger');
-			});
-		});
+			}).catch((error) => ui.addNotification(null, E('p', error.message || String(error)), 'danger'));
 	},
 
 	handleDelete: function () {
 		const select = document.getElementById('spike-profile-select');
+		const name = select.value;
+		const content = document.getElementById('spike-profile-text').value;
 		return ui.showModal(_('Delete profile'), [
-			E('p', _('Delete %s?').format(select.value)),
+			E('p', _('Delete %s?').format(name)),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button-negative',
 					'click': ui.createHandlerFn(this, function () {
-						return spike.deleteProfile(select.value).then((result) => {
-							if ((!result || result.ok === false) && !result?.busy) {
-								ui.hideModal();
-								notifyError(result, _('Unable to queue Profile deletion'));
-								return;
-							}
-							return spike.waitApply(result.operation_id).then((operation) => {
+						return spike.deleteProfile(name)
+							.then((result) => waitProfileOperation(result, _('Unable to queue Profile deletion')))
+							.then((operation) => {
 								ui.hideModal();
 								if (operation?.result === 'succeeded') {
-									this.editorDirty = false;
-									window.location.reload();
+									if (this.editorName === name && select.value === name && document.getElementById('spike-profile-text').value === content) {
+										this.editorDirty = false;
+										window.location.reload();
+									}
 								}
 								else
 									ui.addNotification(null, E('p', operation?.message || _('Profile deletion failed')), 'danger');
+							}).catch((error) => {
+								ui.hideModal();
+								ui.addNotification(null, E('p', error.message || String(error)), 'danger');
 							});
-						});
 					})
 				}, _('Delete'))
 			])

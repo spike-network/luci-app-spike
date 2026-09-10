@@ -24,6 +24,7 @@ python3 "$ROOT/scripts/test_profile_workflow_contract.py"
 python3 "$ROOT/scripts/test_destructive_actions_contract.py"
 if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_theme.mjs"
+	node "$ROOT/scripts/test_profile_transactions.mjs"
 else
 	echo "skip Node.js theme tests (not installed)"
 fi

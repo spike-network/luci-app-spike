@@ -115,6 +115,9 @@ msgstr "全部严重性"
 msgid "All statuses"
 msgstr "全部状态"
 
+msgid "Another operation is running. This request was not submitted."
+msgstr "其他操作正在进行，本次请求尚未提交。"
+
 msgid "Any exact semantic version"
 msgstr "任意精确语义版本"
 
@@ -1656,6 +1659,9 @@ msgstr "Spike Core 最近报告的警告和错误事件。"
 
 msgid "The module source must be installed again before it can be re-enabled."
 msgstr "重新启用前必须再次安装该模块来源。"
+
+msgid "The operation response does not match this request."
+msgstr "操作响应与本次请求不匹配。"
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"

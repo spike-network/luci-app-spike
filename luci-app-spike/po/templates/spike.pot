@@ -108,6 +108,9 @@ msgstr ""
 msgid "All statuses"
 msgstr ""
 
+msgid "Another operation is running. This request was not submitted."
+msgstr ""
+
 msgid "Any exact semantic version"
 msgstr ""
 
@@ -1648,6 +1651,9 @@ msgid "The latest warning and error events reported by Spike Core."
 msgstr ""
 
 msgid "The module source must be installed again before it can be re-enabled."
+msgstr ""
+
+msgid "The operation response does not match this request."
 msgstr ""
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
