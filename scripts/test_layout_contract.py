@@ -107,6 +107,7 @@ assert ":root.spike-theme-dark .spike-app" in css
 assert "font-size: clamp(" not in css
 assert "spike-more-actions" not in status
 assert '"btn-restart"' in status
+assert 'navLink("troubleshooting/operations", _("Activity")' in status
 assert '_("Apply configuration")' in status
 assert "Apply configuration builds and validates effective.conf" in status
 assert '"handleApplyConfiguration"' in status
