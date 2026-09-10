@@ -399,6 +399,61 @@ wait_stopped() {
 	return 1
 }
 
+wait_restarted() {
+	local previous_pid="$1" attempts="${2:-30}" current_pid
+	while [ "$attempts" -gt 0 ]; do
+		current_pid="$(active_listener_owner_pid || true)"
+		if [ -n "$current_pid" ] && [ "$current_pid" != "$previous_pid" ]; then
+			return 0
+		fi
+		attempts=$((attempts - 1))
+		sleep 1
+	done
+	return 1
+}
+
+restart_active_runtime() {
+	local previous_pid tmp
+	previous_pid="$(active_listener_owner_pid || true)"
+	if [ -z "$previous_pid" ]; then
+		write_state "failed" "failed" "Spike is not running" "none"
+		operation_finished=1
+		return 1
+	fi
+	if [ ! -f "$ACTIVE_EFFECTIVE" ]; then
+		write_state "failed" "failed" "No applied runtime snapshot is available" "none"
+		operation_finished=1
+		return 1
+	fi
+	# effective.conf is generated state. Restore its last committed contents so
+	# a lifecycle-only restart cannot activate an out-of-band edit.
+	tmp="$SPIKE_ETC/.effective.applied.$$"
+	cp "$ACTIVE_EFFECTIVE" "$tmp"
+	chmod 0600 "$tmp"
+	mv "$tmp" "$EFFECTIVE_PROFILE"
+	runtime_change_kind="restart"
+	write_state "restarting" "running" "Restarting the last applied runtime snapshot" "restart"
+	if ! ubus call service signal '{"name":"spike","instance":"spike","signal":15}' \
+		>> "$operation_dir/detail.log" 2>&1; then
+		write_state "failed" "failed" "procd rejected the runtime restart" "restart"
+		operation_finished=1
+		return 1
+	fi
+	if ! wait_restarted "$previous_pid" 30; then
+		write_state "failed" "failed" "Spike did not restart before the deadline" "restart"
+		operation_finished=1
+		return 1
+	fi
+	write_state "waiting_ready" "running" "Waiting for Spike readiness" "restart"
+	if ! wait_ready "$(ready_timeout)"; then
+		write_state "failed" "failed" "$wait_ready_error" "restart"
+		operation_finished=1
+		return 1
+	fi
+	write_state "committed" "succeeded" "Spike restarted with the last applied configuration" "restart"
+	operation_finished=1
+}
+
 run_init_action() {
 	local action="$1" child elapsed=0 limit=45 status
 	setsid "$SPIKE_INIT" "$action" &
@@ -1195,6 +1250,10 @@ run_operation() {
 	local requested="$1" candidate desired_enabled candidate_fingerprint action bearer
 	candidate="$operation_dir/candidate.conf"
 	if is_running; then was_running=1; else was_running=0; fi
+	if [ "$requested" = "restart" ]; then
+		restart_active_runtime
+		return
+	fi
 	case "$requested" in
 	start)
 		uci -q set spike.main.enabled=1
