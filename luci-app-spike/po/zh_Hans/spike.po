@@ -118,6 +118,12 @@ msgstr "全部状态"
 msgid "Any exact semantic version"
 msgstr "任意精确语义版本"
 
+msgid "Apply Profile changes"
+msgstr "应用 Profile 变更"
+
+msgid "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process."
+msgstr "应用 Profile 变更时会尽量热加载，并在必要时自动重启；重启服务则始终重新创建进程。"
+
 msgid "Apply policy"
 msgstr "应用策略"
 
@@ -851,9 +857,6 @@ msgstr "模式"
 msgid "Modules"
 msgstr "模块"
 
-msgid "More"
-msgstr "更多"
-
 msgid "Name"
 msgstr "名称"
 
@@ -1251,6 +1254,9 @@ msgstr "重启"
 
 msgid "Restart required"
 msgstr "需要重启"
+
+msgid "Restart service"
+msgstr "重启服务"
 
 msgid "Result"
 msgstr "结果"
@@ -1964,6 +1970,9 @@ msgstr "未知规则"
 
 #~ msgid "Metrics are unavailable while Spike is stopped."
 #~ msgstr "Spike 未运行时无法读取指标。"
+
+#~ msgid "More"
+#~ msgstr "更多"
 
 #~ msgid "No API log entries."
 #~ msgstr "没有 API 日志。"

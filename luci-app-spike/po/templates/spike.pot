@@ -111,6 +111,12 @@ msgstr ""
 msgid "Any exact semantic version"
 msgstr ""
 
+msgid "Apply Profile changes"
+msgstr ""
+
+msgid "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process."
+msgstr ""
+
 msgid "Apply policy"
 msgstr ""
 
@@ -844,9 +850,6 @@ msgstr ""
 msgid "Modules"
 msgstr ""
 
-msgid "More"
-msgstr ""
-
 msgid "Name"
 msgstr ""
 
@@ -1243,6 +1246,9 @@ msgid "Restart"
 msgstr ""
 
 msgid "Restart required"
+msgstr ""
+
+msgid "Restart service"
 msgstr ""
 
 msgid "Result"
