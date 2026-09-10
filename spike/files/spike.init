@@ -20,7 +20,8 @@ DNS_HIJACK_PORT="5353"
 CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
 CLIENT_POLICY_MODULE_DIR=""
 
-extra_command "reload_profile" "Send SIGHUP so Spike reloads the profile"
+extra_command "reload_profile" "Render, validate and apply the managed configuration"
+extra_command "refresh_gateway" "Reconcile gateway firewall state without applying configuration"
 extra_command "update_subscription" "Download a subscription by UCI section id"
 extra_command "check" "Validate the selected profile without starting"
 extra_command "render_candidate" "Render the selected profile and runtime overrides"
@@ -446,8 +447,6 @@ start_service() {
 		config_list_foreach "main" "gateway_client_cidr" append_gateway_cidr
 	fi
 
-	procd_set_param file "$profile_file" "$run_file" "/etc/config/spike"
-	procd_set_param reload_signal HUP
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1
@@ -525,6 +524,11 @@ reload_service() {
 
 reload_profile() {
 	/usr/libexec/spike-apply submit reload
+}
+
+refresh_gateway() {
+	prepare_dirs
+	"$SPIKE_ETC/scripts/firewall.include" apply
 }
 
 render_candidate() {
@@ -623,5 +627,7 @@ sync_subscriptions() {
 
 service_triggers() {
 	procd_add_reload_trigger "$CONF"
-	procd_add_reload_interface_trigger "lan"
+	# A LAN event may repair gateway firewall state, but must never render or
+	# activate pending Profile sources as a side effect.
+	procd_add_interface_trigger "interface.*" "lan" /etc/init.d/spike refresh_gateway
 }
