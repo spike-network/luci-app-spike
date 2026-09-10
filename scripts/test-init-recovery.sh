@@ -40,6 +40,7 @@ extra_command() {
 . "$ROOT/spike/files/spike.init"
 PROG="$TMP/bin/spike"
 SPIKE_ETC="$TMP/etc"
+PROFILE_DIR="$SPIKE_ETC/profiles"
 CACHE_DIR="$TMP/cache"
 STATE_DIR="$TMP/state"
 RUNTIME_DIR="$TMP/runtime"
