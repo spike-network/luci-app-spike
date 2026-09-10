@@ -370,9 +370,6 @@ msgstr ""
 msgid "Disable"
 msgstr ""
 
-msgid "Disable profile file watch"
-msgstr ""
-
 msgid "Disable skip-proxy"
 msgstr ""
 
@@ -1750,9 +1747,6 @@ msgid "Use Profile setting"
 msgstr ""
 
 msgid "Use key=value syntax."
-msgstr ""
-
-msgid "Use only when another process writes Profile files in incomplete steps."
 msgstr ""
 
 msgid "Validate profile before start"

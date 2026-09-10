@@ -157,14 +157,6 @@ return view.extend({
       return true;
     };
 
-    s.taboption(
-      "advanced",
-      form.Flag,
-      "no_profile_watch",
-      _("Disable profile file watch"),
-      _("Use only when another process writes Profile files in incomplete steps."),
-    );
-
     const applyTimeout = s.taboption(
       "advanced",
       form.Value,
