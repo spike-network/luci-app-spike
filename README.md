@@ -138,6 +138,24 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 
 旧版页面 URL 保留为隐藏别名，会跳转到新的分组路径。
 
+### 配置生效模型
+
+LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 Profile、
+本地 include 或 module 文件被写入就自行重载；`/etc/spike/effective.conf` 只由
+`spike-apply` 事务生成、校验和提交。
+
+- **概览 → 应用配置**会合并当前 Profile 与已保存的 LuCI 选项，校验候选配置，
+  然后按 Core 的 reload preview 选择热重载或完整重启。
+- Profile 编辑器的**保存并应用**、LuCI 的**保存并应用**以及已启用的定时订阅更新，
+  都通过同一个事务入口；定时订阅属于用户预先授权的自动应用。
+- **重启服务**只让 procd 以最后一次成功应用的命令行和 `effective.conf` 重建进程，
+  不会顺带应用待处理的 Profile 变更。
+- LAN 接口事件只协调网关防火墙，不生成配置或重载 Core。
+
+概览页会比较上次成功应用的 UCI 状态，并为活动 Profile、本地 `#!include`、
+本地 module 和已安装的远程 module 副本计算依赖指纹。直接在文件系统修改这些
+来源后，页面会显示配置待应用；修改非活动 Profile 不会产生误报。
+
 ### Core 升级与回退
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
@@ -166,8 +184,10 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 ```sh
 /etc/init.d/spike start
 /usr/libexec/spike-ctl status --socket --json
-/usr/libexec/spike-ctl reload --socket --json
+# 事务化生成、校验并应用配置
 /etc/init.d/spike reload_profile
+# 仅重启上一次已应用的运行快照
+/usr/libexec/spike-apply submit restart
 ```
 
 ## 安全
