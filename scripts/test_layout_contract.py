@@ -105,7 +105,8 @@ assert "backdrop-filter" not in css
 assert "@media (prefers-color-scheme: dark)" not in css
 assert ":root.spike-theme-dark .spike-app" in css
 assert "font-size: clamp(" not in css
-assert "spike-more-actions" in status
+assert "spike-more-actions" not in status
+assert '"btn-restart"' in status
 assert "table-layout: fixed" in css
 assert "min-width: 760px" not in css
 assert ".spike-preflight-grid" in css
