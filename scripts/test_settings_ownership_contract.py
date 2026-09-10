@@ -41,6 +41,8 @@ assert "uci -q delete spike.main.no_profile_watch" in defaults
 assert 'mode="${SPIKE_STARTUP_CONFIG:-applied}"' in init
 assert 'UCI_CONFIG_DIR="$applied_dir" config_load "$CONF"' in init
 assert 'run_file="$(restore_applied_effective)"' in init
+assert init.count('if ! load_startup_config; then') == 2
+assert init.count('log "failed to load startup configuration"') == 2
 
 apply = (ROOT / "spike/files/spike-apply").read_text()
 rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()

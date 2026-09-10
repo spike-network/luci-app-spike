@@ -336,7 +336,10 @@ run_check() {
 
 boot() {
 	prepare_dirs
-	load_startup_config
+	if ! load_startup_config; then
+		log "failed to load startup configuration"
+		return 1
+	fi
 	local enabled
 	config_get_bool enabled "main" "enabled" 0
 	if [ "$enabled" != 1 ]; then
@@ -349,7 +352,10 @@ boot() {
 start_service() {
 	prepare_dirs
 	rm -f "$STOPPING_FILE"
-	load_startup_config
+	if ! load_startup_config; then
+		log "failed to load startup configuration"
+		return 1
+	fi
 
 	if [ ! -x "$PROG" ]; then
 		log "missing executable $PROG"
