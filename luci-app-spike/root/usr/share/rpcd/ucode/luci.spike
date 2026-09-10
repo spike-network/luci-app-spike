@@ -14,6 +14,7 @@ const MAX_PROFILE_BYTES = 2 * 1024 * 1024;
 const APPLY_OPERATIONS_DIR = '/run/spike/apply/operations';
 const APPLY_CURRENT_FILE = '/run/spike/apply/current';
 const ACTIVE_UCI_DIR = '/var/lib/spike/control';
+const ACTIVE_SOURCE_FINGERPRINT = ACTIVE_UCI_DIR + '/active.source.fingerprint';
 const SUBSCRIPTION_STATE_DIR = '/var/lib/spike/subscriptions';
 
 function nonempty(value, fallback) {
@@ -331,6 +332,8 @@ function configuration_diff() {
 	desired.load('spike');
 	const baseline_available = applied.load('active.uci') === true;
 	const changes = [];
+	let source_baseline_available = false;
+	let source_error = null;
 	if (baseline_available) {
 		for (let field in fields) {
 			const before = config_value(applied, 'active.uci', field.key, field.list === true);
@@ -344,6 +347,30 @@ function configuration_diff() {
 				});
 			}
 		}
+		const applied_source = stat(ACTIVE_SOURCE_FINGERPRINT)
+			? trim(nonempty(readfile(ACTIVE_SOURCE_FINGERPRINT), ''))
+			: '';
+		source_baseline_available = applied_source != '';
+		const current_source = run(SPIKE_APPLY + ' source-fingerprint');
+		if (current_source.code != 0) {
+			source_error = 'unable to fingerprint the active Profile sources';
+		}
+		else if (!source_baseline_available) {
+			push(changes, {
+				field: 'profile_source',
+				before: 'unknown',
+				after: 'apply required',
+				sensitive: false
+			});
+		}
+		else if (trim(current_source.stdout) != applied_source) {
+			push(changes, {
+				field: 'profile_source',
+				before: 'applied',
+				after: 'modified',
+				sensitive: false
+			});
+		}
 	}
 	desired.unload('spike');
 	if (baseline_available)
@@ -351,7 +378,9 @@ function configuration_diff() {
 	return {
 		ok: true,
 		baseline_available,
-		in_sync: baseline_available && length(changes) == 0,
+		source_baseline_available,
+		source_error,
+		in_sync: baseline_available && source_baseline_available && source_error == null && length(changes) == 0,
 		changes,
 		runtime_preview: runtime_preview()
 	};

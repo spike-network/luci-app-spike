@@ -1,0 +1,85 @@
+#!/bin/sh
+
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+mkdir -p \
+	"$TMP/bin" \
+	"$TMP/etc/profiles/includes" \
+	"$TMP/etc/profiles/modules" \
+	"$TMP/state/control" \
+	"$TMP/state/modules" \
+	"$TMP/cache" \
+	"$TMP/runtime" \
+	"$TMP/run"
+
+cat > "$TMP/bin/uci" <<'EOF'
+#!/bin/sh
+case "$*" in
+*-q\ get\ spike.main.profile) printf '%s\n' active.conf ;;
+*) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP/bin/uci"
+
+cat > "$TMP/etc/profiles/active.conf" <<'EOF'
+#!include includes/rules.list
+[General]
+loglevel = notify
+[Module]
+Local = modules/local.sgmodule
+Remote = https://example.test/remote.sgmodule
+EOF
+cat > "$TMP/etc/profiles/includes/rules.list" <<'EOF'
+DOMAIN,example.test,DIRECT
+EOF
+cat > "$TMP/etc/profiles/modules/local.sgmodule" <<'EOF'
+#!name=Local
+[Rule]
+DOMAIN,local.example,DIRECT
+EOF
+cat > "$TMP/state/modules/Remote.sgmodule" <<'EOF'
+#!name=Remote
+[Rule]
+DOMAIN,remote.example,DIRECT
+EOF
+cat > "$TMP/etc/profiles/inactive.conf" <<'EOF'
+[Rule]
+FINAL,DIRECT
+EOF
+
+fingerprint() {
+	PATH="$TMP/bin:$PATH" \
+		SPIKE_CACHE="$TMP/cache" \
+		SPIKE_RUNTIME="$TMP/runtime" \
+		SPIKE_ETC="$TMP/etc" \
+		SPIKE_STATE="$TMP/state/control" \
+		SPIKE_RUN="$TMP/run" \
+		"$ROOT/spike/files/spike-apply" source-fingerprint
+}
+
+initial="$(fingerprint)"
+[ -n "$initial" ]
+
+printf '%s\n' '# inactive edit' >> "$TMP/etc/profiles/inactive.conf"
+[ "$(fingerprint)" = "$initial" ]
+
+printf '%s\n' 'DOMAIN,included.example,DIRECT' >> "$TMP/etc/profiles/includes/rules.list"
+after_include="$(fingerprint)"
+[ "$after_include" != "$initial" ]
+
+printf '%s\n' '# local module edit' >> "$TMP/etc/profiles/modules/local.sgmodule"
+after_local_module="$(fingerprint)"
+[ "$after_local_module" != "$after_include" ]
+
+printf '%s\n' '# installed remote module edit' >> "$TMP/state/modules/Remote.sgmodule"
+after_remote_module="$(fingerprint)"
+[ "$after_remote_module" != "$after_local_module" ]
+
+rm "$TMP/etc/profiles/includes/rules.list"
+[ "$(fingerprint)" != "$after_remote_module" ]
+
+printf 'profile source fingerprint tests passed\n'
