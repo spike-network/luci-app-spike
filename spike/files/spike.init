@@ -328,7 +328,7 @@ start_service() {
 	local wifi_access wifi_http_port proxy_auth
 	local log_format log_level capture tun_name tun_mtu tun_auto_route
 	local tproxy_port tproxy_mode gateway_enabled gateway_interface
-	local ensure_fwd disable_skip_proxy check_profile compat_strict no_profile_watch
+	local ensure_fwd disable_skip_proxy check_profile compat_strict
 
 	config_get profile "main" "profile" "example.conf"
 	config_get listen "main" "listen"
@@ -353,7 +353,6 @@ start_service() {
 	config_get_bool disable_skip_proxy "main" "disable_skip_proxy" 1
 	config_get_bool check_profile "main" "check_profile" 1
 	config_get_bool compat_strict "main" "compat_strict" 0
-	config_get_bool no_profile_watch "main" "no_profile_watch" 0
 	config_get_bool api_tcp "main" "api_tcp" 0
 
 	local profile_file run_file
@@ -405,9 +404,9 @@ start_service() {
 	append_if_set "$proxy_auth" --proxy-auth "$proxy_auth"
 	append_if_set "$log_format" --log-format "$log_format"
 	append_if_set "$log_level" --log-level "$log_level"
-	if [ "$no_profile_watch" = 1 ]; then
-		procd_append_param command --no-profile-watch
-	fi
+	# LuCI owns configuration activation through the transactional spike-apply
+	# path. Never let the managed Core reload effective.conf independently.
+	procd_append_param command --no-profile-watch
 
 	case "$capture" in
 	tun)

@@ -377,9 +377,6 @@ msgstr "直连使用 GitHub；经由 Spike 使用当前 Mixed 代理；ghfast �
 msgid "Disable"
 msgstr "停用"
 
-msgid "Disable profile file watch"
-msgstr "关闭配置文件监视"
-
 msgid "Disable skip-proxy"
 msgstr "忽略 skip-proxy"
 
@@ -1759,9 +1756,6 @@ msgstr "使用 Profile 设置"
 msgid "Use key=value syntax."
 msgstr "请使用 key=value 语法。"
 
-msgid "Use only when another process writes Profile files in incomplete steps."
-msgstr "仅在其他进程会分步写入未完成的 Profile 文件时使用。"
-
 msgid "Validate profile before start"
 msgstr "启动前校验配置"
 
@@ -1906,6 +1900,9 @@ msgstr "未知规则"
 
 #~ msgid "Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub."
 #~ msgstr "直连模式使用 GitHub；通过 Spike 模式使用本地正在运行的 mixed 代理访问 GitHub HTTPS。ghfast 加速公开发布归档，校验清单仍从 GitHub 获取。"
+
+#~ msgid "Disable profile file watch"
+#~ msgstr "关闭配置文件监视"
 
 #~ msgid "Download failed"
 #~ msgstr "下载失败"
@@ -2085,6 +2082,9 @@ msgstr "未知规则"
 
 #~ msgid "Upload rate"
 #~ msgstr "上传速率"
+
+#~ msgid "Use only when another process writes Profile files in incomplete steps."
+#~ msgstr "仅在其他进程会分步写入未完成的 Profile 文件时使用。"
 
 #~ msgid "Version"
 #~ msgstr "版本"

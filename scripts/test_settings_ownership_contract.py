@@ -26,5 +26,10 @@ for field in ("'core_release_channel'", "'core_download_source'", "'core_github_
 
 assert "handleSaveApply" in core
 assert "handleSave: null" not in core
+assert "no_profile_watch" not in general
+
+init = (ROOT / "spike/files/spike.init").read_text()
+assert "procd_append_param command --no-profile-watch" in init
+assert 'config_get_bool no_profile_watch' not in init
 
 print("ok  settings ownership contract")

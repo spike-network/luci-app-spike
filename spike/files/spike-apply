@@ -218,7 +218,7 @@ startup_fingerprint() {
 		wifi_access wifi_http_port proxy_auth log_format log_level \
 		capture tun_name tun_mtu tun_auto_route tproxy_port tproxy_mode \
 		gateway_enabled gateway_interface gateway_client_cidr ensure_forwarding \
-		disable_skip_proxy no_profile_watch; do
+		disable_skip_proxy; do
 		printf '%s=%s\n' "$key" "$(uci -q get "spike.main.$key" || true)"
 	done | sha256sum | awk '{ print $1 }'
 }

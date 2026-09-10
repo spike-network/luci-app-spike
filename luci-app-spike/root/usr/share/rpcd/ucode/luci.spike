@@ -322,8 +322,7 @@ function configuration_diff() {
 		{ key: 'ensure_forwarding' },
 		{ key: 'disable_skip_proxy' },
 		{ key: 'check_profile' },
-		{ key: 'compat_strict' },
-		{ key: 'no_profile_watch' }
+		{ key: 'compat_strict' }
 		,{ key: 'core_download_source' }
 		,{ key: 'core_github_token', sensitive: true }
 	];
