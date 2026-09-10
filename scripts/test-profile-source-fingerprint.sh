@@ -82,4 +82,20 @@ after_remote_module="$(fingerprint)"
 rm "$TMP/etc/profiles/includes/rules.list"
 [ "$(fingerprint)" != "$after_remote_module" ]
 
+mkdir -p "$TMP/failbin"
+cat > "$TMP/failbin/sha256sum" <<'EOF'
+#!/bin/sh
+if [ "$#" -eq 0 ] || [ "${1##*/}" = manifest.sorted ]; then
+	exit 1
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+chmod +x "$TMP/failbin/sha256sum"
+REAL_SHA256SUM="$(command -v sha256sum)"
+export REAL_SHA256SUM
+if PATH="$TMP/failbin:$PATH" fingerprint >/dev/null 2>&1; then
+	echo 'fingerprint succeeded after the digest command failed' >&2
+	exit 1
+fi
+
 printf 'profile source fingerprint tests passed\n'

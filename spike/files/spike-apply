@@ -225,7 +225,7 @@ startup_fingerprint() {
 }
 
 profile_source_fingerprint() {
-	local name entry profile_root module_root work queue seen manifest current canonical digest
+	local name entry profile_root module_root work queue seen manifest current canonical digest digest_line sorted
 	local deps kind first second dependency installed
 	prepare_dirs
 	name="$(uci -q get spike.main.profile || echo example.conf)"
@@ -263,10 +263,13 @@ profile_source_fingerprint() {
 			printf 'missing\t%s\n' "$canonical" >> "$manifest"
 			continue
 		fi
-		digest="$(sha256sum "$canonical" | awk '{ print $1 }')" || {
+		digest_line="$(sha256sum "$canonical")" || {
 			rm -rf "$work"
 			return 1
 		}
+		digest="${digest_line%% *}"
+		case "$digest" in *[!0-9a-f]*|"") rm -rf "$work"; return 1 ;; esac
+		[ "${#digest}" -eq 64 ] || { rm -rf "$work"; return 1; }
 		printf 'file\t%s\t%s\n' "$canonical" "$digest" >> "$manifest"
 
 		deps="$work/deps"
@@ -327,8 +330,14 @@ profile_source_fingerprint() {
 		done < "$deps"
 	done < "$queue"
 
-	sort "$manifest" | sha256sum | awk '{ print $1 }'
+	sorted="$work/manifest.sorted"
+	sort "$manifest" > "$sorted" || { rm -rf "$work"; return 1; }
+	digest_line="$(sha256sum "$sorted")" || { rm -rf "$work"; return 1; }
+	digest="${digest_line%% *}"
+	case "$digest" in *[!0-9a-f]*|"") rm -rf "$work"; return 1 ;; esac
+	[ "${#digest}" -eq 64 ] || { rm -rf "$work"; return 1; }
 	rm -rf "$work"
+	printf '%s\n' "$digest"
 }
 
 read_api_bearer() {
