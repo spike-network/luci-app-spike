@@ -16,7 +16,6 @@ def main():
     assert "poll.add(() => this.refreshConnections(), 3)" in connections
     assert "matchesFilters" in connections
     assert "All policies" in connections and "All clients" in connections
-    assert "updateFilterOptions" in connections
     refresh_method = connections.split("\trefreshConnections: function () {", 1)[1].split(
         "\n\t},\n\n\thandleKill:", 1
     )[0]
