@@ -19,6 +19,7 @@ LOG_FILE="$LOG_DIR/spike.log"
 DNS_HIJACK_PORT="5353"
 CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
 CLIENT_POLICY_MODULE_DIR=""
+STARTUP_CONFIG_SOURCE="desired"
 
 extra_command "reload_profile" "Render, validate and apply the managed configuration"
 extra_command "refresh_gateway" "Reconcile gateway firewall state without applying configuration"
@@ -57,6 +58,36 @@ profile_path() {
 	name="$(safe_profile_name "$1")"
 	[ -n "$name" ] || return 1
 	echo "$PROFILE_DIR/$name"
+}
+
+load_startup_config() {
+	local mode="${SPIKE_STARTUP_CONFIG:-applied}"
+	local active_uci="$STATE_DIR/control/active.uci"
+	local active_effective="$STATE_DIR/control/active.effective.conf"
+	local applied_dir="$RUNTIME_DIR/applied-uci" tmp
+
+	STARTUP_CONFIG_SOURCE="desired"
+	if [ "$mode" = "desired" ] || [ ! -f "$active_uci" ] || [ ! -f "$active_effective" ]; then
+		UCI_CONFIG_DIR="" config_load "$CONF"
+		return
+	fi
+	mkdir -p "$applied_dir"
+	tmp="$applied_dir/.spike.$$"
+	cp "$active_uci" "$tmp" || return 1
+	chmod 0600 "$tmp"
+	mv "$tmp" "$applied_dir/spike"
+	UCI_CONFIG_DIR="$applied_dir" config_load "$CONF" || return 1
+	STARTUP_CONFIG_SOURCE="applied"
+}
+
+restore_applied_effective() {
+	local source="$STATE_DIR/control/active.effective.conf"
+	local target="$SPIKE_ETC/effective.conf" tmp="$SPIKE_ETC/.effective.applied.$$"
+	[ -f "$source" ] || return 1
+	cp "$source" "$tmp" || return 1
+	chmod 0600 "$tmp"
+	mv "$tmp" "$target"
+	printf '%s\n' "$target"
 }
 
 GENERAL_OVERRIDE_FILE=""
@@ -305,7 +336,7 @@ run_check() {
 
 boot() {
 	prepare_dirs
-	config_load "$CONF"
+	load_startup_config
 	local enabled
 	config_get_bool enabled "main" "enabled" 0
 	if [ "$enabled" != 1 ]; then
@@ -318,7 +349,7 @@ boot() {
 start_service() {
 	prepare_dirs
 	rm -f "$STOPPING_FILE"
-	config_load "$CONF"
+	load_startup_config
 
 	if [ ! -x "$PROG" ]; then
 		log "missing executable $PROG"
@@ -361,18 +392,25 @@ start_service() {
 		log "invalid profile name"
 		return 1
 	}
-	if [ ! -f "$profile_file" ]; then
-		log "profile not found: $profile_file"
-		return 1
+	if [ "$STARTUP_CONFIG_SOURCE" = "applied" ]; then
+		run_file="$(restore_applied_effective)" || {
+			log "failed to restore the applied runtime profile"
+			return 1
+		}
+	else
+		if [ ! -f "$profile_file" ]; then
+			log "profile not found: $profile_file"
+			return 1
+		fi
+		run_file="$(prepare_run_profile "$profile_file" "$proxy_auth" "$capture")" || {
+			log "failed to prepare runtime profile"
+			return 1
+		}
 	fi
-	run_file="$(prepare_run_profile "$profile_file" "$proxy_auth" "$capture")" || {
-		log "failed to prepare runtime profile"
-		return 1
-	}
 
 	if [ "$check_profile" = 1 ]; then
-		log "checking $profile_file"
-		if ! run_check "$profile_file" "$compat_strict"; then
+		log "checking $run_file"
+		if ! run_check "$run_file" "$compat_strict"; then
 			log "profile check failed; see $LOG_FILE"
 			return 1
 		fi
@@ -463,7 +501,7 @@ start_service() {
 	procd_close_instance
 
 	sync_subscription_cron
-	log "started profile=$(basename "$profile_file") capture=$capture"
+	log "started profile=$(basename "$profile_file") capture=$capture source=$STARTUP_CONFIG_SOURCE"
 }
 
 append_gateway_cidr() {

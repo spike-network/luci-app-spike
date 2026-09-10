@@ -72,4 +72,22 @@ grep -F 'capture recovery failed' "$LOG_FILE" >/dev/null
 grep -F 'capture recovery failed' "$FAKE_LOGGER_FILE" >/dev/null
 [ ! -e "$STOPPING_FILE" ]
 
+mkdir -p "$STATE_DIR/control"
+printf '%s\n' "config spike 'main'" > "$STATE_DIR/control/active.uci"
+printf '%s\n' '# applied effective' > "$STATE_DIR/control/active.effective.conf"
+config_load() {
+	printf '%s\n' "${UCI_CONFIG_DIR-}" > "$TMP/config-dir"
+}
+unset UCI_CONFIG_DIR
+load_startup_config
+[ "$STARTUP_CONFIG_SOURCE" = applied ]
+[ "$(cat "$TMP/config-dir")" = "$RUNTIME_DIR/applied-uci" ]
+[ -f "$RUNTIME_DIR/applied-uci/spike" ]
+[ "$(restore_applied_effective)" = "$SPIKE_ETC/effective.conf" ]
+grep -F '# applied effective' "$SPIKE_ETC/effective.conf" >/dev/null
+
+SPIKE_STARTUP_CONFIG=desired load_startup_config
+[ "$STARTUP_CONFIG_SOURCE" = desired ]
+[ -z "$(cat "$TMP/config-dir")" ]
+
 printf 'init recovery tests passed\n'

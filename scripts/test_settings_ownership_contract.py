@@ -38,6 +38,9 @@ assert 'procd_add_reload_interface_trigger "lan"' not in init
 assert 'procd_add_interface_trigger "interface.*" "lan" /etc/init.d/spike refresh_gateway' in init
 assert '"$SPIKE_ETC/scripts/firewall.include" apply' in init
 assert "uci -q delete spike.main.no_profile_watch" in defaults
+assert 'mode="${SPIKE_STARTUP_CONFIG:-applied}"' in init
+assert 'UCI_CONFIG_DIR="$applied_dir" config_load "$CONF"' in init
+assert 'run_file="$(restore_applied_effective)"' in init
 
 apply = (ROOT / "spike/files/spike-apply").read_text()
 rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
@@ -47,6 +50,7 @@ assert 'if [ "$requested" = "restart" ]; then\n\t\trestart_active_runtime' in ap
 assert "Restarting the last applied runtime snapshot" in apply
 assert "ubus call service signal" in apply
 assert 'cp "$ACTIVE_EFFECTIVE" "$tmp"' in apply
+assert apply.count('SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start') == 3
 assert "ACTIVE_SOURCE_FINGERPRINT" in rpc
 assert "SPIKE_APPLY + ' source-fingerprint'" in rpc
 assert "field: 'profile_source'" in rpc

@@ -1312,7 +1312,7 @@ run_operation() {
 		runtime_change_kind="start"
 		activate_candidate "$candidate"
 		write_state "restarting" "running" "Starting Spike with the candidate configuration" "start"
-		"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+		SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be started"
 			return
 		}
@@ -1345,7 +1345,7 @@ run_operation() {
 			return
 		}
 		write_state "restarting" "running" "Starting Spike with the candidate configuration" "restart"
-		"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+		SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be started"
 			return
 		}
@@ -1387,7 +1387,7 @@ run_operation() {
 				return
 			}
 			write_state "restarting" "running" "Runtime changes require a restart" "restart"
-			"$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+			SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
 				fail_operation "Spike could not restart"
 				return
 			}
