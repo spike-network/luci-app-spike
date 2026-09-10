@@ -54,8 +54,9 @@ assert 'Recording the active configuration failed' in apply
 assert 'hot_reload "$bearer" || return 1' in apply
 assert 'if [ "$requested" = "restart" ]; then\n\t\trestart_active_runtime' in apply
 assert "Restarting the last applied runtime snapshot" in apply
-assert "ubus call service signal" in apply
-assert 'cp "$ACTIVE_EFFECTIVE" "$tmp"' in apply
+assert 'SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart' in apply
+assert "ubus call service signal" not in apply
+assert "wait_restarted" not in apply
 assert apply.count('SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start') == 3
 assert "ACTIVE_SOURCE_FINGERPRINT" in rpc
 assert "SPIKE_APPLY + ' source-fingerprint'" in rpc
