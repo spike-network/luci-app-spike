@@ -572,6 +572,7 @@ reload_profile() {
 
 refresh_gateway() {
 	prepare_dirs
+	[ ! -f "$STOPPING_FILE" ] || return 0
 	"$SPIKE_ETC/scripts/firewall.include" apply
 }
 

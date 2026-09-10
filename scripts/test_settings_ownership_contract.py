@@ -37,6 +37,7 @@ assert 'procd_set_param file "$profile_file"' not in init
 assert 'procd_add_reload_interface_trigger "lan"' not in init
 assert 'procd_add_interface_trigger "interface.*" "lan" /etc/init.d/spike refresh_gateway' in init
 assert '"$SPIKE_ETC/scripts/firewall.include" apply' in init
+assert '[ ! -f "$STOPPING_FILE" ] || return 0' in init
 assert "uci -q delete spike.main.no_profile_watch" in defaults
 assert 'mode="${SPIKE_STARTUP_CONFIG:-applied}"' in init
 assert 'UCI_CONFIG_DIR="$applied_dir" config_load "$CONF"' in init

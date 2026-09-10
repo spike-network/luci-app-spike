@@ -90,4 +90,18 @@ SPIKE_STARTUP_CONFIG=desired load_startup_config
 [ "$STARTUP_CONFIG_SOURCE" = desired ]
 [ -z "$(cat "$TMP/config-dir")" ]
 
+mkdir -p "$SPIKE_ETC/scripts"
+cat > "$SPIKE_ETC/scripts/firewall.include" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_FIREWALL_CALLS"
+EOF
+chmod +x "$SPIKE_ETC/scripts/firewall.include"
+export FAKE_FIREWALL_CALLS="$TMP/firewall.calls"
+touch "$STOPPING_FILE"
+refresh_gateway
+[ ! -e "$FAKE_FIREWALL_CALLS" ]
+rm -f "$STOPPING_FILE"
+refresh_gateway
+grep -Fx apply "$FAKE_FIREWALL_CALLS" >/dev/null
+
 printf 'init recovery tests passed\n'
