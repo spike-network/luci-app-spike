@@ -46,6 +46,9 @@ apply = (ROOT / "spike/files/spike-apply").read_text()
 rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
 assert 'source-fingerprint)' in apply
 assert 'profile_source_fingerprint >' not in apply
+assert apply.count('record_active_state "$candidate_fingerprint" || return') == 5
+assert 'Recording the active configuration failed' in apply
+assert 'hot_reload "$bearer" || return 1' in apply
 assert 'if [ "$requested" = "restart" ]; then\n\t\trestart_active_runtime' in apply
 assert "Restarting the last applied runtime snapshot" in apply
 assert "ubus call service signal" in apply
