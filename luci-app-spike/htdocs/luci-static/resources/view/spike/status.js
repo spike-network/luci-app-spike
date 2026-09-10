@@ -400,7 +400,7 @@ return view.extend({
             actionButton.call(
               this,
               "btn-reload",
-              _("Reload profile"),
+              _("Apply Profile changes"),
               "handleReload",
               "cbi-button-apply",
               transitioning || !running,
@@ -416,13 +416,20 @@ return view.extend({
             actionButton.call(
               this,
               "btn-restart",
-              _("Restart"),
+              _("Restart service"),
               "handleRestart",
               "cbi-button-action",
               transitioning || !running,
             ),
             navLink("troubleshooting/operations", _("Activity"), "btn cbi-button-neutral"),
           ]),
+          E(
+            "p",
+            { class: "spike-control-note" },
+            _(
+              "Apply Profile changes uses hot reload when possible and restarts automatically when required. Restart service always recreates the process.",
+            ),
+          ),
         ]),
         modeControls.call(this, outbound, policies, transitioning || !running),
       ]),
