@@ -17,7 +17,10 @@ def main():
     assert "matchesFilters" in connections
     assert "All policies" in connections and "All clients" in connections
     assert "updateFilterOptions" in connections
-    assert "this.updateFilterOptions();" in connections.split("refreshConnections:", 1)[1]
+    refresh_method = connections.split("\trefreshConnections: function () {", 1)[1].split(
+        "\n\t},\n\n\thandleKill:", 1
+    )[0]
+    assert "this.updateFilterOptions();" in refresh_method
     init = (ROOT / 'spike/files/spike.init').read_text()
     assert 'config_foreach append_client_policy client_policy' in init
     assert '#!spike-managed-client-policy=true' in init
