@@ -79,6 +79,7 @@ mkdir -p \
 	"$STAGE/etc/init.d" \
 	"$STAGE/etc/spike/profiles" \
 	"$STAGE/etc/spike/scripts" \
+	"$STAGE/lib/upgrade/keep.d" \
 	"$STAGE/www/luci-static/resources/view/spike" \
 	"$STAGE/www/luci-static/resources/tools" \
 	"$STAGE/usr/share/luci/menu.d" \
@@ -90,12 +91,15 @@ cp "$BIN" "$STAGE/usr/bin/spike"
 cp "$ROOT/spike/files/spike-ctl" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-api" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-apply" "$STAGE/usr/libexec/"
+cp "$ROOT/spike/files/spike-gateway-guard" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike.init" "$STAGE/etc/init.d/spike"
 cp "$ROOT/spike/files/scripts/firewall.include" "$STAGE/etc/spike/scripts/"
 cp "$ROOT/spike/files/scripts/update-subscription.sh" "$STAGE/etc/spike/scripts/"
 cp "$ROOT/spike/files/profiles/example.conf" "$STAGE/etc/spike/profiles/"
 cp "$ROOT/spike/files/spike.config" "$STAGE/etc/spike/spike.config.default"
+cp "$ROOT/spike/files/spike.upgrade" "$STAGE/lib/upgrade/keep.d/spike"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/tools/spike.js" "$STAGE/www/luci-static/resources/tools/"
+cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js" "$STAGE/www/luci-static/resources/tools/"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/spike.css" "$STAGE/www/luci-static/resources/"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/design-tokens.css" "$STAGE/www/luci-static/resources/"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/view/spike/"*.js "$STAGE/www/luci-static/resources/view/spike/"
@@ -108,8 +112,8 @@ chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spik
 echo "uploading to $HOST via rsync and $transport (no remote compile)"
 rsync_ow "$STAGE/" "$HOST:/"
 
-ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /etc/init.d/spike
-chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /etc/init.d/spike
+ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /etc/init.d/spike
+chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /etc/init.d/spike
 mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike/apply
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike

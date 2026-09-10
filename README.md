@@ -81,6 +81,12 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 `cross-build.sh` 若检测到 `/etc/openwrt_release` 会直接退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
 
+`node scripts/test_upload.mjs` 在本机空目录执行上传流程，SSH/rsync 均使用桩，
+不会连接设备。它将 staging 与实际 Core package install recipe 及 LuCI 静态文件
+逐项比较，检查内容、可执行权限、页面依赖和 procd 命令，包括 gateway guard、
+任务 helper 与 sysupgrade 保留清单。上传使用默认配置副本，不覆盖已有 UCI；
+`uci-defaults` 属于包安装钩子，不随开发上传安装或执行。此测试不替代真实设备升级验收。
+
 OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 buildroot 里编 Rust。
 
 编译 `spike` 包时必须能找到可执行文件，按优先级：
