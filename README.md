@@ -195,6 +195,20 @@ start/stop 写入 UCI 失败会撤销本次暂存的 enabled 修改，撤销失�
 终态读取竞态和损坏记录。只读查询不会修复文件或启动服务；没有可信终态的
 已退出任务显示为 interrupted/failed。这不代表 SIGKILL 或掉电后的自动恢复。
 
+配置事务在修改文件或服务前，会在私有的
+`/var/lib/spike/control/configuration-recovery` 保存恢复日志及完整旧基线。
+worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover configuration**，
+或执行 `/usr/libexec/spike-apply submit config-recover`，再查询返回的 operation ID。
+恢复可能中断活动连接：未提交的事务还原旧配置与原运行状态，已经提交的事务
+只完成结果记录和清理，不撤销新配置。恢复失败保留日志供重试；日志损坏、
+与其他恢复日志冲突或活动快照已换代时明确失败，不覆盖另一代配置。
+
+恢复副本独立于操作历史，即使临时历史目录已丢失仍能恢复。只有原事务和恢复
+事务的终态都成功记录后才删除其恢复证据；查询本身不执行恢复或清理。
+`python3 scripts/test_configuration_recovery.py` 运行实际 shell worker 和合成服务，
+覆盖 SIGKILL、状态写入失败、恢复重试、首次启动及保留无关 UCI 暂存项。
+这些本地测试不替代目标设备上的 procd、转发及掉电持久性验收。
+
 ### Core 升级与回退
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。

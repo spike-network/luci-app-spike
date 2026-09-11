@@ -26,6 +26,8 @@ GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready
 CORE_STATE="$SPIKE_STATE/core"
 CORE_ROLLBACK="$CORE_STATE/spike.rollback"
 CORE_RECOVERY="$CORE_STATE/recovery"
+PROFILE_RECOVERY="$SPIKE_STATE/profile-recovery"
+CONFIGURATION_RECOVERY="$SPIKE_STATE/configuration-recovery"
 
 operation_id=""
 operation_dir=""
@@ -163,6 +165,8 @@ worker_cleanup() {
 		elif active_commit_status "$operation_id" >/dev/null 2>&1; then
 			# Configuration commit is not proof that a compound operation finished.
 			write_state interrupted failed "The configuration was committed; remaining operation steps could not be confirmed" "$runtime_change_kind" >/dev/null 2>&1 || true
+		elif [ "$operation_action" = config-recover ]; then
+			write_state recovery_failed failed "Configuration recovery did not complete; retained recovery data was preserved" recover >/dev/null 2>&1 || true
 		elif [ "$configuration_transaction_active" -eq 1 ]; then
 			fail_operation "The apply worker exited before configuration commit" >/dev/null 2>&1 || true
 		else
@@ -174,6 +178,7 @@ worker_cleanup() {
 		fi
 	fi
 	core_cleanup_download || true
+	cleanup_configuration_recovery || true
 	scrub_operation_artifacts
 	release_lock
 	return "$code"
@@ -209,13 +214,19 @@ scrub_operation_artifacts() {
 }
 
 prune_operations() {
-	local keep_id="$1" kept=0 dir id
+	local keep_id="$1" kept=0 dir id recovery_source="" recovery_worker=""
+	if validate_configuration_recovery 2>/dev/null; then
+		recovery_source="$(cat "$CONFIGURATION_RECOVERY/operation-id")"
+		recovery_worker="$(jsonfilter -i "$CONFIGURATION_RECOVERY/settled.json" -e '@.operation_id' 2>/dev/null || true)"
+	fi
 	for dir in $(printf '%s\n' "$OPERATIONS_DIR"/[0-9]* | sort -r); do
 		[ -d "$dir" ] || continue
 		id="${dir##*/}"
 		[ "$id" = "$keep_id" ] && continue
+		[ "$id" != "$recovery_source" ] && [ "$id" != "$recovery_worker" ] || continue
 		scrub_operation_artifacts "$dir"
-		# Legacy workers stored their only recovery copy in the operation directory.
+		# Older workers used this as their only recovery copy. New workers keep
+		# one bounded persistent journal instead; never prune a legacy recovery.
 		[ ! -f "$dir/core-previous" ] || continue
 		kept=$((kept + 1))
 		if [ "$kept" -gt 19 ]; then
@@ -511,6 +522,8 @@ restart_active_runtime() {
 		operation_finished=1
 		return 1
 	fi
+	mark_configuration_change mutation-intent || return 1
+	mark_configuration_change runtime-intent || return 1
 	runtime_change_kind="restart"
 	write_state "restarting" "running" "Restarting the last applied runtime snapshot" "restart"
 	if ! SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart \
@@ -525,6 +538,7 @@ restart_active_runtime() {
 		operation_finished=1
 		return 1
 	fi
+	mark_configuration_settled committed succeeded "The applied configuration was restarted" restart || return 1
 	write_state "committed" "succeeded" "Spike restarted with the last applied configuration" "restart"
 	operation_finished=1
 }
@@ -793,6 +807,261 @@ revert_enabled_delta() {
 	'
 }
 
+configuration_action() {
+	case "$1" in apply|start|stop|restart|reload|uci-apply) return 0 ;; esac
+	return 1
+}
+
+configuration_recovery_owned() {
+	[ -n "$operation_id" ] && [ -d "$CONFIGURATION_RECOVERY" ] && [ ! -L "$CONFIGURATION_RECOVERY" ] \
+		&& [ -f "$CONFIGURATION_RECOVERY/operation-id" ] && [ ! -L "$CONFIGURATION_RECOVERY/operation-id" ] \
+		&& [ "$(cat "$CONFIGURATION_RECOVERY/operation-id" 2>/dev/null)" = "$operation_id" ]
+}
+
+configuration_active_identity() {
+	local identity
+	if [ -e "$ACTIVE_SNAPSHOT" ] || [ -L "$ACTIVE_SNAPSHOT" ]; then
+		[ -f "$ACTIVE_SNAPSHOT" ] && [ ! -L "$ACTIVE_SNAPSHOT" ] || return 1
+		identity="$(sha256sum "$ACTIVE_SNAPSHOT")" || return 1
+		printf 'snapshot:%s\n' "${identity%% *}"
+	else
+		identity="$(configuration_baseline_identity "$SPIKE_STATE" allow-empty)" || return 1
+		printf 'legacy:%s\n' "$identity"
+	fi
+}
+
+configuration_baseline_identity() (
+	local root="$1" allow_empty="${2:-}" member hashes identity
+	cd "$root" || return 1
+	set --
+	for member in active.uci active.effective.conf active.client-policy.sgmodule active.fingerprint active.source.fingerprint; do
+		if [ -e "$member" ] || [ -L "$member" ]; then
+			[ -f "$member" ] && [ ! -L "$member" ] || return 1
+			set -- "$@" "$member"
+		fi
+	done
+	[ -f active.uci ] || [ "$allow_empty" = allow-empty ] || return 1
+	hashes=""
+	if [ "$#" -gt 0 ]; then hashes="$(sha256sum "$@")" || return 1; fi
+	identity="$(printf '%s\n' "$hashes" | sha256sum)" || return 1
+	printf '%s\n' "${identity%% *}"
+)
+
+prepare_configuration_recovery() (
+	local stage="$SPIKE_STATE/.configuration-recovery-next" member baseline="$operation_dir/active-baseline"
+	configuration_action "$operation_action" || return 0
+	[ ! -e "$CONFIGURATION_RECOVERY" ] && [ ! -L "$CONFIGURATION_RECOVERY" ] || return 1
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	case "$was_running" in 0|1) ;; *) return 1 ;; esac
+	umask 077
+	# This reserved preparation path is never a mutation journal until renamed.
+	# The lifecycle lease excludes a still-running preparer, including its children.
+	rm -rf "$stage" || return 1
+	mkdir -m 0700 "$stage" "$stage/baseline" || return 1
+	trap 'rm -rf "$stage"' EXIT
+	for member in active.uci active.effective.conf active.client-policy.sgmodule active.fingerprint active.source.fingerprint; do
+		if [ -e "$baseline/$member" ] || [ -L "$baseline/$member" ]; then
+			[ -f "$baseline/$member" ] && [ ! -L "$baseline/$member" ] || return 1
+			cp "$baseline/$member" "$stage/baseline/$member" || return 1
+		fi
+	done
+	if [ ! -f "$stage/baseline/active.uci" ]; then
+		[ "$was_running" -eq 0 ] || return 1
+		cp "$SPIKE_CONFIG" "$stage/baseline/active.uci" || return 1
+	fi
+	chmod 0600 "$stage/baseline/"* || return 1
+	configuration_baseline_identity "$stage/baseline" > "$stage/baseline-identity" || return 1
+	configuration_active_identity > "$stage/active-identity" || return 1
+	printf '%s\n' "$operation_id" > "$stage/operation-id" || return 1
+	printf '%s\n' "$operation_action" > "$stage/action" || return 1
+	printf '%s\n' "$operation_started" > "$stage/started-at" || return 1
+	printf '%s\n' "$was_running" > "$stage/was-running" || return 1
+	printf '%s\n' "$SPIKE_ETC" > "$stage/profile-root" || return 1
+	printf '%s\n' "$SPIKE_CONFIG" > "$stage/config-path" || return 1
+	printf '%s\n' 1 > "$stage/version" || return 1
+	mv "$stage" "$CONFIGURATION_RECOVERY" || return 1
+)
+
+mark_configuration_change() (
+	local marker="$1" tmp="$CONFIGURATION_RECOVERY/.marker-next"
+	configuration_action "$operation_action" || return 0
+	configuration_recovery_owned || return 1
+	case "$marker" in mutation-intent|runtime-intent) ;; *) return 1 ;; esac
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	[ ! -L "$CONFIGURATION_RECOVERY/$marker" ] || return 1
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$operation_id" > "$tmp" || return 1
+	[ ! -d "$CONFIGURATION_RECOVERY/$marker" ] || return 1
+	mv "$tmp" "$CONFIGURATION_RECOVERY/$marker" || return 1
+)
+
+mark_configuration_settled() (
+	local tmp="$CONFIGURATION_RECOVERY/.settled-next" updated
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	[ ! -L "$CONFIGURATION_RECOVERY/settled.json" ] || return 1
+	updated="$(current_epoch)" || return 1
+	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	render_operation_state "$1" "$2" "$3" "$4" "$updated" > "$tmp" || return 1
+	[ ! -d "$CONFIGURATION_RECOVERY/settled.json" ] || return 1
+	mv "$tmp" "$CONFIGURATION_RECOVERY/settled.json" || return 1
+)
+
+validate_configuration_recovery() {
+	local key source action started running identity expected
+	[ -d "$CONFIGURATION_RECOVERY" ] && [ ! -L "$CONFIGURATION_RECOVERY" ] || return 1
+	for key in version operation-id action started-at was-running profile-root config-path active-identity baseline-identity; do
+		[ -f "$CONFIGURATION_RECOVERY/$key" ] && [ ! -L "$CONFIGURATION_RECOVERY/$key" ] || return 1
+	done
+	[ "$(cat "$CONFIGURATION_RECOVERY/version")" = 1 ] || return 1
+	[ "$(cat "$CONFIGURATION_RECOVERY/profile-root")" = "$SPIKE_ETC" ] || return 1
+	[ "$(cat "$CONFIGURATION_RECOVERY/config-path")" = "$SPIKE_CONFIG" ] || return 1
+	source="$(cat "$CONFIGURATION_RECOVERY/operation-id")" || return 1
+	action="$(cat "$CONFIGURATION_RECOVERY/action")" || return 1
+	started="$(cat "$CONFIGURATION_RECOVERY/started-at")" || return 1
+	running="$(cat "$CONFIGURATION_RECOVERY/was-running")" || return 1
+	case "$source" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$started" in ''|*[!0-9]*) return 1 ;; esac
+	case "$running" in 0|1) ;; *) return 1 ;; esac
+	configuration_action "$action" || return 1
+	[ -d "$CONFIGURATION_RECOVERY/baseline" ] && [ ! -L "$CONFIGURATION_RECOVERY/baseline" ] || return 1
+	identity="$(configuration_baseline_identity "$CONFIGURATION_RECOVERY/baseline")" || return 1
+	expected="$(cat "$CONFIGURATION_RECOVERY/baseline-identity")" || return 1
+	[ "$identity" = "$expected" ] || return 1
+	for key in mutation-intent runtime-intent; do
+		if [ -e "$CONFIGURATION_RECOVERY/$key" ] || [ -L "$CONFIGURATION_RECOVERY/$key" ]; then
+			[ -f "$CONFIGURATION_RECOVERY/$key" ] && [ ! -L "$CONFIGURATION_RECOVERY/$key" ] || return 1
+			[ "$(cat "$CONFIGURATION_RECOVERY/$key")" = "$source" ] || return 1
+		fi
+	done
+	if [ -e "$CONFIGURATION_RECOVERY/runtime-intent" ]; then
+		[ -f "$CONFIGURATION_RECOVERY/mutation-intent" ] || return 1
+	fi
+	if [ -e "$CONFIGURATION_RECOVERY/settled.json" ] || [ -L "$CONFIGURATION_RECOVERY/settled.json" ]; then
+		[ -f "$CONFIGURATION_RECOVERY/settled.json" ] && [ ! -L "$CONFIGURATION_RECOVERY/settled.json" ] || return 1
+		[ -f "$CONFIGURATION_RECOVERY/mutation-intent" ] || return 1
+		key="$(jsonfilter -i "$CONFIGURATION_RECOVERY/settled.json" -e '@.operation_id')" || return 1
+		configuration_settled_status "$key" >/dev/null || return 1
+	fi
+}
+
+configuration_settled_status() {
+	local value id action started updated phase source source_action taken
+	[ -f "$CONFIGURATION_RECOVERY/settled.json" ] && [ ! -L "$CONFIGURATION_RECOVERY/settled.json" ] || return 1
+	value="$(cat "$CONFIGURATION_RECOVERY/settled.json")" || return 1
+	id="$(jsonfilter -s "$value" -e '@.operation_id')" || return 1
+	[ "$id" = "$1" ] || return 1
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+	action="$(jsonfilter -s "$value" -e '@.action')" || return 1
+	started="$(jsonfilter -s "$value" -e '@.started_at')" || return 1
+	updated="$(jsonfilter -s "$value" -e '@.updated_at')" || return 1
+	case "$started" in ''|*[!0-9]*) return 1 ;; esac
+	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+	taken="$(jsonfilter -s "$value" -e '@.action_taken')" || return 1
+	case "$taken" in none|start|stop|restart|reload|recover) ;; *) return 1 ;; esac
+	phase="$(jsonfilter -s "$value" -e '@.phase'):$(jsonfilter -s "$value" -e '@.result')" || return 1
+	source="$(cat "$CONFIGURATION_RECOVERY/operation-id")" || return 1
+	source_action="$(cat "$CONFIGURATION_RECOVERY/action")" || return 1
+	if [ "$id" = "$source" ]; then
+		[ "$action" = "$source_action" ] || return 1
+		[ "$phase" = rolled_back:failed ] || { [ "$action" = restart ] && [ "$phase" = committed:succeeded ]; } || return 1
+	else
+		[ "$action" = config-recover ] && [ "$phase" = committed:succeeded ] || return 1
+	fi
+	printf '%s\n' "$value"
+}
+
+publish_configuration_status() (
+	local value="$1" operation_id operation_action operation_started operation_dir phase result message taken
+	operation_id="$(jsonfilter -s "$value" -e '@.operation_id')" || return 1
+	operation_action="$(jsonfilter -s "$value" -e '@.action')" || return 1
+	operation_started="$(jsonfilter -s "$value" -e '@.started_at')" || return 1
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$operation_action" = config-recover ] || configuration_action "$operation_action" || return 1
+	phase="$(jsonfilter -s "$value" -e '@.phase')" || return 1
+	result="$(jsonfilter -s "$value" -e '@.result')" || return 1
+	case "$phase:$result" in committed:succeeded|rolled_back:failed) ;; *) return 1 ;; esac
+	taken="$(jsonfilter -s "$value" -e '@.action_taken')" || return 1
+	case "$taken" in none|start|stop|restart|reload|recover) ;; *) return 1 ;; esac
+	message="The configuration transition was settled"
+	operation_dir="$OPERATIONS_DIR/$operation_id"
+	[ ! -L "$operation_dir" ] || return 1
+	mkdir -p "$operation_dir" || return 1
+	chmod 0700 "$operation_dir" || return 1
+	write_state "$phase" "$result" "$message" "$taken"
+)
+
+cleanup_configuration_recovery() {
+	configuration_recovery_owned || { [ "$operation_action" = config-recover ] && [ "$operation_finished" -eq 1 ]; } || return 0
+	local source value settled operation_id operation_action operation_started
+	[ -e "$CONFIGURATION_RECOVERY" ] || [ -L "$CONFIGURATION_RECOVERY" ] || return 0
+	validate_configuration_recovery || return 1
+	source="$(cat "$CONFIGURATION_RECOVERY/operation-id")" || return 1
+	if value="$(active_commit_status "$source")"; then
+		publish_configuration_status "$value" || return 1
+	elif [ -e "$CONFIGURATION_RECOVERY/settled.json" ] || [ -L "$CONFIGURATION_RECOVERY/settled.json" ]; then
+		settled="$(jsonfilter -i "$CONFIGURATION_RECOVERY/settled.json" -e '@.operation_id')" || return 1
+		value="$(configuration_settled_status "$settled")" || return 1
+		publish_configuration_status "$value" || return 1
+		if [ "$settled" != "$source" ]; then
+			operation_id="$source"
+			operation_action="$(cat "$CONFIGURATION_RECOVERY/action")" || return 1
+			operation_started="$(cat "$CONFIGURATION_RECOVERY/started-at")" || return 1
+			value="$(render_operation_state rolled_back failed "The previous configuration was restored" recover "$(current_epoch)")" || return 1
+			publish_configuration_status "$value" || return 1
+		fi
+	elif [ -e "$CONFIGURATION_RECOVERY/mutation-intent" ]; then
+		return 1
+	fi
+	rm -rf "$CONFIGURATION_RECOVERY"
+}
+
+run_configuration_recover() {
+	local source settled identity expected runtime=0
+	[ ! -e "$CORE_RECOVERY" ] && [ ! -L "$CORE_RECOVERY" ] || return 1
+	[ ! -e "$PROFILE_RECOVERY" ] && [ ! -L "$PROFILE_RECOVERY" ] || return 1
+	validate_configuration_recovery || return 1
+	source="$(cat "$CONFIGURATION_RECOVERY/operation-id")" || return 1
+	if active_commit_status "$source" >/dev/null 2>&1; then
+		:
+	elif [ -e "$CONFIGURATION_RECOVERY/settled.json" ] || [ -L "$CONFIGURATION_RECOVERY/settled.json" ]; then
+		settled="$(jsonfilter -i "$CONFIGURATION_RECOVERY/settled.json" -e '@.operation_id')" || return 1
+		configuration_settled_status "$settled" >/dev/null || return 1
+	elif [ -e "$CONFIGURATION_RECOVERY/mutation-intent" ]; then
+		identity="$(configuration_active_identity)" || return 1
+		expected="$(cat "$CONFIGURATION_RECOVERY/active-identity")" || return 1
+		[ "$identity" = "$expected" ] || return 1
+		write_state recovering running "Restoring the retained configuration and running state" recover || return 1
+		ACTIVE_UCI="$CONFIGURATION_RECOVERY/baseline/active.uci"
+		ACTIVE_EFFECTIVE="$CONFIGURATION_RECOVERY/baseline/active.effective.conf"
+		ACTIVE_FINGERPRINT="$CONFIGURATION_RECOVERY/baseline/active.fingerprint"
+		restore_active_files || return 1
+		case "$(cat "$CONFIGURATION_RECOVERY/action")" in
+		start|stop) revert_enabled_delta || return 1 ;;
+		esac
+		"$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
+		if [ -e "$CONFIGURATION_RECOVERY/runtime-intent" ]; then
+			runtime=1
+			if [ "$(cat "$CONFIGURATION_RECOVERY/was-running")" = 1 ]; then
+				SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
+				wait_ready "$(ready_timeout)" || return 1
+			else
+				"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || return 1
+				wait_stopped 20 || return 1
+			fi
+		fi
+		mark_configuration_settled committed succeeded "The previous configuration was restored" recover || return 1
+	fi
+	write_state committed succeeded "Configuration recovery completed" "$([ "$runtime" = 1 ] && echo recover || echo none)" || return 1
+	operation_finished=1
+	cleanup_configuration_recovery
+}
+
 restore_active_files() (
 	local tmp=""
 	trap '[ -z "$tmp" ] || rm -f "$tmp"' EXIT
@@ -983,6 +1252,9 @@ rollback() {
 	none)
 		;;
 	esac
+	if configuration_recovery_owned; then
+		mark_configuration_settled rolled_back failed "The previous configuration was restored" "$runtime_change_kind" || return 1
+	fi
 }
 
 run_subscription() {
@@ -1617,9 +1889,19 @@ run_operation() {
 	local requested="$1" candidate desired_enabled candidate_fingerprint action bearer
 	candidate="$operation_dir/candidate.conf"
 	if is_running; then was_running=1; else was_running=0; fi
+	if ! prepare_configuration_recovery; then
+		write_state failed failed "Preparing configuration recovery failed; the runtime was not changed" none || return 1
+		operation_finished=1
+		return 1
+	fi
 	if [ "$requested" = "restart" ]; then
 		restart_active_runtime
 		return
+	fi
+	if ! mark_configuration_change mutation-intent; then
+		write_state failed failed "Recording configuration mutation intent failed; the runtime was not changed" none || return 1
+		operation_finished=1
+		return 1
 	fi
 	configuration_transaction_active=1
 	case "$requested" in
@@ -1663,6 +1945,7 @@ run_operation() {
 		finish_active_operation "Configuration is already active" "none" || return 1
 		;;
 	stop)
+		mark_configuration_change runtime-intent || { fail_operation "Recording runtime mutation intent failed"; return; }
 		runtime_change_kind="stop"
 		write_state "stopping" "running" "Stopping Spike" "stop"
 		"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || {
@@ -1685,6 +1968,7 @@ run_operation() {
 			fail_operation "Host preflight failed"
 			return
 		}
+		mark_configuration_change runtime-intent || { fail_operation "Recording runtime mutation intent failed"; return; }
 		runtime_change_kind="start"
 		activate_candidate "$candidate" || {
 			fail_operation "The candidate configuration could not be activated"
@@ -1708,6 +1992,7 @@ run_operation() {
 			fail_operation "Capture preflight failed"
 			return
 		}
+		mark_configuration_change runtime-intent || { fail_operation "Recording runtime mutation intent failed"; return; }
 		runtime_change_kind="restart"
 		activate_candidate "$candidate" || {
 			fail_operation "The candidate configuration could not be activated"
@@ -1741,6 +2026,7 @@ run_operation() {
 		;;
 	reload)
 		bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
+		mark_configuration_change runtime-intent || { fail_operation "Recording runtime mutation intent failed"; return; }
 		activate_candidate "$candidate" || {
 			fail_operation "The candidate configuration could not be activated"
 			return 1
@@ -1803,7 +2089,7 @@ run_operation() {
 submit_operation() {
 	local action="${1:-apply}" argument="${2:-}" id current submitted=0
 	case "$action" in
-	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover) ;;
+	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover|config-recover) ;;
 	core-install)
 		if ! printf '%s' "$argument" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
 			printf '%s\n' '{"ok":false,"error":"invalid Core version"}'
@@ -1875,6 +2161,10 @@ submit_operation() {
 	fi
 	operation_id="$id"
 	trap 'if [ "$submitted" -eq 0 ]; then release_lock; else close_lifecycle_lock; fi' EXIT
+	if [ "$action" != config-recover ] && { [ -e "$CONFIGURATION_RECOVERY" ] || [ -L "$CONFIGURATION_RECOVERY" ]; }; then
+		printf '%s\n' '{"ok":false,"recovery_required":true,"error":"configuration recovery is pending; run spike-apply submit config-recover"}'
+		exit 4
+	fi
 	mkdir -p "$OPERATIONS_DIR/$id"
 	chmod 0700 "$OPERATIONS_DIR/$id"
 	printf '%s\n' "$(current_epoch)" > "$OPERATIONS_DIR/$id/started_at"
@@ -1908,6 +2198,15 @@ worker_main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	if [ "$operation_action" = config-recover ]; then
+		run_configuration_recover
+		return
+	fi
+	if [ -e "$CONFIGURATION_RECOVERY" ] || [ -L "$CONFIGURATION_RECOVERY" ]; then
+		write_state failed failed "Configuration recovery is pending; no new transition was started" none || return 1
+		operation_finished=1
+		return 1
+	fi
 	# Binary journal recovery does not require a readable configuration snapshot.
 	if [ "$operation_action" = core-rollback ] && { [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; }; then
 		run_core_rollback
@@ -1982,6 +2281,11 @@ project_operation_state() (
 	result="$(jsonfilter -s "$snapshot" -e '@.result')" || return 1
 	stored_id="$(jsonfilter -s "$snapshot" -e '@.operation_id')" || return 1
 	[ "$stored_id" = "$id" ] || return 1
+	if [ "$live" -eq 0 ] && validate_configuration_recovery 2>/dev/null \
+		&& active_status="$(configuration_settled_status "$id" 2>/dev/null)"; then
+		printf '%s\n' "$active_status"
+		return
+	fi
 	case "$result" in
 	succeeded|failed|idle) printf '%s\n' "$snapshot"; return ;;
 	running) ;;
@@ -2116,7 +2420,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME] | status [operation-id] | history [limit] | source-fingerprint | preflight | confirm operation-id" >&2
+echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME|config-recover] | status [operation-id] | history [limit] | source-fingerprint | preflight | confirm operation-id" >&2
 	exit 2
 	;;
 esac

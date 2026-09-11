@@ -1214,6 +1214,9 @@ msgstr ""
 msgid "Recover capture state"
 msgstr ""
 
+msgid "Recover configuration"
+msgstr ""
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr ""
 
@@ -1300,6 +1303,9 @@ msgid "Restart required"
 msgstr ""
 
 msgid "Restart service"
+msgstr ""
+
+msgid "Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr ""
 
 msgid "Result"

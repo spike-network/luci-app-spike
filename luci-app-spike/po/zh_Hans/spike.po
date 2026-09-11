@@ -1221,6 +1221,9 @@ msgstr "恢复 Spike Core"
 msgid "Recover capture state"
 msgstr "恢复接管状态"
 
+msgid "Recover configuration"
+msgstr "恢复配置"
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr "使用保留的恢复状态处理已中断的 Core 变更？"
 
@@ -1308,6 +1311,9 @@ msgstr "需要重启"
 
 msgid "Restart service"
 msgstr "重启服务"
+
+msgid "Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
+msgstr "恢复保留的配置和此前的运行状态？现有连接可能会中断。已经提交的更改不会被撤销。"
 
 msgid "Result"
 msgstr "结果"

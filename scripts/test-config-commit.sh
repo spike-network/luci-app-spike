@@ -36,7 +36,22 @@ cat() {
 	command printf '%s\n' "$body"
 }
 
+cp() {
+	case "${2:-}" in
+	*/.configuration-recovery-next/baseline/active.uci) [ "${FAULT:-}" != config-journal-copy ] || return 1 ;;
+	"$SPIKE_CONFIG.restore."*) [ "${FAULT:-}" != config-restore-copy ] || return 1 ;;
+	esac
+	command cp "$@"
+}
+chmod() {
+	case "${2:-}" in
+	"$SPIKE_CONFIG.restore."*) [ "${FAULT:-}" != config-restore-mode ] || return 1 ;;
+	esac
+	command chmod "$@"
+}
 mv() {
+	if [ "$2" = "$CONFIGURATION_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = config-journal-intent ]; then return 1; fi
+	if [ "$2" = "$SPIKE_CONFIG" ] && [ "${FAULT:-}" = config-restore-rename ]; then return 1; fi
 	case "$1" in
 	*/state.json.tmp.*)
 		if [ "${FAULT:-}" = status ]; then
@@ -48,6 +63,9 @@ mv() {
 		case "${FAULT:-}" in snapshot|snapshot-stop-error) return 1 ;; esac
 	fi
 	command mv "$@" || return 1
+	case "$2:${FAULT:-}" in
+	"$EFFECTIVE_PROFILE:effective-kill"|"$ACTIVE_SNAPSHOT:snapshot-kill"|"$CONFIGURATION_RECOVERY:set-up-kill"|"$CONFIGURATION_RECOVERY/settled.json:settled-kill") kill -KILL "$$" ;;
+	esac
 	if [ "$2" = "$EFFECTIVE_PROFILE" ] && [ "${FAULT:-}" = effective-signal ] && [ ! -e "$TMP/interrupted" ]; then
 		touch "$TMP/interrupted"
 		kill -TERM "$$"
@@ -78,7 +96,7 @@ uci() {
 profile_source_fingerprint() { echo source-fixture; }
 startup_fingerprint() { echo "$DESIRED_STARTUP"; }
 render_candidate() { cp "$TMP/desired.conf" "$1"; }
-check_candidate() { :; }
+check_candidate() { [ "${FAULT:-}" != validation ]; }
 capture_plan_candidate() { :; }
 doctor_candidate() { :; }
 preview_reload() { :; }
@@ -105,6 +123,7 @@ configure_mode() {
 	stop) REQUEST=stop ;;
 	start) REQUEST=start ;;
 	restart) DESIRED_STARTUP=startup-new ;;
+	config-recover) REQUEST="$MODE" ;;
 	esac
 }
 if [ "${1:-}" = _worker ]; then

@@ -451,7 +451,7 @@ const methods = {
 		args: { action: 'apply' },
 		call: function (request) {
 			const action = req_args(request).action || 'apply';
-			if (!match(action, /^(apply|start|stop|restart|reload)$/))
+			if (!match(action, /^(apply|start|stop|restart|reload|config-recover)$/))
 				return { ok: false, error: 'unsupported apply action' };
 			return submit_apply(action);
 		}
@@ -488,6 +488,8 @@ const methods = {
 				command += ' ' + quote(sprintf('%s', id));
 			const result = run(command);
 			const parsed = parse_json_output(result.stdout, result.code);
+			const configuration_recovery = quote('/var/lib/spike/control/configuration-recovery');
+			parsed.configuration_recovery_pending = run('test -e ' + configuration_recovery + ' || test -L ' + configuration_recovery).code == 0;
 			if (result.code != 0)
 				parsed.exit_code = result.code;
 			return parsed;

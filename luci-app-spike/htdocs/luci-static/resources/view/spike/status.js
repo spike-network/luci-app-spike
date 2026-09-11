@@ -354,6 +354,8 @@ return view.extend({
     const configDiff = data[8];
     const problems = problemEvents(data[9]?.events);
     const transitioning = operation.result === "running";
+    this.configurationRecoveryPending = operation.configuration_recovery_pending === true;
+    const lifecycleBlocked = transitioning || this.configurationRecoveryPending;
     const enabled = data[0]?.enabled === true;
     const profile = data[0]?.profile || "example.conf";
     const capture = data[0]?.capture || "none";
@@ -412,7 +414,7 @@ return view.extend({
                   _("Stop"),
                   "handleStop",
                   "cbi-button-negative",
-                  transitioning,
+                  lifecycleBlocked,
                 )
               : actionButton.call(
                   this,
@@ -420,7 +422,7 @@ return view.extend({
                   _("Start"),
                   "handleStart",
                   "cbi-button-save",
-                  transitioning,
+                  lifecycleBlocked,
                 ),
             actionButton.call(
               this,
@@ -428,7 +430,7 @@ return view.extend({
               _("Apply configuration"),
               "handleApplyConfiguration",
               "cbi-button-apply",
-              transitioning || !running,
+              lifecycleBlocked || !running,
             ),
             actionButton.call(
               this,
@@ -444,8 +446,12 @@ return view.extend({
               _("Restart service"),
               "handleRestart",
               "cbi-button-action",
-              transitioning || !running,
+              lifecycleBlocked || !running,
             ),
+            this.configurationRecoveryPending
+              ? actionButton.call(this, "btn-configuration-recover", _("Recover configuration"),
+                  "handleRecoverConfiguration", "cbi-button-negative", transitioning)
+              : null,
             navLink("troubleshooting/operations", _("Activity"), "btn cbi-button-neutral"),
           ]),
           E(
@@ -632,6 +638,11 @@ return view.extend({
       const metrics = data[1];
       const outbound = data[2];
       const operation = data[3];
+      if (operation?.configuration_recovery_pending !== undefined &&
+          operation.configuration_recovery_pending !== this.configurationRecoveryPending) {
+        location.reload();
+        return;
+      }
       if (operation?.result === "running") {
         location.reload();
         return;
@@ -694,6 +705,23 @@ return view.extend({
 
   handleRestart: function () {
     return this.runTransition("restart");
+  },
+
+  handleRecoverConfiguration: function () {
+    if (!this.configurationRecoveryPending) return;
+    return ui.showModal(_("Recover configuration"), [
+      E("p", _("Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone.")),
+      E("div", { class: "right" }, [
+        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
+        E("button", {
+          class: "btn cbi-button-negative important",
+          click: ui.createHandlerFn(this, function () {
+            ui.hideModal();
+            return this.runTransition("config-recover");
+          }),
+        }, _("Recover configuration")),
+      ]),
+    ]);
   },
 
   handleApplyConfiguration: function () {
