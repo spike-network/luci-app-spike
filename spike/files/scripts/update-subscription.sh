@@ -17,6 +17,8 @@ URL_AUTHORITY=""
 DOWNLOAD_HEADERS=""
 DOWNLOAD_UNCHANGED=0
 STATE_DIR=""
+READ_STATE_DIR=""
+STAGE="${SPIKE_SUBSCRIPTION_STAGE:-}"
 UPDATE_RESULT="failed"
 UPDATE_ERROR="download_failed"
 
@@ -119,9 +121,9 @@ download_https() {
 			--connect-timeout 15 --max-time 60 --max-filesize "$MAX_PROFILE_BYTES" \
 			--proto '=https' --proto-redir '=https' --max-redirs 0 \
 			--dump-header "$headers" --output "$part" --write-out '%{http_code}'
-		if [ "$redirects" -eq 0 ] && [ -n "$STATE_DIR" ]; then
-			etag="$(cat "$STATE_DIR/etag" 2>/dev/null || true)"
-			modified="$(cat "$STATE_DIR/last_modified" 2>/dev/null || true)"
+		if [ "$redirects" -eq 0 ] && [ -n "$STATE_DIR" ] && [ -s "$dest" ]; then
+			etag="$(read_cached_value etag)" || return 1
+			modified="$(read_cached_value last_modified)" || return 1
 			[ -z "$etag" ] || set -- "$@" --header "If-None-Match: $etag"
 			[ -z "$modified" ] || set -- "$@" --header "If-Modified-Since: $modified"
 		fi
@@ -140,7 +142,7 @@ download_https() {
 		fi
 		case "$code" in
 		200)
-			mv "$part" "$output"
+			mv "$part" "$output" || return 1
 			DOWNLOAD_HEADERS="$headers"
 			return 0
 			;;
@@ -182,33 +184,61 @@ header_value() {
 	' "$DOWNLOAD_HEADERS" | safe_header_value
 }
 
-write_state_value() {
-	local name="$1" value="$2" tmp="$STATE_DIR/.$name.$$"
-	printf '%s\n' "$value" > "$tmp"
-	chmod 0600 "$tmp"
-	mv "$tmp" "$STATE_DIR/$name"
+write_state_value() (
+	local name="$1" value="$2" tmp
+	tmp="$STATE_DIR/.$name.$$"
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$value" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	[ ! -d "$STATE_DIR/$name" ] || return 1
+	mv "$tmp" "$STATE_DIR/$name" || return 1
+)
+
+read_cached_value() {
+	local path="$READ_STATE_DIR/$1"
+	if [ -e "$path" ] || [ -L "$path" ]; then
+		[ -f "$path" ] && [ ! -L "$path" ] || return 1
+		cat "$path" || return 1
+	fi
 }
 
 record_update_state() {
 	[ -n "$STATE_DIR" ] || return 0
-	write_state_value last_attempt "$(date +%s)"
-	write_state_value last_result "$UPDATE_RESULT"
-	write_state_value last_error "$UPDATE_ERROR"
+	write_state_value last_attempt "$(date +%s)" || return 1
+	write_state_value last_error "$UPDATE_ERROR" || return 1
+	write_state_value last_result "$UPDATE_RESULT" || return 1
 }
 
 record_response_metadata() {
 	local value userinfo key number
+	UPDATE_ERROR="state_write_failed"
 	value="$(header_value etag)"
-	[ -z "$value" ] || write_state_value etag "$value"
+	if [ -n "$value" ]; then
+		write_state_value etag "$value" || return 1
+	elif [ "$DOWNLOAD_UNCHANGED" -eq 0 ]; then
+		write_state_value etag '' || return 1
+	else
+		value="$(read_cached_value etag)" || return 1
+		write_state_value etag "$value" || return 1
+	fi
 	value="$(header_value last-modified)"
-	[ -z "$value" ] || write_state_value last_modified "$value"
+	if [ -n "$value" ]; then
+		write_state_value last_modified "$value" || return 1
+	elif [ "$DOWNLOAD_UNCHANGED" -eq 0 ]; then
+		write_state_value last_modified '' || return 1
+	else
+		value="$(read_cached_value last_modified)" || return 1
+		write_state_value last_modified "$value" || return 1
+	fi
 	userinfo="$(header_value subscription-userinfo)"
 	for key in upload download total expire; do
 		number="$(printf '%s' "$userinfo" | tr ';' '\n' | awk -F= -v wanted="$key" '
 			{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2) }
 			tolower($1) == wanted && $2 ~ /^[0-9]+$/ { print $2; exit }
 		')"
-		[ -z "$number" ] || write_state_value "$key" "$number"
+		if [ -z "$number" ]; then number="$(read_cached_value "$key")" || return 1; fi
+		write_state_value "$key" "$number" || return 1
 	done
 }
 
@@ -228,6 +258,14 @@ if [ "${SPIKE_APPLY_MANAGED:-0}" != 1 ]; then
 	exec "$SPIKE_APPLY" submit subscription "$SECTION"
 fi
 
+# Only the lifecycle worker may accept these staged files. Validation still uses
+# a temporary Profile beside its real destination, preserving relative includes.
+[ -n "$STAGE" ] && [ -d "$STAGE" ] && [ ! -L "$STAGE" ] || exit 1
+STATE_DIR="$STAGE/state"
+READ_STATE_DIR="$SUBSCRIPTION_STATE_ROOT/$SECTION"
+umask 077
+mkdir -m 0700 "$STATE_DIR"
+
 enabled="$(uci -q get "$CONF.$SECTION.enabled" || echo 0)"
 url="$(uci -q get "$CONF.$SECTION.url" || true)"
 name="$(uci -q get "$CONF.$SECTION.name" || echo "$SECTION")"
@@ -235,6 +273,7 @@ name="$(uci -q get "$CONF.$SECTION.name" || echo "$SECTION")"
 case "$enabled" in
 1|on|true|yes) ;;
 *)
+	write_state_value last_result disabled
 	log "subscription $SECTION disabled"
 	exit 0
 	;;
@@ -257,15 +296,22 @@ safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_' )"
 [ -n "$safe_name" ] || safe_name="$SECTION"
 dest="$PROFILE_DIR/${safe_name}.conf"
 tmp="$dest.tmp.$$"
-STATE_DIR="$SUBSCRIPTION_STATE_ROOT/$SECTION"
-mkdir -p "$STATE_DIR"
-chmod 0700 "$SUBSCRIPTION_STATE_ROOT" "$STATE_DIR" 2>/dev/null || true
 
 cleanup() {
-	rm -f "$tmp" "$tmp.part" "$tmp.headers"
-	record_update_state
+	local code=$?
+	trap - EXIT
+	rm -f "$tmp" "$tmp.part" "$tmp.headers" || code=1
+	if [ "$code" -ne 0 ]; then
+		UPDATE_RESULT="failed"
+		[ -n "$UPDATE_ERROR" ] || UPDATE_ERROR="state_write_failed"
+	fi
+	record_update_state || code=1
+	exit "$code"
 }
-trap cleanup EXIT INT TERM HUP
+trap cleanup EXIT
+trap 'UPDATE_ERROR=interrupted; exit 130' INT
+trap 'UPDATE_ERROR=interrupted; exit 143' TERM
+trap 'UPDATE_ERROR=interrupted; exit 129' HUP
 
 mkdir -p "$PROFILE_DIR"
 if ! download_https "$url" "$tmp"; then
@@ -273,8 +319,14 @@ if ! download_https "$url" "$tmp"; then
 	exit 1
 fi
 
-record_response_metadata
 if [ "$DOWNLOAD_UNCHANGED" -eq 1 ]; then
+	# A 304 carries no Profile. Do not acknowledge it without a usable local body.
+	if [ ! -s "$dest" ] || ! "$SPIKE_CTL" check -f "$dest" >/dev/null 2>&1; then
+		UPDATE_ERROR="validation_failed"
+		log "subscription $SECTION rejected: unchanged response has no valid local profile"
+		exit 1
+	fi
+	record_response_metadata
 	UPDATE_RESULT="unchanged"
 	UPDATE_ERROR=""
 	log "subscription $SECTION is unchanged"
@@ -295,6 +347,7 @@ if ! "$SPIKE_CTL" check -f "$tmp" >/dev/null 2>&1; then
 fi
 
 if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
+	record_response_metadata
 	UPDATE_RESULT="unchanged"
 	UPDATE_ERROR=""
 	rm -f "$tmp"
@@ -302,18 +355,9 @@ if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
 	exit 0
 fi
 
-if [ -f "$dest" ]; then
-	cp "$dest" "$STATE_DIR/previous.conf.tmp.$$"
-	chmod 0600 "$STATE_DIR/previous.conf.tmp.$$"
-	mv "$STATE_DIR/previous.conf.tmp.$$" "$STATE_DIR/previous.conf"
-fi
-mv "$tmp" "$dest"
-chmod 0640 "$dest"
-write_state_value last_success "$(date +%s)"
-write_state_value size_bytes "$(wc -c < "$dest" | tr -d ' ')"
-write_state_value sha256 "$(sha256sum "$dest" | awk '{ print $1 }')"
+mv "$tmp" "$STAGE/profile.conf"
+chmod 0600 "$STAGE/profile.conf"
+record_response_metadata
 UPDATE_RESULT="updated"
 UPDATE_ERROR=""
-record_update_state
-trap - EXIT INT TERM HUP
-log "subscription $SECTION saved as $(basename "$dest")"
+log "subscription $SECTION staged for runtime application"

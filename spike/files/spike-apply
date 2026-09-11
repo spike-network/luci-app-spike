@@ -42,6 +42,7 @@ was_running=0
 profile_target=""
 profile_existed=0
 profile_changed=0
+subscription_commit_section=""
 profile_recovery_ready=0
 profile_recovery_taken=none
 core_previous=""
@@ -156,7 +157,11 @@ release_lock() {
 worker_cleanup() {
 	local code=$?
 	if [ "$operation_finished" -ne 1 ]; then
-		if active_operation_committed "$operation_id" "$operation_action" >/dev/null 2>&1; then
+		if subscription_action "$operation_action" && subscription_finalization_complete "$operation_id" "$operation_action"; then
+			finish_subscription_finalization >/dev/null 2>&1 || true
+		elif subscription_action "$operation_action" && active_commit_status "$operation_id" >/dev/null 2>&1; then
+			finish_subscription_operation >/dev/null 2>&1 || true
+		elif active_operation_committed "$operation_id" "$operation_action" >/dev/null 2>&1; then
 			finish_active_operation "The active configuration was committed" "$runtime_change_kind" >/dev/null 2>&1 || true
 		elif core_recovery_owned && [ -f "$CORE_RECOVERY/committed" ]; then
 			core_finish_operation "committed" "succeeded" "The Core transition completed" >/dev/null 2>&1 || true
@@ -212,6 +217,7 @@ scrub_operation_artifacts() {
 	local dir="${1:-$operation_dir}" bytes tmp
 	[ -n "$dir" ] && [ -d "$dir" ] || return 0
 	rm -rf "$dir/active-baseline"
+	rm -rf "$dir/subscription-finalize" "$dir/subscription-stage"
 	rm -f \
 		"$dir/candidate.conf" \
 		"$dir/core-candidate.conf" \
@@ -698,7 +704,7 @@ read_active_state() (
 		cp "$snapshot" "$archive" || return 1
 		members="$(tar -tf "$archive")" || return 1
 		printf '%s\n' "$members" | awk '
-			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint|operation\.json)$/ { exit 1 }
+			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint|operation\.json|subscription\.(json|previous\.conf|etag|last_modified|upload|download|total|expire))$/ { exit 1 }
 			seen[$0]++ { exit 1 }
 			END { if (!seen["active.uci"] || !seen["active.fingerprint"] || !seen["active.source.fingerprint"]) exit 1 }
 		' || return 1
@@ -759,6 +765,11 @@ save_active_state() (
 			> "$stage/active.operation.json" || return 1
 		set -- "$@" active.operation.json
 	fi
+	if [ -n "$subscription_commit_section" ]; then
+		stage_subscription_commit "$stage" || return 1
+		local member
+		for member in "$stage"/active.subscription.*; do set -- "$@" "${member##*/}"; done
+	fi
 	chmod 0600 "$stage"/active.* || return 1
 	tar -cf "$stage/snapshot" -C "$stage" "$@" || return 1
 	chmod 0600 "$stage/snapshot" || return 1
@@ -791,17 +802,33 @@ active_commit_status() {
 }
 
 active_operation_committed() {
-	local status action
+	local status action intent section id state marker
 	status="$(active_commit_status "$1")" || return 1
 	action="$(jsonfilter -s "$status" -e '@.action')" || return 1
 	[ -z "${2:-}" ] || [ "$action" = "$2" ] || return 1
 	case "$action" in
 	apply|start|stop|reload|uci-apply|profile-write) printf '%s\n' "$status" ;;
+	subscription|subscription-rollback)
+		intent="$(tar -xOf "$ACTIVE_SNAPSHOT" active.subscription.json 2>/dev/null)" || return 1
+		id="$(jsonfilter -s "$intent" -e '@.operation_id')" || return 1
+		[ "$id" = "$1" ] || return 1
+		section="$(jsonfilter -s "$intent" -e '@.section')" || return 1
+		case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+		state="${SPIKE_STATE%/control}/subscriptions/$section"
+		marker="$(subscription_marker "$action")" || return 1
+		[ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] || return 1
+		[ "$(cat "$state/$marker")" = "$id" ] || return 1
+		printf '%s\n' "$status"
+		;;
 	*) return 1 ;;
 	esac
 }
 
 finish_active_operation() {
+	if subscription_action "$operation_action"; then
+		write_state finishing running "The runtime was applied; finalizing subscription state" "$2"
+		return
+	fi
 	write_state committed succeeded "$1" "$2" || return 1
 	operation_finished=1
 }
@@ -1108,9 +1135,7 @@ backup_profile_target() {
 	else
 		profile_existed=0
 	fi
-	case "$operation_action" in
-	profile-write|profile-delete) prepare_profile_recovery ;;
-	esac
+	prepare_profile_recovery
 }
 
 profile_recovery_owned() {
@@ -1535,21 +1560,296 @@ rollback() {
 }
 
 run_subscription() {
-	local section="$1" name safe_name
+	local section="$1" name safe_name result stage="$operation_dir/subscription-stage"
 	name="$(uci -q get "spike.$section.name" || echo "$section")"
 	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
 	[ -n "$safe_name" ] || safe_name="$section"
-	backup_profile_target "$SPIKE_ETC/profiles/$safe_name.conf"
-	write_state "downloading" "running" "Downloading and validating the subscription"
-	if ! SPIKE_APPLY_MANAGED=1 /etc/spike/scripts/update-subscription.sh "$section" >> "$operation_dir/detail.log" 2>&1; then
-		fail_operation "Subscription update failed"
+	backup_profile_target "$SPIKE_ETC/profiles/$safe_name.conf" || return 1
+	mkdir -m 0700 "$stage" || return 1
+	write_state downloading running "Downloading and validating the subscription" || return 1
+	if ! SPIKE_APPLY_MANAGED=1 SPIKE_SUBSCRIPTION_STAGE="$stage" PROFILE_DIR="$SPIKE_ETC/profiles" \
+		SUBSCRIPTION_STATE_ROOT="${SPIKE_STATE%/control}/subscriptions" SPIKE_CTL="$SPIKE_CTL" \
+		"$SPIKE_ETC/scripts/update-subscription.sh" "$section" >> "$operation_dir/detail.log" 2>&1; then
+		record_subscription_failure "$section" download_failed || true
+		write_state failed failed "Subscription download failed; the previous Profile and cache were retained" none || return 1
+		operation_finished=1
+		return 1
+	fi
+	result="$(cat "$stage/state/last_result")" || return 1
+	if [ "$result" != disabled ]; then validate_subscription_metadata "$stage/state" '' || return 1; fi
+	case "$result" in
+	disabled)
+		write_state committed succeeded "The subscription is disabled" none || return 1
+		operation_finished=1
+		return 0
+		;;
+	updated)
+		[ -s "$stage/profile.conf" ] && [ ! -L "$stage/profile.conf" ] || return 1
+		if ! cp "$stage/profile.conf" "$profile_target.download.$$" || ! chmod 0640 "$profile_target.download.$$"; then
+			rm -f "$profile_target.download.$$"
+			return 1
+		fi
+		begin_profile_change || return 1
+		if ! mv "$profile_target.download.$$" "$profile_target"; then
+			rm -f "$profile_target.download.$$"
+			fail_profile_operation "Installing the downloaded Profile failed"
+			return 1
+		fi
+		;;
+	unchanged) ;;
+	*) return 1 ;;
+	esac
+	subscription_commit_section="$section"
+	if ! run_operation apply; then
+		if ! active_commit_status "$operation_id" >/dev/null 2>&1; then
+			record_subscription_failure "$section" apply_failed || true
+			return 1
+		fi
+	fi
+	finish_subscription_operation
+}
+
+subscription_action() {
+	case "$1" in subscription|subscription-rollback) return 0 ;; *) return 1 ;; esac
+}
+
+subscription_marker() {
+	case "$1" in
+	subscription) echo update_operation_id ;;
+	subscription-rollback) echo rollback_operation_id ;;
+	*) return 1 ;;
+	esac
+}
+
+record_subscription_failure() {
+	local section="$1" error="$2" state timestamp
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	timestamp="$(current_epoch)" || return 1
+	mkdir -p "$state" || return 1
+	chmod 0700 "$state" || return 1
+	subscription_state_value "$state" last_attempt "$timestamp" || return 1
+	subscription_state_value "$state" last_error "$error" || return 1
+	subscription_state_value "$state" last_result failed || return 1
+}
+
+stage_subscription_commit() {
+	local stage="$1" section="$subscription_commit_section" bytes digest timestamp result=rolled_back rotate=1 key
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	subscription_action "$operation_action" && [ -n "$operation_id" ] || return 1
+	if [ "$operation_action" = subscription ]; then
+		result="$(cat "$operation_dir/subscription-stage/state/last_result")" || return 1
+		case "$result" in updated|unchanged) ;; *) return 1 ;; esac
+		rotate=0
+		if [ "$result" = updated ] && [ "$profile_existed" -eq 1 ]; then rotate=1; fi
+		for key in etag last_modified upload download total expire; do
+			cp "$operation_dir/subscription-stage/state/$key" "$stage/active.subscription.$key" || return 1
+		done
+		validate_subscription_metadata "$stage" || return 1
+	fi
+	if [ "$rotate" -eq 1 ]; then
+		cp "$operation_dir/profile.backup" "$stage/active.subscription.previous.conf" || return 1
+	fi
+	bytes="$(wc -c < "$profile_target")" || return 1
+	set -- $bytes
+	bytes="$1"
+	case "$bytes" in ''|*[!0-9]*) return 1 ;; esac
+	digest="$(sha256sum "$profile_target")" || return 1
+	digest="${digest%% *}"
+	case "$digest" in ''|*[!a-f0-9]*) return 1 ;; esac
+	[ "${#digest}" -eq 64 ] || return 1
+	timestamp="$(current_epoch)" || return 1
+	case "$timestamp" in ''|*[!0-9]*) return 1 ;; esac
+	printf '{"operation_id":"%s","section":"%s","timestamp":%s,"size_bytes":%s,"sha256":"%s","result":"%s","rotate_previous":%s}\n' \
+		"$operation_id" "$section" "$timestamp" "$bytes" "$digest" "$result" "$rotate" > "$stage/active.subscription.json" || return 1
+}
+
+subscription_state_value() (
+	local state="$1" name="$2" value="$3" tmp="$1/.apply-next"
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$value" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	[ ! -d "$state/$name" ] || return 1
+	mv "$tmp" "$state/$name" || return 1
+)
+
+pending_subscription_section() {
+	local baseline="$1" id section state action marker
+	[ -f "$baseline/active.subscription.json" ] || return 0
+	id="$(jsonfilter -i "$baseline/active.subscription.json" -e '@.operation_id')" || return 1
+	section="$(jsonfilter -i "$baseline/active.subscription.json" -e '@.section')" || return 1
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	action="$(jsonfilter -i "$baseline/active.operation.json" -e '@.action')" || return 1
+	marker="$(subscription_marker "$action")" || return 1
+	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	if [ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] \
+		&& [ "$(cat "$state/$marker")" = "$id" ]; then return 0; fi
+	printf '%s\n' "$section"
+}
+
+record_subscription_finalization() (
+	local baseline="$1" section="$2" source_id action tmp="$operation_dir/.subscription-finalization.next"
+	umask 077
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	source_id="$(jsonfilter -i "$baseline/active.subscription.json" -e '@.operation_id')" || return 1
+	case "$source_id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ "$(jsonfilter -i "$baseline/active.subscription.json" -e '@.section')" = "$section" ] || return 1
+	action="$(jsonfilter -i "$baseline/active.operation.json" -e '@.action')" || return 1
+	subscription_action "$action" && [ "$operation_action" = "$action" ] || return 1
+	trap 'rm -f "$tmp"' EXIT
+	printf '{"operation_id":"%s","source_operation_id":"%s","section":"%s","source_action":"%s"}\n' \
+		"$operation_id" "$source_id" "$section" "$action" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	[ ! -d "$operation_dir/subscription-finalization.json" ] || return 1
+	mv "$tmp" "$operation_dir/subscription-finalization.json" || return 1
+)
+
+subscription_finalization_complete() {
+	local id="$1" receipt="$OPERATIONS_DIR/$1/subscription-finalization.json" content source_id section marker action
+	[ -f "$receipt" ] && [ ! -L "$receipt" ] || return 1
+	content="$(cat "$receipt")" || return 1
+	[ "$(jsonfilter -s "$content" -e '@.operation_id')" = "$id" ] || return 1
+	source_id="$(jsonfilter -s "$content" -e '@.source_operation_id')" || return 1
+	section="$(jsonfilter -s "$content" -e '@.section')" || return 1
+	case "$source_id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	action="$(jsonfilter -s "$content" -e '@.source_action' 2>/dev/null || echo subscription-rollback)"
+	[ -z "${2:-}" ] || [ "$action" = "$2" ] || return 1
+	marker="$(subscription_marker "$action")" || return 1
+	marker="${SPIKE_STATE%/control}/subscriptions/$section/$marker"
+	[ -f "$marker" ] && [ ! -L "$marker" ] || return 1
+	[ "$(cat "$marker")" = "$source_id" ]
+}
+
+finish_subscription_finalization() {
+	subscription_finalization_complete "$operation_id" "$operation_action" || return 1
+	persist_profile_outcome "$operation_id" committed succeeded \
+		"The previous subscription state was finalized; the runtime was not applied again" none 1 || return 1
+	write_state committed succeeded "The previous subscription state was finalized; the runtime was not applied again" none || return 1
+	operation_finished=1
+}
+
+validate_subscription_metadata() {
+	local baseline="$1" prefix="${2-active.subscription.}" key size value
+	for key in etag last_modified upload download total expire; do
+		[ -f "$baseline/$prefix$key" ] && [ ! -L "$baseline/$prefix$key" ] || return 1
+		size="$(wc -c < "$baseline/$prefix$key")" || return 1
+		[ "$size" -le 257 ] || return 1
+		value="$(cat "$baseline/$prefix$key")" || return 1
+		case "$key" in
+		etag|last_modified) ;;
+		*) case "$value" in *[!0-9]*) return 1 ;; esac ;;
+		esac
+	done
+}
+
+preserve_subscription_outcome() {
+	local status taken
+	status="$(active_operation_committed "$1" "$2")" || return 1
+	taken="$(jsonfilter -s "$status" -e '@.action_taken')" || return 1
+	persist_profile_outcome "$1" committed succeeded "The subscription Profile and cache state were committed" "$taken"
+}
+
+finalize_active_subscription() (
+	local baseline="${1:-}" own_copy=0 intent id section timestamp bytes digest state action marker result rotate key value
+	umask 077
+	if [ -z "$baseline" ]; then
+		baseline="$operation_dir/subscription-finalize"
+		rm -rf "$baseline" || return 1
+		mkdir -m 0700 "$baseline" || return 1
+		own_copy=1
+	fi
+	trap 'if [ -n "${state:-}" ]; then rm -f "$state/.previous.apply-next"; fi; [ "$own_copy" -eq 0 ] || rm -rf "$baseline"' EXIT
+	if [ "$own_copy" -eq 1 ]; then read_active_state "$baseline" || return 1; fi
+	if [ ! -e "$baseline/active.subscription.json" ]; then
+		for key in "$baseline"/active.subscription.*; do [ ! -e "$key" ] || return 1; done
+		return 0
+	fi
+	intent="$(cat "$baseline/active.subscription.json")" || return 1
+	id="$(jsonfilter -s "$intent" -e '@.operation_id')" || return 1
+	section="$(jsonfilter -s "$intent" -e '@.section')" || return 1
+	timestamp="$(jsonfilter -s "$intent" -e '@.timestamp')" || return 1
+	bytes="$(jsonfilter -s "$intent" -e '@.size_bytes')" || return 1
+	digest="$(jsonfilter -s "$intent" -e '@.sha256')" || return 1
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	case "$timestamp" in ''|*[!0-9]*) return 1 ;; esac
+	case "$bytes" in ''|*[!0-9]*) return 1 ;; esac
+	case "$digest" in ''|*[!a-f0-9]*) return 1 ;; esac
+	[ "${#digest}" -eq 64 ] || return 1
+	[ "$(jsonfilter -i "$baseline/active.operation.json" -e '@.operation_id')" = "$id" ] || return 1
+	action="$(jsonfilter -i "$baseline/active.operation.json" -e '@.action')" || return 1
+	marker="$(subscription_marker "$action")" || return 1
+	result="$(jsonfilter -s "$intent" -e '@.result' 2>/dev/null || true)"
+	rotate="$(jsonfilter -s "$intent" -e '@.rotate_previous' 2>/dev/null || true)"
+	if [ "$action" = subscription-rollback ]; then
+		# Read snapshots written before ordinary updates shared this finalizer.
+		[ -n "$result" ] || result=rolled_back
+		[ -n "$rotate" ] || rotate=1
+		[ "$result" = rolled_back ] && [ "$rotate" = 1 ] || return 1
+	else
+		case "$result:$rotate" in updated:0|updated:1|unchanged:0) ;; *) return 1 ;; esac
+		validate_subscription_metadata "$baseline" || return 1
+	fi
+	if [ "$rotate" -eq 1 ]; then
+		[ -f "$baseline/active.subscription.previous.conf" ] && [ ! -L "$baseline/active.subscription.previous.conf" ] || return 1
+	else
+		[ ! -e "$baseline/active.subscription.previous.conf" ] || return 1
+	fi
+	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	if [ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] \
+		&& [ "$(cat "$state/$marker")" = "$id" ]; then
+		preserve_subscription_outcome "$id" "$action"
 		return
 	fi
-	run_operation apply
+	mkdir -p "$state" || return 1
+	chmod 0700 "$state" || return 1
+	if [ "$rotate" -eq 1 ]; then
+		cp "$baseline/active.subscription.previous.conf" "$state/.previous.apply-next" || return 1
+		chmod 0600 "$state/.previous.apply-next" || return 1
+		[ ! -d "$state/previous.conf" ] || return 1
+		mv "$state/.previous.apply-next" "$state/previous.conf" || return 1
+	fi
+	if [ "$result" != unchanged ]; then
+		subscription_state_value "$state" last_success "$timestamp" || return 1
+	fi
+	subscription_state_value "$state" size_bytes "$bytes" || return 1
+	subscription_state_value "$state" sha256 "$digest" || return 1
+	subscription_state_value "$state" last_error '' || return 1
+	if [ "$action" = subscription-rollback ]; then
+		# Download validators describe the newer remote body, not the restored Profile.
+		rm -f "$state/etag" "$state/last_modified" || return 1
+	else
+		for key in etag last_modified upload download total expire; do
+			value="$(cat "$baseline/active.subscription.$key")" || return 1
+			if [ -n "$value" ]; then
+				subscription_state_value "$state" "$key" "$value" || return 1
+			else
+				rm -f "$state/$key" || return 1
+			fi
+		done
+		subscription_state_value "$state" last_attempt "$timestamp" || return 1
+	fi
+	subscription_state_value "$state" last_result "$result" || return 1
+	subscription_state_value "$state" "$marker" "$id" || return 1
+	preserve_subscription_outcome "$id" "$action" || return 1
+)
+
+finish_subscription_operation() {
+	if ! finalize_active_subscription || ! active_operation_committed "$operation_id" "$operation_action" >/dev/null 2>&1; then
+		write_state finalize_failed failed "The configuration was applied but subscription state finalization failed; recovery data was retained" "$runtime_change_kind" || return 1
+		operation_finished=1
+		return 1
+	fi
+	write_state committed succeeded "The subscription Profile and cache state were committed" "$runtime_change_kind" || return 1
+	operation_finished=1
 }
 
 run_subscription_rollback() {
-	local section="$1" name safe_name state previous old
+	local section="$1" name safe_name state previous
 	name="$(uci -q get "spike.$section.name" || echo "$section")"
 	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
 	[ -n "$safe_name" ] || safe_name="$section"
@@ -1565,26 +1865,19 @@ run_subscription_rollback() {
 		fail_operation "The previous subscription Profile is invalid"
 		return
 	fi
-	backup_profile_target "$profile_target"
-	cp "$previous" "$profile_target.rollback.$$"
-	chmod 0640 "$profile_target.rollback.$$"
-	mv "$profile_target.rollback.$$" "$profile_target"
-	profile_changed=1
-	old="$operation_dir/subscription-current.conf"
-	cp "$operation_dir/profile.backup" "$old"
-	chmod 0600 "$old"
-	run_operation apply
-	if [ "$(jsonfilter -i "$operation_dir/state.json" -e '@.result' 2>/dev/null || true)" = succeeded ]; then
-		mkdir -p "$state"
-		cp "$old" "$state/previous.conf.tmp.$$"
-		chmod 0600 "$state/previous.conf.tmp.$$"
-		mv "$state/previous.conf.tmp.$$" "$state/previous.conf"
-		printf '%s\n' "$(date +%s)" > "$state/last_success"
-		printf '%s\n' rolled_back > "$state/last_result"
-		printf '%s\n' "$(wc -c < "$profile_target" | tr -d ' ')" > "$state/size_bytes"
-		sha256sum "$profile_target" | awk '{ print $1 }' > "$state/sha256"
-		chmod 0600 "$state"/* 2>/dev/null || true
+	backup_profile_target "$profile_target" || return 1
+	begin_profile_change || return 1
+	if ! cp "$previous" "$profile_target.rollback.$$" \
+		|| ! chmod 0640 "$profile_target.rollback.$$" \
+		|| ! mv "$profile_target.rollback.$$" "$profile_target"; then
+		fail_profile_operation "Staging the previous subscription Profile failed"
+		return 1
 	fi
+	subscription_commit_section="$section"
+	if ! run_operation apply; then
+		active_commit_status "$operation_id" >/dev/null 2>&1 || return 1
+	fi
+	finish_subscription_operation
 }
 
 core_target() {
@@ -2165,6 +2458,9 @@ choose_action() {
 run_operation() {
 	local requested="$1" candidate desired_enabled candidate_fingerprint action bearer
 	candidate="$operation_dir/candidate.conf"
+	if profile_recovery_owned && [ ! -e "$PROFILE_RECOVERY/mutation-intent" ]; then
+		begin_profile_change || return 1
+	fi
 	if is_running; then was_running=1; else was_running=0; fi
 	if ! prepare_configuration_recovery; then
 		write_state failed failed "Preparing configuration recovery failed; the runtime was not changed" none || return 1
@@ -2360,7 +2656,6 @@ run_operation() {
 		return
 		;;
 	esac
-	operation_finished=1
 }
 
 submit_operation() {
@@ -2468,7 +2763,7 @@ worker_main() {
 	claim_worker_lock "$1" || return 1
 	operation_id="$1"
 	operation_action="$2"
-	local argument="${3:-}"
+	local argument="${3:-}" pending_subscription pending_action="" finalization_only=0
 	operation_dir="$OPERATIONS_DIR/$operation_id"
 	operation_started="$(cat "$operation_dir/started_at")"
 	trap worker_cleanup EXIT
@@ -2499,9 +2794,30 @@ worker_main() {
 		return
 	fi
 	if ! load_active_state; then
-		write_state failed failed "The applied configuration could not be read" none
+		write_state "failed" "failed" "Reading the applied configuration failed" "none"
 		operation_finished=1
 		return 1
+	fi
+	if ! pending_subscription="$(pending_subscription_section "$operation_dir/active-baseline")"; then
+		write_state failed failed "Pending subscription state could not be read; no new transition was started" none || return 1
+		operation_finished=1
+		return 1
+	fi
+	if [ -n "$pending_subscription" ]; then
+		pending_action="$(jsonfilter -i "$operation_dir/active-baseline/active.operation.json" -e '@.action')" || return 1
+	fi
+	if subscription_action "$operation_action" && [ "$operation_action" = "$pending_action" ] && [ "$pending_subscription" = "$argument" ]; then
+		record_subscription_finalization "$operation_dir/active-baseline" "$pending_subscription" || return 1
+		finalization_only=1
+	fi
+	if ! finalize_active_subscription "$operation_dir/active-baseline"; then
+		write_state failed failed "Pending subscription state finalization failed; no new transition was started" none || return 1
+		operation_finished=1
+		return 1
+	fi
+	if [ "$finalization_only" -eq 1 ]; then
+		finish_subscription_finalization
+		return
 	fi
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
@@ -2598,6 +2914,10 @@ project_operation_state() (
 	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
 	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
 	case "$action_taken" in none|start|stop|reload|restart|recover) ;; *) return 1 ;; esac
+	if subscription_action "$operation_action" && subscription_finalization_complete "$id" "$operation_action"; then
+		render_operation_state committed succeeded "The previous subscription state was finalized; the runtime was not applied again" none "$updated"
+		return
+	fi
 	phase=interrupted
 	result=failed
 	message="The apply worker is no longer running; the transition outcome could not be confirmed"

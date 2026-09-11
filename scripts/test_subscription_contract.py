@@ -14,7 +14,8 @@ for method in ("subscriptions", "subscription_diff", "subscription_rollback"):
 assert "subscriptionDiff" in tools and "subscriptionRollback" in tools
 assert "rollback_available" in view and "subscriptionStatus" in view
 assert "If-None-Match" in updater and "If-Modified-Since" in updater
-assert "subscription-userinfo" in updater and "previous.conf" in updater
+assert "subscription-userinfo" in updater and "SPIKE_SUBSCRIPTION_STAGE" in updater
+assert "active.subscription.previous.conf" in apply
 assert "subscription-rollback" in apply
 assert "url" not in rpc[rpc.index("function subscription_record"):rpc.index("function is_running")]
 

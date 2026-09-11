@@ -35,7 +35,6 @@ cat() {
 	fi
 	command printf '%s\n' "$body"
 }
-
 cp() {
 	case "${2:-}" in
 	*/.configuration-recovery-next/baseline/active.uci) [ "${FAULT:-}" != config-journal-copy ] || return 1 ;;
@@ -53,14 +52,25 @@ chmod() {
 	command chmod "$@"
 }
 mv() {
+	if [ "$2" = "$CONFIGURATION_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = config-journal-intent ]; then return 1; fi
+	if [ "$2" = "$SPIKE_CONFIG" ] && [ "${FAULT:-}" = config-restore-rename ]; then return 1; fi
 	if [ "${FAULT:-}" = source-outcome ] && [ "$2" = "$OPERATIONS_DIR/1000/profile-outcome.json" ]; then return 1; fi
 	if [ "${FAULT:-}" = current-outcome ] && [ "$2" = "$operation_dir/profile-outcome.json" ]; then return 1; fi
 	case "$1" in
 	"$SPIKE_ETC/profiles/fixture.conf.restore."*) [ "${FAULT:-}" != profile-restore-rename ] || return 1 ;;
 	esac
 	if [ "$2" = "$PROFILE_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = journal-intent ]; then return 1; fi
-	if [ "$2" = "$CONFIGURATION_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = config-journal-intent ]; then return 1; fi
-	if [ "$2" = "$SPIKE_CONFIG" ] && [ "${FAULT:-}" = config-restore-rename ]; then return 1; fi
+	if [ "$2" = "$operation_dir/subscription-finalization.json" ] && [ "${FAULT:-}" = finalization-receipt ]; then return 1; fi
+	if [ "$2" = "${SPIKE_STATE%/control}/subscriptions/fixture/rollback_operation_id" ] \
+		|| [ "$2" = "${SPIKE_STATE%/control}/subscriptions/fixture/update_operation_id" ]; then
+		cp "$operation_dir/state.json" "$TMP/status-before-cache-commit.json"
+		[ "${FAULT:-}" != subscription-marker ] || return 1
+	fi
+	case "$2" in
+	"${SPIKE_STATE%/control}/subscriptions/fixture/"*)
+		[ "${FAULT:-}" != "cache-${2##*/}" ] || return 1
+		;;
+	esac
 	case "$1" in
 	*/state.json.tmp.*)
 		if [ "${FAULT:-}" = status ]; then
@@ -80,6 +90,10 @@ mv() {
 	esac
 	if [ "$2" = "$EFFECTIVE_PROFILE" ] && [ "${FAULT:-}" = effective-signal ] && [ ! -e "$TMP/interrupted" ]; then
 		touch "$TMP/interrupted"
+		kill -TERM "$$"
+	fi
+	if [ "$2" = "$SPIKE_ETC/profiles/fixture.conf" ] && [ "${FAULT:-}" = profile-signal ] && [ ! -e "$TMP/profile-signalled" ]; then
+		touch "$TMP/profile-signalled"
 		kill -TERM "$$"
 	fi
 	if [ "$2" = "$ACTIVE_SNAPSHOT" ] && [ "${FAULT:-}" = signal ]; then kill -TERM "$$"; fi
@@ -113,9 +127,15 @@ uci() {
 profile_source_fingerprint() { echo source-fixture; }
 startup_fingerprint() { echo "$DESIRED_STARTUP"; }
 render_candidate() {
-	if [ "$MODE" = profile-write ]; then cp "$SPIKE_ETC/profiles/fixture.conf" "$1"; else cp "$TMP/desired.conf" "$1"; fi
+	if [ "$MODE" = subscription ] || [ "$MODE" = subscription-update ] || [ "$MODE" = profile-write ]; then cp "$SPIKE_ETC/profiles/fixture.conf" "$1"; else cp "$TMP/desired.conf" "$1"; fi
 }
-check_candidate() { [ "${FAULT:-}" != validation ]; }
+check_candidate() {
+	if [ "${FAULT:-}" = runtime-intent ]; then
+		cp "$PROFILE_RECOVERY/mutation-intent" "$TMP/runtime-intent-seen" || return 1
+		return 1
+	fi
+	[ "${FAULT:-}" != validation ]
+}
 capture_plan_candidate() { :; }
 doctor_candidate() { :; }
 preview_reload() { :; }
@@ -123,8 +143,11 @@ preview_needs_restart() { return 1; }
 bind_reload_runtime() { :; }
 hot_reload() {
 	echo reload >> "$TMP/actions"
+	if [ "$MODE" = subscription-update ] && [ ! -d "$TMP/cache-at-runtime" ]; then
+		cp -R "${SPIKE_STATE%/control}/subscriptions/fixture" "$TMP/cache-at-runtime"
+	fi
 	case "${FAULT:-}" in
-	profile-restore-*)
+	reload-rejected|profile-restore-*)
 		if [ ! -f "$TMP/reload-rejected" ]; then touch "$TMP/reload-rejected"; return 1; fi
 		;;
 	esac
@@ -147,6 +170,8 @@ configure_mode() {
 	stop) REQUEST=stop ;;
 	start) REQUEST=start ;;
 	restart) DESIRED_STARTUP=startup-new ;;
+	subscription) REQUEST=subscription-rollback ;;
+	subscription-update) REQUEST=subscription ;;
 	config-recover|profile-recover|profile-write|profile-delete) REQUEST="$MODE" ;;
 	esac
 }
