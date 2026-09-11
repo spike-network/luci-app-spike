@@ -110,6 +110,7 @@ cp "$ROOT/luci-app-spike/root/usr/share/ucitrack/luci-app-spike.json" "$STAGE/us
 chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spike" "$STAGE/etc/spike/scripts/"*
 
 echo "uploading to $HOST via rsync and $transport (no remote compile)"
+ssh_ow 'command -v flock >/dev/null 2>&1 || { echo "error: install the OpenWrt flock package before uploading Spike" >&2; exit 1; }'
 rsync_ow "$STAGE/" "$HOST:/"
 
 ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /etc/init.d/spike

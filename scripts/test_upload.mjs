@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, rmSync, statSync, writeFileSync,
@@ -42,6 +42,7 @@ try {
   write(join(bin, 'ssh'), `#!${process.execPath}
 const fs = require('node:fs');
 fs.appendFileSync(process.env.UPLOAD_SSH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
+if (process.env.UPLOAD_FAIL_FLOCK && process.argv.at(-1).includes('command -v flock')) process.exit(1);
 `, 0o755);
   write(join(bin, 'rsync'), `#!${process.execPath}
 const assert = require('node:assert/strict');
@@ -118,8 +119,9 @@ fixture-install:
     assert(statSync(join(stage, match[1])).mode & 0o111, `${variable} is not executable`);
   }
   const ssh = readFileSync(sshLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(ssh.length, 2);
-  const postUpload = ssh[1].at(-1);
+  assert.equal(ssh.length, 3);
+  assert(ssh[0].at(-1).includes('command -v flock'), 'dependency check must precede transfer');
+  const postUpload = ssh[2].at(-1);
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
   }
@@ -127,6 +129,14 @@ fixture-install:
   const transfer = JSON.parse(readFileSync(transferLog, 'utf8'));
   assert(!existsSync(transfer.at(-2)), 'temporary staging was not cleaned');
   assert(!existsSync(transfer[transfer.indexOf('-e') + 1]), 'SSH wrapper was not cleaned');
+  const refusedTransfer = join(temp, 'refused-transfer.json');
+  const refused = spawnSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, UPLOAD_FAIL_FLOCK: '1', UPLOAD_TRANSFER_LOG: refusedTransfer,
+      UPLOAD_STAGE: join(temp, 'refused-stage') },
+    encoding: 'utf8',
+  });
+  assert.notEqual(refused.status, 0, 'missing flock must reject deployment');
+  assert(!existsSync(refusedTransfer), 'missing flock must fail before rsync');
   console.log(`upload staging: ${expected.length} package assets, imports, commands, modes and cleanup passed`);
 } finally {
   rmSync(temp, { recursive: true, force: true });

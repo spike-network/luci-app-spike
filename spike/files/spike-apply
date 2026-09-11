@@ -30,6 +30,7 @@ operation_dir=""
 operation_action=""
 operation_started=""
 operation_finished=0
+lifecycle_lock_held=0
 runtime_change_kind="none"
 was_running=0
 profile_target=""
@@ -127,9 +128,11 @@ write_state() {
 
 release_lock() {
 	[ -n "$operation_id" ] || return 0
-	if [ -f "$LOCK_DIR/operation_id" ] && [ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)" = "$operation_id" ]; then
+	if [ "$lifecycle_lock_held" -eq 1 ] && lifecycle_descriptor_matches \
+		&& [ -f "$LOCK_DIR/operation_id" ] && [ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)" = "$operation_id" ]; then
 		rm -rf "$LOCK_DIR"
 	fi
+	close_lifecycle_lock
 }
 
 worker_cleanup() {
@@ -189,27 +192,84 @@ prune_operations() {
 	done
 }
 
-lock_is_live() {
+legacy_lock_is_live() {
 	local pid
 	[ -d "$LOCK_DIR" ] || return 1
 	pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
 	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
-acquire_lock() {
-	local id="$1"
-	if mkdir "$LOCK_DIR" 2>/dev/null; then
-		printf '%s\n' "$id" > "$LOCK_DIR/operation_id"
-		printf '%s\n' "$$" > "$LOCK_DIR/pid"
-		return 0
+close_lifecycle_lock() {
+	# Close our reference only: an orphaned mutation child may still own this
+	# open description. Explicit LOCK_UN would also unlock that child's lease.
+	exec 3>&-
+	lifecycle_lock_held=0
+}
+
+lifecycle_descriptor_matches() (
+	[ -f "$SPIKE_RUN/lifecycle.lock" ] && [ ! -L "$SPIKE_RUN/lifecycle.lock" ] || return 1
+	exec 5< "$SPIKE_RUN/lifecycle.lock" || return 1
+	[ /dev/fd/5 -ef /dev/fd/3 ] || [ /proc/self/fd/5 -ef /proc/self/fd/3 ]
+)
+
+lock_is_live() (
+	local file="$SPIKE_RUN/lifecycle.lock"
+	if [ -e "$file" ] || [ -L "$file" ]; then
+		[ -f "$file" ] && [ ! -L "$file" ] || return 0
+		command -v flock >/dev/null 2>&1 || return 0
+		exec 5< "$file" || return 0
+		flock -n 5 || return 0
 	fi
-	if lock_is_live; then
+	# During an in-place upgrade, respect a worker from the pre-lease version.
+	[ ! -e "$LOCK_DIR/lease" ] && legacy_lock_is_live
+)
+
+acquire_lock() {
+	local id="$1" file="$SPIKE_RUN/lifecycle.lock"
+	case "$id" in ''|*[!0-9-]*) return 2 ;; esac
+	command -v flock >/dev/null 2>&1 || return 2
+	[ -d "$SPIKE_RUN" ] && [ ! -L "$SPIKE_RUN" ] || return 2
+	[ ! -L "$file" ] && { [ ! -e "$file" ] || [ -f "$file" ]; } || return 2
+	umask 077
+	# FD 3 is reserved for the lifecycle lease; publication helpers use 4-9.
+	exec 3>> "$file" || return 2
+	if ! flock -n 3; then close_lifecycle_lock; return 1; fi
+	lifecycle_lock_held=1
+	if [ "${2:-}" = legacy-handoff ] && {
+		[ -e "$LOCK_DIR/lease" ] || [ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null)" != "$id" ];
+	}; then
+		close_lifecycle_lock
+		return 2
+	fi
+	if [ -L "$LOCK_DIR" ] || { [ -e "$LOCK_DIR" ] && [ ! -d "$LOCK_DIR" ]; }; then
+		close_lifecycle_lock
+		return 2
+	fi
+	if [ ! -e "$LOCK_DIR/lease" ] && legacy_lock_is_live; then
+		close_lifecycle_lock
 		return 1
 	fi
-	rm -rf "$LOCK_DIR"
-	mkdir "$LOCK_DIR"
-	printf '%s\n' "$id" > "$LOCK_DIR/operation_id"
-	printf '%s\n' "$$" > "$LOCK_DIR/pid"
+	if ! rm -rf "$LOCK_DIR" || ! mkdir -m 0700 "$LOCK_DIR" \
+		|| ! printf '%s\n' "$id" > "$LOCK_DIR/operation_id" \
+		|| ! printf '%s\n' "$$" > "$LOCK_DIR/pid" \
+		|| ! printf '%s\n' 1 > "$LOCK_DIR/lease"; then
+		rm -rf "$LOCK_DIR" || true
+		close_lifecycle_lock
+		return 2
+	fi
+}
+
+claim_worker_lock() {
+	local id="$1"
+	[ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null)" = "$id" ] || return 1
+	if ! lifecycle_descriptor_matches; then
+		# A pre-lease submitter can hand off only after its PID has exited.
+		[ ! -e "$LOCK_DIR/lease" ] && acquire_lock "$id" legacy-handoff || return 1
+	fi
+	flock -n 3 || return 1
+	lifecycle_lock_held=1
+	printf '%s\n' "$$" > "$LOCK_DIR/pid.next" || return 1
+	mv "$LOCK_DIR/pid.next" "$LOCK_DIR/pid" || return 1
 }
 
 startup_fingerprint() {
@@ -1416,7 +1476,7 @@ run_operation() {
 }
 
 submit_operation() {
-	local action="${1:-apply}" argument="${2:-}" id pid current
+	local action="${1:-apply}" argument="${2:-}" id current submitted=0
 	case "$action" in
 	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover) ;;
 	core-install)
@@ -1478,11 +1538,18 @@ submit_operation() {
 	esac
 	prepare_dirs
 	id="$(current_epoch)-$$"
-	if ! acquire_lock "$id"; then
+	if acquire_lock "$id"; then
+		:
+	elif [ "$?" -ne 1 ]; then
+		printf '%s\n' '{"ok":false,"error":"lifecycle admission could not be prepared"}'
+		exit 2
+	else
 		current="$(cat "$LOCK_DIR/operation_id" 2>/dev/null || cat "$CURRENT_FILE" 2>/dev/null || true)"
 		printf '{"ok":false,"busy":true,"operation_id":"%s","error":"another Spike transition is active"}\n' "$current"
 		exit 3
 	fi
+	operation_id="$id"
+	trap 'if [ "$submitted" -eq 0 ]; then release_lock; else close_lifecycle_lock; fi' EXIT
 	mkdir -p "$OPERATIONS_DIR/$id"
 	chmod 0700 "$OPERATIONS_DIR/$id"
 	printf '%s\n' "$(current_epoch)" > "$OPERATIONS_DIR/$id/started_at"
@@ -1498,20 +1565,24 @@ submit_operation() {
 	printf '%s\n' "$id" > "$CURRENT_FILE.tmp.$$"
 	mv "$CURRENT_FILE.tmp.$$" "$CURRENT_FILE"
 	prune_operations "$id"
+	submitted=1
 	"$0" _run "$id" "$action" "$argument" </dev/null >> "$operation_dir/detail.log" 2>&1 &
-	pid=$!
-	printf '%s\n' "$pid" > "$LOCK_DIR/pid"
 	printf '{"ok":true,"operation_id":"%s","phase":"queued"}\n' "$id"
+	close_lifecycle_lock
+	trap - EXIT
 }
 
 worker_main() {
+	claim_worker_lock "$1" || return 1
 	operation_id="$1"
 	operation_action="$2"
 	local argument="${3:-}"
 	operation_dir="$OPERATIONS_DIR/$operation_id"
 	operation_started="$(cat "$operation_dir/started_at")"
-	printf '%s\n' "$$" > "$LOCK_DIR/pid"
-	trap worker_cleanup EXIT INT TERM HUP
+	trap worker_cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
 	elif [ "$operation_action" = "subscription-rollback" ]; then
