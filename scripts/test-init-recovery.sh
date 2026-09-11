@@ -106,7 +106,8 @@ cp "$STATE_DIR/control/active.uci" "$TMP/snapshot/active.uci"
 printf '%s\n' '# archive generation one' > "$TMP/snapshot/active.effective.conf"
 printf '%s\n' startup-one > "$TMP/snapshot/active.fingerprint"
 printf '%s\n' source-one > "$TMP/snapshot/active.source.fingerprint"
-tar -cf "$STATE_DIR/control/active.snapshot" -C "$TMP/snapshot" active.uci active.effective.conf active.fingerprint active.source.fingerprint
+printf '%s\n' '# module generation one' > "$TMP/snapshot/active.client-policy.sgmodule"
+tar -cf "$STATE_DIR/control/active.snapshot" -C "$TMP/snapshot" active.uci active.effective.conf active.fingerprint active.source.fingerprint active.client-policy.sgmodule
 load_startup_config
 [ "$STARTUP_CONFIG_SOURCE" = applied ]
 printf '%s\n' '# archive generation two' > "$TMP/snapshot/active.effective.conf"
@@ -114,6 +115,7 @@ tar -cf "$STATE_DIR/control/.next" -C "$TMP/snapshot" active.uci active.effectiv
 mv "$STATE_DIR/control/.next" "$STATE_DIR/control/active.snapshot"
 restore_applied_effective >/dev/null
 grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
+grep -Fx '# module generation one' "$SPIKE_ETC/.client-policy.current.sgmodule" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
 load_startup_config
 real_chmod="$(command -v chmod)"

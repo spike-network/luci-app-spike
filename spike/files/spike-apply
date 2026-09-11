@@ -13,6 +13,10 @@ SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
 SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
 SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
 SPIKE_RUN="${SPIKE_RUN:-/run/spike/apply}"
+SPIKE_PROC="${SPIKE_PROC:-/proc}"
+CLIENT_POLICY_LOCK_DIRECTORY=""
+PROFILE_PUBLICATION_DIRECTORY=""
+CLIENT_POLICY_MODULE_NAME=".client-policy.current.sgmodule"
 LOCK_DIR="$SPIKE_RUN/lock"
 OPERATIONS_DIR="$SPIKE_RUN/operations"
 CURRENT_FILE="$SPIKE_RUN/current"
@@ -200,6 +204,7 @@ worker_cleanup() {
 		fi
 	fi
 	core_cleanup_download || true
+	rm -f "$SPIKE_CONFIG.restore.$$" || true
 	cleanup_profile_staging || true
 	cleanup_profile_recovery || true
 	cleanup_configuration_recovery || true
@@ -217,6 +222,8 @@ scrub_operation_artifacts() {
 	local dir="${1:-$operation_dir}" bytes tmp
 	[ -n "$dir" ] && [ -d "$dir" ] || return 0
 	rm -rf "$dir/active-baseline"
+	rm -rf "$dir/.spike-client-policies" "$dir/.spike-client-policies-v1"
+	rm -f "$dir/$CLIENT_POLICY_MODULE_NAME"
 	rm -rf "$dir/subscription-finalize" "$dir/subscription-stage"
 	rm -f \
 		"$dir/candidate.conf" \
@@ -666,12 +673,294 @@ doctor_preflight() {
 	doctor_candidate "$candidate"
 }
 
-activate_candidate() (
-	local candidate="$1" tmp="$SPIKE_ETC/.effective.conf.$$"
+activate_candidate() {
+	local candidate="$1" module="${2:-$(dirname "$1")/$CLIENT_POLICY_MODULE_NAME}" version
+	validate_client_policy_pair "$candidate" "$module" || return 1
+	version="$(client_policy_profile_version "$candidate")" || return 1
+	with_profile_publication activate_candidate_with_store "$candidate" "$module" "$version"
+}
+
+activate_candidate_with_store() {
+	local candidate="$1" module="$2" version="$3"
+	if [ "$version" = 0 ] && [ ! -e "$module" ] && [ ! -L "$module" ]; then
+		activate_candidate_locked "$candidate" "$module" "$version"
+		return
+	fi
+	with_client_policy_writer "$SPIKE_ETC" "$version" activate_candidate_locked "$candidate" "$module" "$version"
+}
+
+activate_candidate_locked() (
+	local candidate="$1" tmp="$PROFILE_PUBLICATION_DIRECTORY/.pending-main" result=0
+	[ "$PROFILE_PUBLICATION_DIRECTORY" = "$SPIKE_ETC/.spike-publication" ] || return 1
 	trap 'rm -f "$tmp"' EXIT
-	cp "$candidate" "$tmp" || return 1
+	if cp "$candidate" "$tmp" && chmod 0600 "$tmp" \
+		&& collect_client_policy_versions "$candidate" "$3" \
+		&& restore_client_policy_module "$2" "$3" \
+		&& [ ! -d "$EFFECTIVE_PROFILE" ] && mv "$tmp" "$EFFECTIVE_PROFILE"; then
+		:
+	else
+		result=1
+	fi
+	rm -f "$tmp" || result=1
+	trap - EXIT
+	return "$result"
+)
+
+with_profile_publication() (
+	local directory="$SPIKE_ETC/.spike-publication" entry result=0
+	if [ "$PROFILE_PUBLICATION_DIRECTORY" = "$directory" ]; then "$@"; return; fi
+	command -v flock >/dev/null 2>&1 || { echo 'configuration publication requires flock' >&2; return 1; }
+	[ ! -L "$directory" ] || return 1
+	mkdir -p "$directory" || return 1
+	chmod 0700 "$directory" || return 1
+	[ ! -L "$directory/writer.lock" ] || return 1
+	[ ! -e "$directory/writer.lock" ] || [ -f "$directory/writer.lock" ] || return 1
+	if [ -e "$directory/.initialized" ] || [ -L "$directory/.initialized" ]; then
+		[ -f "$directory/.initialized" ] && [ ! -L "$directory/.initialized" ] || return 1
+		[ -f "$directory/writer.lock" ] || return 1
+	fi
+	umask 077
+	exec 7>> "$directory/writer.lock" || return 1
+	flock -w 10 7 || { echo 'configuration publisher is busy' >&2; return 1; }
+	trap 'flock -u 7' EXIT
+	PROFILE_PUBLICATION_DIRECTORY="$directory"
+	prepare_profile_publication() {
+		initialize_publication_marker "$directory" 1 || return 1
+		for entry in "$directory/.pending-main" "$directory/.pending-module"; do
+			[ -e "$entry" ] || [ -L "$entry" ] || continue
+			rm -f "$entry" || return 1
+		done
+	}
+	# Main publication has one owner even when the candidate changes store format
+	# or removes its last generated rule. Store locks are always acquired inside it.
+	if prepare_profile_publication && "$@"; then :; else result=1; fi
+	trap - EXIT
+	flock -u 7 || result=1
+	return "$result"
+)
+
+initialize_publication_marker() {
+	local directory="$1" version="$2" tmp="$1/.pending-initialization"
+	[ "$directory" = "$PROFILE_PUBLICATION_DIRECTORY" ] || [ "$directory" = "$CLIENT_POLICY_LOCK_DIRECTORY" ] || return 1
+	if [ -e "$directory/.initialized" ] || [ -L "$directory/.initialized" ]; then
+		[ -f "$directory/.initialized" ] && [ ! -L "$directory/.initialized" ] || return 1
+		[ "$(cat "$directory/.initialized")" = "$version" ]
+		return
+	fi
+	# A failed first write must be retryable without replacing the held lock inode.
+	rm -f "$tmp" || return 1
+	printf '%s\n' "$version" > "$tmp" || return 1
 	chmod 0600 "$tmp" || return 1
-	mv "$tmp" "$EFFECTIVE_PROFILE" || return 1
+	mv "$tmp" "$directory/.initialized" || return 1
+}
+
+client_policy_profile_version() {
+	local version
+	version="$(sed -n 's/^# spike-client-policy-store-version: //p' "$1")" || return 1
+	case "$version" in
+	"") printf '0\n' ;;
+	1) printf '1\n' ;;
+	*) echo 'unsupported client-policy store version' >&2; return 1 ;;
+	esac
+}
+
+client_policy_store_name() {
+	case "$1" in
+	0) printf '.spike-client-policies\n' ;;
+	1) printf '.spike-client-policies-v1\n' ;;
+	*) return 1 ;;
+	esac
+}
+
+client_policy_binary_supports_leases() {
+	local info
+	info="$("$1" api-info 2>/dev/null)" || return 1
+	[ "$(printf '%s' "$info" | jsonfilter -e '@.ok' 2>/dev/null)" = true ] || return 1
+	[ "$(printf '%s' "$info" | jsonfilter -e '@.features.client_policy_read_lease' 2>/dev/null)" = 1 ]
+}
+
+client_policy_leases_supported() {
+	local pids pid
+	client_policy_binary_supports_leases "$SPIKE_BINARY" || return 1
+	command -v pidof >/dev/null 2>&1 || return 1
+	pids="$(pidof spike 2>/dev/null || true)"
+	for pid in $pids; do
+		case "$pid" in *[!0-9]*|"") return 1 ;; esac
+		# The executable on disk may already be newer than the running process.
+		client_policy_binary_supports_leases "$SPIKE_PROC/$pid/exe" || return 1
+	done
+	[ "$(pidof spike 2>/dev/null || true)" = "$pids" ]
+}
+
+with_client_policy_writer() (
+	local parent="$1" version="$2" name directory entry result=0
+	shift 2
+	name="$(client_policy_store_name "$version")" || return 1
+	directory="$parent/$name"
+	if [ "$CLIENT_POLICY_LOCK_DIRECTORY" = "$directory" ]; then "$@"; return; fi
+	command -v flock >/dev/null 2>&1 || { echo 'client-policy publication requires flock' >&2; return 1; }
+	[ ! -L "$directory" ] || return 1
+	mkdir -p "$directory" || return 1
+	chmod 0700 "$directory" || return 1
+	[ ! -L "$directory/.publisher.lock" ] || return 1
+	[ ! -e "$directory/.publisher.lock" ] || [ -f "$directory/.publisher.lock" ] || return 1
+	if [ -e "$directory/.initialized" ] || [ -L "$directory/.initialized" ]; then
+		[ -f "$directory/.initialized" ] && [ ! -L "$directory/.initialized" ] || return 1
+		[ -f "$directory/.publisher.lock" ] || return 1
+	fi
+	umask 077
+	exec 9>> "$directory/.publisher.lock" || return 1
+	flock -w 10 9 || { echo 'client-policy publisher is busy' >&2; return 1; }
+	trap 'flock -u 9' EXIT
+	CLIENT_POLICY_LOCK_DIRECTORY="$directory"
+	if prepare_client_policy_store "$directory" "$version" && "$@"; then :; else result=1; fi
+	trap - EXIT
+	flock -u 9 || result=1
+	return "$result"
+)
+
+prepare_client_policy_store() {
+	local directory="$1" version="$2" entry
+	if [ -e "$directory/.initialized" ]; then
+		[ "$(cat "$directory/.initialized")" = "$version" ] || return 1
+	fi
+	if [ "$version" = 1 ]; then
+		[ ! -L "$directory/readers.lock" ] || return 1
+		[ ! -e "$directory/readers.lock" ] || [ -f "$directory/readers.lock" ] || return 1
+		if [ ! -e "$directory/readers.lock" ]; then
+			[ ! -e "$directory/.initialized" ] || return 1
+			for entry in "$directory"/*.sgmodule; do
+				[ ! -e "$entry" ] && [ ! -L "$entry" ] || return 1
+			done
+		fi
+		: >> "$directory/readers.lock" || return 1
+	fi
+	initialize_publication_marker "$directory" "$version" || return 1
+	for entry in "$directory"/.publish.* "$directory/.pending-main" "$directory/.pending-module"; do
+		[ -e "$entry" ] || [ -L "$entry" ] || continue
+		rm -f "$entry" || return 1
+	done
+}
+
+collect_client_policy_versions() (
+	local candidate="$1" version="$2" directory="$CLIENT_POLICY_LOCK_DIRECTORY" current="" incoming entry digest current_version
+	[ "$version" = 1 ] || return 0
+	[ "$PROFILE_PUBLICATION_DIRECTORY" = "$SPIKE_ETC/.spike-publication" ] || return 1
+	client_policy_leases_supported || return 0
+	[ "$directory" = "$SPIKE_ETC/.spike-client-policies-v1" ] || return 1
+	incoming="$(sed -n 's/^# spike-client-policy-sha256: //p' "$candidate")" || return 1
+	if [ -e "$EFFECTIVE_PROFILE" ] || [ -L "$EFFECTIVE_PROFILE" ]; then
+		[ -f "$EFFECTIVE_PROFILE" ] && [ ! -L "$EFFECTIVE_PROFILE" ] || return 1
+		current="$(sed -n 's/^# spike-client-policy-sha256: //p' "$EFFECTIVE_PROFILE")" || return 1
+		current_version="$(client_policy_profile_version "$EFFECTIVE_PROFILE")" || return 1
+		if [ "$current_version" = 1 ]; then
+			validate_client_policy_pair "$EFFECTIVE_PROFILE" "$directory/$current.sgmodule" || return 1
+		elif grep -F '.spike-client-policies-v1/' "$EFFECTIVE_PROFILE" >/dev/null; then
+			echo 'unrecognized references to the managed client-policy store' >&2
+			return 1
+		fi
+	fi
+	exec 8<> "$directory/readers.lock" || return 1
+	# Busy readers keep all versions; admission remains bounded until they finish.
+	flock -n 8 || return 0
+	trap 'flock -u 8' EXIT
+	for entry in "$directory"/*.sgmodule; do
+		[ -e "$entry" ] || [ -L "$entry" ] || continue
+		digest="${entry##*/}"; digest="${digest%.sgmodule}"
+		[ "${#digest}" -eq 64 ] || return 1
+		case "$digest" in *[!0-9a-f]*) return 1 ;; esac
+		[ -f "$entry" ] && [ ! -L "$entry" ] || return 1
+		[ "$digest" = "$current" ] || [ "$digest" = "$incoming" ] || rm "$entry" || return 1
+	done
+	trap - EXIT
+	flock -u 8
+)
+
+validate_client_policy_pair() {
+	local profile="$1" module="$2" expected actual version store
+	version="$(client_policy_profile_version "$profile")" || return 1
+	expected="$(sed -n 's/^# spike-client-policy-sha256: //p' "$profile")" || return 1
+	if [ -z "$expected" ]; then [ "$version" = 0 ]; return; fi
+	[ "${#expected}" -eq 64 ] || return 1
+	case "$expected" in *[!0-9a-f]*) return 1 ;; esac
+	store="$(client_policy_store_name "$version")" || return 1
+	[ "$(grep -Fxc "Spike-LAN-Client-Policies-$expected = $store/$expected.sgmodule" "$profile")" = 1 ] || return 1
+	[ "$(grep -Fc "$store/" "$profile")" = 1 ] || return 1
+	[ -f "$module" ] && [ ! -L "$module" ] || return 1
+	actual="$(sha256sum "$module")" || return 1
+	[ "${actual%% *}" = "$expected" ]
+}
+
+restore_client_policy_module() (
+	local source="$1" version="${2:-0}" target="$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" tmp bytes name
+	if [ ! -e "$source" ] && [ ! -L "$source" ]; then
+		rm -f "$target"
+		return
+	fi
+	[ -f "$source" ] && [ ! -L "$source" ] || return 1
+	name="$(client_policy_store_name "$version")" || return 1
+	[ "$CLIENT_POLICY_LOCK_DIRECTORY" = "$SPIKE_ETC/$name" ] || return 1
+	[ "$PROFILE_PUBLICATION_DIRECTORY" = "$SPIKE_ETC/.spike-publication" ] || return 1
+	tmp="$PROFILE_PUBLICATION_DIRECTORY/.pending-module"
+	bytes="$(wc -c < "$source")" || return 1
+	[ "$bytes" -le 1048576 ] || return 1
+	publish_client_policy_version "$source" "$SPIKE_ETC" "$version" >/dev/null || return 1
+	trap 'rm -f "$tmp"' EXIT
+	if ! cp "$source" "$tmp" || ! chmod 0600 "$tmp" \
+		|| [ -d "$target" ] || ! mv "$tmp" "$target"; then
+		rm -f "$tmp" || true
+		return 1
+	fi
+)
+
+publish_client_policy_version() {
+	local source="$1" parent="$2" version="${3:-0}" name
+	name="$(client_policy_store_name "$version")" || return 1
+	with_client_policy_writer "$parent" "$version" publish_client_policy_version_locked "$source" "$parent/$name"
+}
+
+publish_client_policy_version_locked() (
+	local source="$1" directory="$2" tmp hash target bytes count=0 entry result=0
+	[ -f "$source" ] && [ ! -L "$source" ] || return 1
+	[ "$CLIENT_POLICY_LOCK_DIRECTORY" = "$directory" ] || return 1
+	tmp="$directory/.publish.tmp"
+	trap 'rm -f "$tmp"' EXIT
+	publish_body() {
+		# Bound the copy itself, not only a check after an unbounded source read.
+		head -c 1048577 "$source" > "$tmp" || return 1
+		chmod 0600 "$tmp" || return 1
+		bytes="$(wc -c < "$tmp")" || return 1
+		[ "$bytes" -le 1048576 ] || return 1
+		hash="$(sha256sum "$tmp")" || return 1
+		hash="${hash%% *}"
+		[ "${#hash}" -eq 64 ] || return 1
+		case "$hash" in *[!0-9a-f]*) return 1 ;; esac
+		target="$directory/$hash.sgmodule"
+		if [ -e "$target" ] || [ -L "$target" ]; then
+			[ -f "$target" ] && [ ! -L "$target" ] && cmp -s "$tmp" "$target" || return 1
+		else
+			for entry in "$directory"/*.sgmodule; do
+				[ -e "$entry" ] || [ -L "$entry" ] || continue
+				count=$((count + 1))
+			done
+			# Never evict a version that an older Profile reader may still reference.
+			if [ "$count" -ge 64 ]; then
+				echo 'generated client-policy version capacity reached; retained versions were not evicted' >&2
+				return 1
+			fi
+			mv "$tmp" "$target" || return 1
+		fi
+		printf '%s\n' "$hash"
+	}
+	# Also called by EXIT rollback: do not depend on a nested EXIT trap firing.
+	if publish_body; then
+		:
+	else
+		result=1
+	fi
+	rm -f "$tmp" || result=1
+	trap - EXIT
+	return "$result"
 )
 
 preview_reload() {
@@ -704,7 +993,7 @@ read_active_state() (
 		cp "$snapshot" "$archive" || return 1
 		members="$(tar -tf "$archive")" || return 1
 		printf '%s\n' "$members" | awk '
-			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint|operation\.json|subscription\.(json|previous\.conf|etag|last_modified|upload|download|total|expire))$/ { exit 1 }
+			!/^active\.(uci|effective\.conf|client-policy\.sgmodule|fingerprint|source\.fingerprint|operation\.json|subscription\.(json|previous\.conf|etag|last_modified|upload|download|total|expire))$/ { exit 1 }
 			seen[$0]++ { exit 1 }
 			END { if (!seen["active.uci"] || !seen["active.fingerprint"] || !seen["active.source.fingerprint"]) exit 1 }
 		' || return 1
@@ -725,12 +1014,23 @@ read_active_state() (
 			fi
 		done
 	fi
+	if [ -f "$target/active.effective.conf" ]; then
+		validate_client_policy_pair "$target/active.effective.conf" "$target/active.client-policy.sgmodule" || return 1
+	fi
 )
 
 load_active_state() {
-	local baseline="$operation_dir/active-baseline"
+	local baseline="$operation_dir/active-baseline" legacy_module="${SPIKE_STATE%/control}/modules/Spike-LAN-Client-Policies.sgmodule"
 	mkdir -m 0700 "$baseline" || return 1
 	read_active_state "$baseline" || return 1
+	# Older snapshots referenced the single installed managed module. Preserve
+	# that upgrade baseline before candidate generation or activation can run.
+	if [ ! -f "$baseline/active.client-policy.sgmodule" ] \
+		&& grep -Eq '^[[:space:]]*Spike-LAN-Client-Policies[[:space:]]*=' "$baseline/active.effective.conf" 2>/dev/null; then
+		[ -f "$legacy_module" ] && [ ! -L "$legacy_module" ] || return 1
+		cp "$legacy_module" "$baseline/active.client-policy.sgmodule" || return 1
+		chmod 0600 "$baseline/active.client-policy.sgmodule" || return 1
+	fi
 	ACTIVE_UCI="$baseline/active.uci"
 	ACTIVE_EFFECTIVE="$baseline/active.effective.conf"
 	ACTIVE_FINGERPRINT="$baseline/active.fingerprint"
@@ -751,6 +1051,11 @@ save_active_state() (
 	if [ -f "$EFFECTIVE_PROFILE" ]; then
 		cp "$EFFECTIVE_PROFILE" "$stage/active.effective.conf" || return 1
 		set -- "$@" active.effective.conf
+	fi
+	if [ -e "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ] || [ -L "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ]; then
+		[ -f "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ] && [ ! -L "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ] || return 1
+		cp "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" "$stage/active.client-policy.sgmodule" || return 1
+		set -- "$@" active.client-policy.sgmodule
 	fi
 	printf '%s\n' "$fingerprint" > "$stage/active.fingerprint" || return 1
 	printf '%s\n' "$source_fingerprint" > "$stage/active.source.fingerprint" || return 1
@@ -1108,19 +1413,39 @@ run_configuration_recover() {
 	cleanup_configuration_recovery
 }
 
-restore_active_files() (
-	local tmp=""
-	trap '[ -z "$tmp" ] || rm -f "$tmp"' EXIT
+restore_active_files() {
+	with_profile_publication restore_active_files_with_store
+}
+
+restore_active_files_with_store() {
+	local version=0
+	if [ -f "$ACTIVE_EFFECTIVE" ]; then
+		version="$(client_policy_profile_version "$ACTIVE_EFFECTIVE")" || return 1
+	fi
+	if [ "$version" = 0 ] && [ ! -e "$(dirname "$ACTIVE_UCI")/active.client-policy.sgmodule" ]; then
+		restore_active_files_locked "$version"
+		return
+	fi
+	with_client_policy_writer "$SPIKE_ETC" "$version" restore_active_files_locked "$version"
+}
+
+restore_active_files_locked() (
+	local tmp="$SPIKE_CONFIG.restore.$$" effective_tmp="$PROFILE_PUBLICATION_DIRECTORY/.pending-main"
+	[ "$PROFILE_PUBLICATION_DIRECTORY" = "$SPIKE_ETC/.spike-publication" ] || return 1
+	trap 'rm -f "$tmp" "$effective_tmp"' EXIT
 	[ -f "$ACTIVE_UCI" ] || return 1
-	tmp="$SPIKE_CONFIG.restore.$$"
 	cp "$ACTIVE_UCI" "$tmp" || return 1
 	chmod 0600 "$tmp" || return 1
+	if [ -f "$ACTIVE_EFFECTIVE" ]; then
+		validate_client_policy_pair "$ACTIVE_EFFECTIVE" "$(dirname "$ACTIVE_UCI")/active.client-policy.sgmodule" || return 1
+		cp "$ACTIVE_EFFECTIVE" "$effective_tmp" || return 1
+		chmod 0600 "$effective_tmp" || return 1
+		collect_client_policy_versions "$ACTIVE_EFFECTIVE" "$1" || return 1
+	fi
+	restore_client_policy_module "$(dirname "$ACTIVE_UCI")/active.client-policy.sgmodule" "$1" || return 1
 	mv "$tmp" "$SPIKE_CONFIG" || return 1
 	if [ -f "$ACTIVE_EFFECTIVE" ]; then
-		tmp="$SPIKE_ETC/.effective.restore.$$"
-		cp "$ACTIVE_EFFECTIVE" "$tmp" || return 1
-		chmod 0600 "$tmp" || return 1
-		mv "$tmp" "$EFFECTIVE_PROFILE" || return 1
+		mv "$effective_tmp" "$EFFECTIVE_PROFILE" || return 1
 	else
 		rm -f "$EFFECTIVE_PROFILE" || return 1
 	fi
@@ -3017,6 +3342,17 @@ snapshot-read)
 	;;
 source-fingerprint)
 	profile_source_fingerprint
+	;;
+client-policy-publish)
+	[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || exit 2
+	publish_client_policy_version "$2" "$3" "${4:-0}"
+	;;
+client-policy-version)
+	if client_policy_leases_supported; then printf '1\n'; else printf '0\n'; fi
+	;;
+client-policy-activate)
+	[ "$#" -eq 3 ] || exit 2
+	activate_candidate "$2" "$3"
 	;;
 preflight)
 	preflight_operation

@@ -198,7 +198,7 @@ for action in activate restore; do
 			INJECT=1 FAIL_AT=0 restore_active_files
 		fi
 		count="$(cat "$TMP/count")"
-		[ "$count" -ge 3 ]
+		[ "$count" -ge 5 ]
 		i=1
 		while [ "$i" -le "$count" ]; do
 			reset_publication
