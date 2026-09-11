@@ -167,6 +167,13 @@ LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 
   不会顺带应用待处理的 Profile 变更。
 - LAN 接口事件只协调网关防火墙，不生成配置或重载 Core。
 
+概览页的生命周期请求只有取得已接受的 operation ID 后才刷新页面。
+`busy` 表示本次请求未提交，不能把其他操作视为本次请求已受理；
+该响应不触发自动重试或页面刷新。缺少 operation ID、服务拒绝和连接失败
+同样保留当前页面并显示错误。
+`node scripts/test_status_admission.mjs` 覆盖启动、停止、重启、应用及两种恢复
+入口的成功、忙碌、缺失 ID 和失败响应。
+
 概览页会比较上次成功应用的 UCI 状态，并为活动 Profile、本地 `#!include`、
 本地 module 和已安装的远程 module 副本计算依赖指纹。直接在文件系统修改这些
 来源后，页面会显示配置待应用；修改非活动 Profile 不会产生误报。

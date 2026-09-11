@@ -687,7 +687,11 @@ return view.extend({
     return spike
       .applySubmit(action)
       .then((result) => {
-        if ((!result || result.ok === false) && !result?.busy) {
+        if (result?.busy) {
+          ui.addNotification(null, E("p", _("Another operation is running. This request was not submitted.")), "warning");
+          return;
+        }
+        if (!result || result.ok === false || !result.operation_id) {
           ui.addNotification(
             null,
             E("p", result?.error || _("Operation submission failed")),
