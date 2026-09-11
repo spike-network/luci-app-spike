@@ -16,6 +16,7 @@ SPIKE_RUN="${SPIKE_RUN:-/run/spike/apply}"
 LOCK_DIR="$SPIKE_RUN/lock"
 OPERATIONS_DIR="$SPIKE_RUN/operations"
 CURRENT_FILE="$SPIKE_RUN/current"
+ACTIVE_SNAPSHOT="$SPIKE_STATE/active.snapshot"
 ACTIVE_UCI="$SPIKE_STATE/active.uci"
 ACTIVE_EFFECTIVE="$SPIKE_STATE/active.effective.conf"
 ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
@@ -157,6 +158,7 @@ core_cleanup_download() {
 scrub_operation_artifacts() {
 	local dir="${1:-$operation_dir}" bytes tmp
 	[ -n "$dir" ] && [ -d "$dir" ] || return 0
+	rm -rf "$dir/active-baseline"
 	rm -f \
 		"$dir/candidate.conf" \
 		"$dir/core-candidate.conf" \
@@ -595,12 +597,13 @@ doctor_preflight() {
 	doctor_candidate "$candidate"
 }
 
-activate_candidate() {
+activate_candidate() (
 	local candidate="$1" tmp="$SPIKE_ETC/.effective.conf.$$"
-	cp "$candidate" "$tmp"
-	chmod 0600 "$tmp"
-	mv "$tmp" "$EFFECTIVE_PROFILE"
-}
+	trap 'rm -f "$tmp"' EXIT
+	cp "$candidate" "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	mv "$tmp" "$EFFECTIVE_PROFILE" || return 1
+)
 
 preview_reload() {
 	local bearer="$1" preview="$operation_dir/reload-preview.json"
@@ -619,27 +622,77 @@ hot_reload() {
 	[ "$(jsonfilter -i "$operation_dir/reload.json" -e '@.ok' 2>/dev/null || true)" = "true" ]
 }
 
-save_active_state() {
-	local fingerprint="$1" source_fingerprint tmp
-	source_fingerprint="$(profile_source_fingerprint)" || return 1
-	mkdir -p "$SPIKE_STATE"
-	tmp="$ACTIVE_UCI.tmp.$$"
-	cp "$SPIKE_CONFIG" "$tmp"
-	chmod 0600 "$tmp"
-	mv "$tmp" "$ACTIVE_UCI"
-	if [ -f "$EFFECTIVE_PROFILE" ]; then
-		tmp="$ACTIVE_EFFECTIVE.tmp.$$"
-		cp "$EFFECTIVE_PROFILE" "$tmp"
-		chmod 0600 "$tmp"
-		mv "$tmp" "$ACTIVE_EFFECTIVE"
+# Readers pin one complete archive before inspecting its constituent files.
+read_active_state() (
+	local target="$1" snapshot="${2:-$ACTIVE_SNAPSHOT}" archive member members types
+	umask 077
+	[ -d "$target" ] && [ ! -L "$target" ] || return 1
+	members="$(ls -A "$target")" || return 1
+	[ -z "$members" ] || return 1
+	if [ -e "$snapshot" ] || [ -L "$snapshot" ]; then
+		[ -f "$snapshot" ] && [ ! -L "$snapshot" ] || return 1
+		archive="$target/.snapshot"
+		cp "$snapshot" "$archive" || return 1
+		members="$(tar -tf "$archive")" || return 1
+		printf '%s\n' "$members" | awk '
+			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint)$/ { exit 1 }
+			seen[$0]++ { exit 1 }
+			END { if (!seen["active.uci"] || !seen["active.fingerprint"] || !seen["active.source.fingerprint"]) exit 1 }
+		' || return 1
+		types="$(tar -tvf "$archive")" || return 1
+		printf '%s\n' "$types" | awk 'substr($0, 1, 1) != "-" { exit 1 }' || return 1
+		for member in $members; do
+			tar -xOf "$archive" "$member" > "$target/$member" || return 1
+			chmod 0600 "$target/$member" || return 1
+		done
+		rm "$archive" || return 1
+	else
+		# Upgrade compatibility only. Never fall back to stale legacy files if
+		# a committed archive exists but cannot be read.
+		for member in active.uci active.effective.conf active.fingerprint active.source.fingerprint; do
+			if [ -f "$SPIKE_STATE/$member" ]; then
+				cp "$SPIKE_STATE/$member" "$target/$member" || return 1
+				chmod 0600 "$target/$member" || return 1
+			fi
+		done
 	fi
-	printf '%s\n' "$fingerprint" > "$ACTIVE_FINGERPRINT.tmp.$$"
-	chmod 0600 "$ACTIVE_FINGERPRINT.tmp.$$"
-	mv "$ACTIVE_FINGERPRINT.tmp.$$" "$ACTIVE_FINGERPRINT"
-	printf '%s\n' "$source_fingerprint" > "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$"
-	chmod 0600 "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$"
-	mv "$ACTIVE_SOURCE_FINGERPRINT.tmp.$$" "$ACTIVE_SOURCE_FINGERPRINT"
+)
+
+load_active_state() {
+	local baseline="$operation_dir/active-baseline"
+	mkdir -m 0700 "$baseline" || return 1
+	read_active_state "$baseline" || return 1
+	ACTIVE_UCI="$baseline/active.uci"
+	ACTIVE_EFFECTIVE="$baseline/active.effective.conf"
+	ACTIVE_FINGERPRINT="$baseline/active.fingerprint"
+	ACTIVE_SOURCE_FINGERPRINT="$baseline/active.source.fingerprint"
 }
+
+save_active_state() (
+	local fingerprint="$1" source_fingerprint stage
+	umask 077
+	source_fingerprint="$(profile_source_fingerprint)" || return 1
+	mkdir -p "$SPIKE_STATE" || return 1
+	stage="$(mktemp -d "$SPIKE_STATE/.active.XXXXXX")" || return 1
+	trap 'rm -rf "$stage"' EXIT
+	trap 'exit 1' INT TERM HUP
+	chmod 0700 "$stage" || return 1
+	cp "$SPIKE_CONFIG" "$stage/active.uci" || return 1
+	set -- active.uci active.fingerprint active.source.fingerprint
+	if [ -f "$EFFECTIVE_PROFILE" ]; then
+		cp "$EFFECTIVE_PROFILE" "$stage/active.effective.conf" || return 1
+		set -- "$@" active.effective.conf
+	fi
+	printf '%s\n' "$fingerprint" > "$stage/active.fingerprint" || return 1
+	printf '%s\n' "$source_fingerprint" > "$stage/active.source.fingerprint" || return 1
+	chmod 0600 "$stage"/active.* || return 1
+	tar -cf "$stage/snapshot" -C "$stage" "$@" || return 1
+	chmod 0600 "$stage/snapshot" || return 1
+	mkdir -m 0700 "$stage/verify" || return 1
+	read_active_state "$stage/verify" "$stage/snapshot" || return 1
+	[ ! -L "$ACTIVE_SNAPSHOT" ] && [ ! -d "$ACTIVE_SNAPSHOT" ] || return 1
+	mv "$stage/snapshot" "$ACTIVE_SNAPSHOT" || return 1
+)
 
 record_active_state() {
 	local fingerprint="$1"
@@ -650,20 +703,23 @@ record_active_state() {
 	return 1
 }
 
-restore_active_files() {
-	local tmp
+restore_active_files() (
+	local tmp=""
+	trap '[ -z "$tmp" ] || rm -f "$tmp"' EXIT
 	[ -f "$ACTIVE_UCI" ] || return 1
 	tmp="$SPIKE_CONFIG.restore.$$"
-	cp "$ACTIVE_UCI" "$tmp"
-	chmod 0600 "$tmp"
-	mv "$tmp" "$SPIKE_CONFIG"
+	cp "$ACTIVE_UCI" "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	mv "$tmp" "$SPIKE_CONFIG" || return 1
 	if [ -f "$ACTIVE_EFFECTIVE" ]; then
 		tmp="$SPIKE_ETC/.effective.restore.$$"
-		cp "$ACTIVE_EFFECTIVE" "$tmp"
-		chmod 0600 "$tmp"
-		mv "$tmp" "$EFFECTIVE_PROFILE"
+		cp "$ACTIVE_EFFECTIVE" "$tmp" || return 1
+		chmod 0600 "$tmp" || return 1
+		mv "$tmp" "$EFFECTIVE_PROFILE" || return 1
+	else
+		rm -f "$EFFECTIVE_PROFILE" || return 1
 	fi
-}
+)
 
 backup_profile_target() {
 	profile_target="$1"
@@ -1370,7 +1426,10 @@ run_operation() {
 			return
 		}
 		runtime_change_kind="start"
-		activate_candidate "$candidate"
+		activate_candidate "$candidate" || {
+			fail_operation "The candidate configuration could not be activated"
+			return 1
+		}
 		write_state "restarting" "running" "Starting Spike with the candidate configuration" "start"
 		SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be started"
@@ -1390,7 +1449,10 @@ run_operation() {
 			return
 		}
 		runtime_change_kind="restart"
-		activate_candidate "$candidate"
+		activate_candidate "$candidate" || {
+			fail_operation "The candidate configuration could not be activated"
+			return 1
+		}
 		write_state "stopping_for_preflight" "running" "Stopping Spike before host preflight" "restart"
 		"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be stopped for host preflight"
@@ -1419,7 +1481,10 @@ run_operation() {
 		;;
 	reload)
 		bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
-		activate_candidate "$candidate"
+		activate_candidate "$candidate" || {
+			fail_operation "The candidate configuration could not be activated"
+			return 1
+		}
 		write_state "previewing_reload" "running" "Classifying runtime changes" "reload"
 		if ! preview_reload "$bearer"; then
 			runtime_change_kind="none"
@@ -1583,6 +1648,11 @@ worker_main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	if ! load_active_state; then
+		write_state failed failed "The applied configuration could not be read" none
+		operation_finished=1
+		return 1
+	fi
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
 	elif [ "$operation_action" = "subscription-rollback" ]; then
@@ -1684,6 +1754,9 @@ status)
 history)
 	shift
 	history_operations "$@"
+	;;
+snapshot-read)
+	read_active_state "$2"
 	;;
 source-fingerprint)
 	profile_source_fingerprint

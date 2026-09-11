@@ -112,7 +112,7 @@ define Package/spike/postinst
 [ -n "$${IPKG_INSTROOT}" ] || {
 	mkdir -p /var/lib/spike/control /var/cache/spike /var/log/spike /run/spike/apply
 	chmod 0700 /var/lib/spike /var/lib/spike/control /var/cache/spike /run/spike /run/spike/apply 2>/dev/null || true
-	if [ ! -f /var/lib/spike/control/active.uci ] && [ -f /etc/config/spike ]; then
+	if [ ! -f /var/lib/spike/control/active.snapshot ] && [ ! -f /var/lib/spike/control/active.uci ] && [ -f /etc/config/spike ]; then
 		cp /etc/config/spike /var/lib/spike/control/active.uci
 		chmod 0600 /var/lib/spike/control/active.uci
 	fi

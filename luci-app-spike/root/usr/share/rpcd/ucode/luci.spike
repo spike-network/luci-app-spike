@@ -13,8 +13,7 @@ const SPIKE_APPLY = '/usr/libexec/spike-apply';
 const MAX_PROFILE_BYTES = 2 * 1024 * 1024;
 const APPLY_OPERATIONS_DIR = '/run/spike/apply/operations';
 const APPLY_CURRENT_FILE = '/run/spike/apply/current';
-const ACTIVE_UCI_DIR = '/var/lib/spike/control';
-const ACTIVE_SOURCE_FINGERPRINT = ACTIVE_UCI_DIR + '/active.source.fingerprint';
+const ACTIVE_SOURCE_FINGERPRINT = 'active.source.fingerprint';
 const SUBSCRIPTION_STATE_DIR = '/var/lib/spike/subscriptions';
 
 function nonempty(value, fallback) {
@@ -296,6 +295,25 @@ function runtime_preview() {
 }
 
 function configuration_diff() {
+	const temporary = run('mktemp -d /tmp/spike-applied.XXXXXX');
+	const applied_dir = trim(temporary.stdout);
+	if (temporary.code != 0 || !match(applied_dir, /^\/tmp\/spike-applied\.[A-Za-z0-9]+$/))
+		return { ok: false, error: 'unable to stage the applied configuration' };
+	let result;
+	try {
+		const copied = run(SPIKE_APPLY + ' snapshot-read ' + quote(applied_dir));
+		result = copied.code == 0
+			? configuration_diff_snapshot(applied_dir)
+			: { ok: false, error: 'unable to read the applied configuration' };
+	}
+	catch (err) {
+		result = { ok: false, error: 'unable to inspect the applied configuration' };
+	}
+	run('rm -rf ' + quote(applied_dir));
+	return result;
+}
+
+function configuration_diff_snapshot(applied_dir) {
 	const fields = [
 		{ key: 'enabled' },
 		{ key: 'profile' },
@@ -328,7 +346,7 @@ function configuration_diff() {
 		,{ key: 'core_github_token', sensitive: true }
 	];
 	const desired = cursor();
-	const applied = cursor(ACTIVE_UCI_DIR);
+	const applied = cursor(applied_dir);
 	desired.load('spike');
 	const baseline_available = applied.load('active.uci') === true;
 	const changes = [];
@@ -347,8 +365,8 @@ function configuration_diff() {
 				});
 			}
 		}
-		const applied_source = stat(ACTIVE_SOURCE_FINGERPRINT)
-			? trim(nonempty(readfile(ACTIVE_SOURCE_FINGERPRINT), ''))
+		const applied_source = stat(applied_dir + '/' + ACTIVE_SOURCE_FINGERPRINT)
+			? trim(nonempty(readfile(applied_dir + '/' + ACTIVE_SOURCE_FINGERPRINT), ''))
 			: '';
 		source_baseline_available = applied_source != '';
 		const current_source = run(SPIKE_APPLY + ' source-fingerprint');

@@ -171,6 +171,19 @@ LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 
 本地 module 和已安装的远程 module 副本计算依赖指纹。直接在文件系统修改这些
 来源后，页面会显示配置待应用；修改非活动 Profile 不会产生误报。
 
+已应用的 UCI、effective Profile 和两类指纹保存在私有的
+`/var/lib/spike/control/active.snapshot` 中，以完整归档的一次原子替换提交。
+事务回滚、已应用配置重启和配置差异查询都先读取固定的一份快照，不逐个读取
+可能已经换代的文件。归档写入失败不会覆盖旧基线；已有散文件只用于首次升级
+读取，新归档损坏时会明确报错，不会自动使用陈旧的散文件。
+已应用配置处于禁用状态且尚未生成 effective Profile 时，启动仍以该快照的
+启用开关为准，不退回读取待应用 UCI；没有任何已应用基线的首次启动才使用当前配置。
+
+`sh scripts/test-active-snapshot.sh` 使用隔离临时目录，在真实的条件调用上下文
+注入复制、写入、权限和 rename 等失败，验证旧快照、回滚结果与 worker 清理；
+另覆盖读取期间换代、损坏归档和旧格式。此测试不替代 OpenWrt 上的
+rpcd/procd、掉电恢复或实际网关转发验收。
+
 ### Core 升级与回退
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。

@@ -6,6 +6,7 @@ USE_PROCD=1
 
 PROG="/usr/bin/spike"
 SPIKE_GATEWAY_GUARD="/usr/libexec/spike-gateway-guard"
+SPIKE_APPLY="${SPIKE_APPLY:-/usr/libexec/spike-apply}"
 CONF="spike"
 
 SPIKE_ETC="/etc/spike"
@@ -20,6 +21,7 @@ DNS_HIJACK_PORT="5353"
 CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
 CLIENT_POLICY_MODULE_DIR=""
 STARTUP_CONFIG_SOURCE="desired"
+APPLIED_STATE_DIR=""
 
 extra_command "reload_profile" "Render, validate and apply the managed configuration"
 extra_command "refresh_gateway" "Reconcile gateway firewall state without applying configuration"
@@ -69,33 +71,50 @@ load_applied_uci() {
 
 load_startup_config() {
 	local mode="${SPIKE_STARTUP_CONFIG:-applied}"
-	local active_uci="$STATE_DIR/control/active.uci"
-	local active_effective="$STATE_DIR/control/active.effective.conf"
-	local applied_dir="$RUNTIME_DIR/applied-uci" tmp
+	local applied_dir
 
+	cleanup_applied_state
 	STARTUP_CONFIG_SOURCE="desired"
-	if [ "$mode" = "desired" ] || [ ! -f "$active_uci" ] || [ ! -f "$active_effective" ]; then
+	if [ "$mode" = "desired" ]; then
 		UCI_CONFIG_DIR="" config_load "$CONF"
 		return
 	fi
-	mkdir -p "$applied_dir"
-	tmp="$applied_dir/.spike.$$"
-	cp "$active_uci" "$tmp" || return 1
-	chmod 0600 "$tmp"
-	mv "$tmp" "$applied_dir/spike"
-	load_applied_uci "$applied_dir/spike" || return 1
+	applied_dir="$(mktemp -d "$RUNTIME_DIR/.applied.XXXXXX")" || return 1
+	APPLIED_STATE_DIR="$applied_dir"
+	if ! SPIKE_STATE="$STATE_DIR/control" "$SPIKE_APPLY" snapshot-read "$applied_dir"; then
+		cleanup_applied_state
+		return 1
+	fi
+	# A disabled applied generation can legitimately have no rendered Profile.
+	# Its saved UCI still owns boot admission; only a missing baseline uses desired.
+	if [ ! -f "$applied_dir/active.uci" ]; then
+		cleanup_applied_state
+		UCI_CONFIG_DIR="" config_load "$CONF"
+		return
+	fi
+	if ! mv "$applied_dir/active.uci" "$applied_dir/spike" \
+		|| ! load_applied_uci "$applied_dir/spike"; then
+		cleanup_applied_state
+		return 1
+	fi
 	STARTUP_CONFIG_SOURCE="applied"
 }
 
-restore_applied_effective() {
-	local source="$STATE_DIR/control/active.effective.conf"
+cleanup_applied_state() {
+	[ -z "$APPLIED_STATE_DIR" ] || rm -rf "$APPLIED_STATE_DIR"
+	APPLIED_STATE_DIR=""
+}
+
+restore_applied_effective() (
+	local source="$APPLIED_STATE_DIR/active.effective.conf"
 	local target="$SPIKE_ETC/effective.conf" tmp="$SPIKE_ETC/.effective.applied.$$"
+	trap 'rm -f "$tmp"; cleanup_applied_state' EXIT
 	[ -f "$source" ] || return 1
 	cp "$source" "$tmp" || return 1
-	chmod 0600 "$tmp"
-	mv "$tmp" "$target"
+	chmod 0600 "$tmp" || return 1
+	mv "$tmp" "$target" || return 1
 	printf '%s\n' "$target"
-}
+)
 
 GENERAL_OVERRIDE_FILE=""
 GENERAL_OVERRIDE_INVALID=0
@@ -349,6 +368,7 @@ boot() {
 	fi
 	local enabled
 	config_get_bool enabled "main" "enabled" 0
+	cleanup_applied_state
 	if [ "$enabled" != 1 ]; then
 		log "disabled at boot"
 		return 0
@@ -365,6 +385,7 @@ start_service() {
 	fi
 
 	if [ ! -x "$PROG" ]; then
+		cleanup_applied_state
 		log "missing executable $PROG"
 		return 1
 	fi
@@ -402,6 +423,7 @@ start_service() {
 
 	local profile_file run_file
 	profile_file="$(profile_path "$profile")" || {
+		cleanup_applied_state
 		log "invalid profile name"
 		return 1
 	}

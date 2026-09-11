@@ -28,6 +28,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_profile_transactions.mjs"
 	node "$ROOT/scripts/test_group_probe_paths.mjs"
 	node "$ROOT/scripts/test_acl.mjs"
+	node "$ROOT/scripts/test_active_snapshot_rpc.mjs"
 else
 	echo "skip Node.js theme tests (not installed)"
 fi
@@ -56,6 +57,8 @@ check_sh "$ROOT/spike/files/spike-api"
 check_sh "$ROOT/scripts/test-rpcd-acl.sh"
 check_sh "$ROOT/spike/files/spike-apply"
 python3 "$ROOT/scripts/test_lifecycle_lock.py"
+check_sh "$ROOT/scripts/test-active-snapshot.sh"
+sh "$ROOT/scripts/test-active-snapshot.sh"
 check_sh "$ROOT/scripts/test-profile-source-fingerprint.sh"
 "$ROOT/scripts/test-profile-source-fingerprint.sh"
 echo "ok  profile source fingerprint tests"

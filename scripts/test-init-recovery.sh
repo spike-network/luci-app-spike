@@ -2,7 +2,7 @@
 
 set -eu
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
@@ -47,9 +47,10 @@ RUNTIME_DIR="$TMP/runtime"
 STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 LOG_DIR="$TMP/log"
 LOG_FILE="$LOG_DIR/spike.log"
-export PATH="$TMP/bin:$PATH"
+export PATH="$TMP/bin:$PATH:$ROOT/scripts/fixtures"
 export FAKE_COUNT_FILE="$TMP/count"
 export FAKE_LOGGER_FILE="$TMP/logger.log"
+SPIKE_APPLY="$ROOT/spike/files/spike-apply"
 touch "$SPIKE_ETC/effective.conf" "$STOPPING_FILE" "$FAKE_LOGGER_FILE"
 
 FAKE_SUCCESS_ATTEMPT=8
@@ -88,13 +89,90 @@ load_startup_config
 [ "$STARTUP_CONFIG_SOURCE" = applied ]
 [ -z "$(cat "$TMP/config-dir")" ]
 case "$(cat "$TMP/config-package")" in /proc/self/fd/3|/dev/fd/3) ;; *) exit 1 ;; esac
-[ -f "$RUNTIME_DIR/applied-uci/spike" ]
+[ -f "$APPLIED_STATE_DIR/spike" ]
+printf '%s\n' '# newer applied effective' > "$STATE_DIR/control/active.effective.conf"
 [ "$(restore_applied_effective)" = "$SPIKE_ETC/effective.conf" ]
 grep -F '# applied effective' "$SPIKE_ETC/effective.conf" >/dev/null
+[ ! -e "$APPLIED_STATE_DIR" ]
 
 SPIKE_STARTUP_CONFIG=desired load_startup_config
 [ "$STARTUP_CONFIG_SOURCE" = desired ]
 [ -z "$(cat "$TMP/config-dir")" ]
+unset SPIKE_STARTUP_CONFIG
+
+# Both startup inputs are pinned before a newer archive replaces the baseline.
+mkdir "$TMP/snapshot"
+cp "$STATE_DIR/control/active.uci" "$TMP/snapshot/active.uci"
+printf '%s\n' '# archive generation one' > "$TMP/snapshot/active.effective.conf"
+printf '%s\n' startup-one > "$TMP/snapshot/active.fingerprint"
+printf '%s\n' source-one > "$TMP/snapshot/active.source.fingerprint"
+tar -cf "$STATE_DIR/control/active.snapshot" -C "$TMP/snapshot" active.uci active.effective.conf active.fingerprint active.source.fingerprint
+load_startup_config
+[ "$STARTUP_CONFIG_SOURCE" = applied ]
+printf '%s\n' '# archive generation two' > "$TMP/snapshot/active.effective.conf"
+tar -cf "$STATE_DIR/control/.next" -C "$TMP/snapshot" active.uci active.effective.conf active.fingerprint active.source.fingerprint
+mv "$STATE_DIR/control/.next" "$STATE_DIR/control/active.snapshot"
+restore_applied_effective >/dev/null
+grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
+[ ! -e "$APPLIED_STATE_DIR" ]
+load_startup_config
+real_chmod="$(command -v chmod)"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/chmod"
+"$real_chmod" 0755 "$TMP/bin/chmod"
+if restore_applied_effective >/dev/null; then
+	echo 'applied restore ignored a chmod failure' >&2
+	exit 1
+fi
+rm "$TMP/bin/chmod"
+grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
+[ ! -e "$APPLIED_STATE_DIR" ]
+for stage in "$SPIKE_ETC"/.effective.conf.*; do [ ! -e "$stage" ]; done
+printf '%s\n' broken > "$STATE_DIR/control/active.snapshot"
+if load_startup_config 2>/dev/null; then
+	echo 'startup fell back to desired/legacy after snapshot corruption' >&2
+	exit 1
+fi
+for stage in "$RUNTIME_DIR"/.applied.*; do [ ! -e "$stage" ]; done
+
+# A committed disabled configuration need not have a rendered Profile yet.
+# Saving a different desired enabled value must not opt it into boot startup.
+(
+	STATE_DIR="$TMP/disabled-state"
+	mkdir -p "$STATE_DIR/control" "$TMP/disabled-snapshot"
+	printf '%s\n' "config spike 'main'" "option enabled '0'" > "$TMP/disabled-snapshot/active.uci"
+	printf '%s\n' startup-disabled > "$TMP/disabled-snapshot/active.fingerprint"
+	printf '%s\n' source-disabled > "$TMP/disabled-snapshot/active.source.fingerprint"
+	tar -cf "$STATE_DIR/control/active.snapshot" -C "$TMP/disabled-snapshot" \
+		active.uci active.fingerprint active.source.fingerprint
+	config_load() {
+		BOOT_ENABLED=1
+		if [ "$1" != spike ]; then
+			grep -Fx "option enabled '0'" "$1" >/dev/null || return 1
+			BOOT_ENABLED=0
+		fi
+	}
+	config_get_bool() {
+		[ "$2:$3" = main:enabled ] || return 1
+		eval "$1=\$BOOT_ENABLED"
+	}
+	start() { touch "$TMP/boot-started"; }
+	boot
+	if [ -e "$TMP/boot-started" ]; then
+		echo 'disabled applied snapshot fell back to desired enabled state at boot' >&2
+		exit 1
+	fi
+	load_startup_config
+	[ "$STARTUP_CONFIG_SOURCE" = applied ]
+	[ -f "$APPLIED_STATE_DIR/spike" ]
+	if restore_applied_effective >/dev/null; then
+		echo 'missing applied Profile was treated as a usable runtime configuration' >&2
+		exit 1
+	fi
+	cleanup_applied_state
+	STATE_DIR="$TMP/first-boot-state"
+	boot
+	[ -e "$TMP/boot-started" ]
+)
 
 mkdir -p "$SPIKE_ETC/scripts"
 cat > "$SPIKE_ETC/scripts/firewall.include" <<'EOF'
