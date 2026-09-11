@@ -55,7 +55,29 @@ grep -Fx 'always-real-ip = *' "$TMP/redir-host.conf" >/dev/null
 
 cmp "$SOURCE" "$TMP/source.before"
 
+# The renderer is called in conditionals; a failed source read must not become
+# a successful General-only candidate through the last process in a pipeline.
+for unreadable in "$TMP/missing.conf" "$TMP"; do
+	if prepare_run_profile "$unreadable" "mock-user:mock-pass" none "$TMP/rejected.conf" >/dev/null 2>&1; then
+		echo 'renderer accepted an unreadable Profile source' >&2
+		exit 1
+	fi
+	[ ! -e "$TMP/rejected.conf" ]
+done
+
 GENERAL_OVERRIDE_FILE="$TMP/overrides"
 : > "$GENERAL_OVERRIDE_FILE"
 append_general_override 'always-real-ip=example.test'
 [ "$GENERAL_OVERRIDE_INVALID" -eq 1 ]
+
+# Exercise a source disappearing after the initial regular-file check.
+cp "$SOURCE" "$TMP/racing-source.conf"
+build_general_overrides() {
+	: > "$1"
+	rm -f "$TMP/racing-source.conf"
+}
+if prepare_run_profile "$TMP/racing-source.conf" "mock-user:mock-pass" none "$TMP/racing.conf" >/dev/null 2>&1; then
+	echo 'renderer ignored a source read failure after validation' >&2
+	exit 1
+fi
+[ ! -e "$TMP/racing.conf" ]

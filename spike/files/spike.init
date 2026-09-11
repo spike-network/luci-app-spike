@@ -223,6 +223,7 @@ prepare_run_profile() {
 	local strip_re inject_lan=1 inject_dns=0 dns_mode=profile overrides="$RUNTIME_DIR/general-overrides.$$"
 	local client_policy_count
 
+	[ -f "$src" ] && [ -r "$src" ] || return 1
 	prepare_dirs
 	rm -f "$RUNTIME_DIR/profile.conf"
 	client_policy_count="$(build_client_policy_module)" || return 1
@@ -251,8 +252,7 @@ prepare_run_profile() {
 		return 1
 	}
 
-	if ! grep -viE "$strip_re" "$src" 2>/dev/null |
-		awk -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_mode="$dns_mode" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
+	if ! awk -v strip_re="$strip_re" -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_mode="$dns_mode" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
 			function emit_general(    i, lower) {
 				if (inserted == 1)
 					return
@@ -290,6 +290,7 @@ prepare_run_profile() {
 				}
 				close(override_file)
 			}
+			tolower($0) ~ strip_re { next }
 			/^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
 				if (in_general == 1)
 					emit_general()
@@ -315,7 +316,7 @@ prepare_run_profile() {
 					emit_general()
 				}
 			}
-		' > "$dest"; then
+		' "$src" > "$dest"; then
 		rm -f "$overrides" "$dest"
 		return 1
 	fi
