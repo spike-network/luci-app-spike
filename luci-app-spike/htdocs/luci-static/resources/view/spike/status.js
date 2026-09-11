@@ -354,8 +354,9 @@ return view.extend({
     const configDiff = data[8];
     const problems = problemEvents(data[9]?.events);
     const transitioning = operation.result === "running";
+    this.profileRecoveryPending = operation.profile_recovery_pending === true;
     this.configurationRecoveryPending = operation.configuration_recovery_pending === true;
-    const lifecycleBlocked = transitioning || this.configurationRecoveryPending;
+    const lifecycleBlocked = transitioning || this.profileRecoveryPending || this.configurationRecoveryPending;
     const enabled = data[0]?.enabled === true;
     const profile = data[0]?.profile || "example.conf";
     const capture = data[0]?.capture || "none";
@@ -448,6 +449,10 @@ return view.extend({
               "cbi-button-action",
               lifecycleBlocked || !running,
             ),
+            this.profileRecoveryPending
+              ? actionButton.call(this, "btn-profile-recover", _("Recover Profile"),
+                  "handleRecoverProfile", "cbi-button-negative", transitioning)
+              : null,
             this.configurationRecoveryPending
               ? actionButton.call(this, "btn-configuration-recover", _("Recover configuration"),
                   "handleRecoverConfiguration", "cbi-button-negative", transitioning)
@@ -638,7 +643,9 @@ return view.extend({
       const metrics = data[1];
       const outbound = data[2];
       const operation = data[3];
-      if (operation?.configuration_recovery_pending !== undefined &&
+      if (operation?.profile_recovery_pending !== undefined &&
+          operation.profile_recovery_pending !== this.profileRecoveryPending ||
+          operation?.configuration_recovery_pending !== undefined &&
           operation.configuration_recovery_pending !== this.configurationRecoveryPending) {
         location.reload();
         return;
@@ -705,6 +712,23 @@ return view.extend({
 
   handleRestart: function () {
     return this.runTransition("restart");
+  },
+
+  handleRecoverProfile: function () {
+    if (!this.profileRecoveryPending) return;
+    return ui.showModal(_("Recover Profile"), [
+      E("p", _("Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone.")),
+      E("div", { class: "right" }, [
+        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
+        E("button", {
+          class: "btn cbi-button-negative important",
+          click: ui.createHandlerFn(this, function () {
+            ui.hideModal();
+            return this.runTransition("profile-recover");
+          }),
+        }, _("Recover Profile")),
+      ]),
+    ]);
   },
 
   handleRecoverConfiguration: function () {

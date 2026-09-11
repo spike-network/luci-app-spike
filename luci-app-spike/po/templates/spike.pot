@@ -1208,6 +1208,9 @@ msgstr ""
 msgid "Recover Core"
 msgstr ""
 
+msgid "Recover Profile"
+msgstr ""
+
 msgid "Recover Spike Core"
 msgstr ""
 
@@ -1303,6 +1306,9 @@ msgid "Restart required"
 msgstr ""
 
 msgid "Restart service"
+msgstr ""
+
+msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr ""
 
 msgid "Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone."

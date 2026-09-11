@@ -40,16 +40,25 @@ cp() {
 	case "${2:-}" in
 	*/.configuration-recovery-next/baseline/active.uci) [ "${FAULT:-}" != config-journal-copy ] || return 1 ;;
 	"$SPIKE_CONFIG.restore."*) [ "${FAULT:-}" != config-restore-copy ] || return 1 ;;
+	"$SPIKE_ETC/profiles/fixture.conf.restore."*) [ "${FAULT:-}" != profile-restore-copy ] || return 1 ;;
+	*/.profile-recovery-next/previous.conf) [ "${FAULT:-}" != journal-copy ] || return 1 ;;
 	esac
 	command cp "$@"
 }
 chmod() {
 	case "${2:-}" in
 	"$SPIKE_CONFIG.restore."*) [ "${FAULT:-}" != config-restore-mode ] || return 1 ;;
+	"$SPIKE_ETC/profiles/fixture.conf.restore."*) [ "${FAULT:-}" != profile-restore-mode ] || return 1 ;;
 	esac
 	command chmod "$@"
 }
 mv() {
+	if [ "${FAULT:-}" = source-outcome ] && [ "$2" = "$OPERATIONS_DIR/1000/profile-outcome.json" ]; then return 1; fi
+	if [ "${FAULT:-}" = current-outcome ] && [ "$2" = "$operation_dir/profile-outcome.json" ]; then return 1; fi
+	case "$1" in
+	"$SPIKE_ETC/profiles/fixture.conf.restore."*) [ "${FAULT:-}" != profile-restore-rename ] || return 1 ;;
+	esac
+	if [ "$2" = "$PROFILE_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = journal-intent ]; then return 1; fi
 	if [ "$2" = "$CONFIGURATION_RECOVERY/mutation-intent" ] && [ "${FAULT:-}" = config-journal-intent ]; then return 1; fi
 	if [ "$2" = "$SPIKE_CONFIG" ] && [ "${FAULT:-}" = config-restore-rename ]; then return 1; fi
 	case "$1" in
@@ -64,6 +73,9 @@ mv() {
 	fi
 	command mv "$@" || return 1
 	case "$2:${FAULT:-}" in
+	"$SPIKE_ETC/profiles/fixture.conf:profile-kill"|"$PROFILE_RECOVERY/committed:profile-commit-kill"|"$PROFILE_RECOVERY/restored:profile-restored-kill") kill -KILL "$$" ;;
+	esac
+	case "$2:${FAULT:-}" in
 	"$EFFECTIVE_PROFILE:effective-kill"|"$ACTIVE_SNAPSHOT:snapshot-kill"|"$CONFIGURATION_RECOVERY:set-up-kill"|"$CONFIGURATION_RECOVERY/settled.json:settled-kill") kill -KILL "$$" ;;
 	esac
 	if [ "$2" = "$EFFECTIVE_PROFILE" ] && [ "${FAULT:-}" = effective-signal ] && [ ! -e "$TMP/interrupted" ]; then
@@ -71,6 +83,11 @@ mv() {
 		kill -TERM "$$"
 	fi
 	if [ "$2" = "$ACTIVE_SNAPSHOT" ] && [ "${FAULT:-}" = signal ]; then kill -TERM "$$"; fi
+}
+rm() {
+	command rm "$@" || return 1
+	if [ "$#" -eq 2 ] && [ "$1" = -f ] && [ "$2" = "$SPIKE_ETC/profiles/fixture.conf" ] \
+		&& [ "${FAULT:-}" = profile-delete-kill ]; then kill -KILL "$$"; fi
 }
 uci() {
 	case "$*:${FAULT:-}" in
@@ -89,13 +106,15 @@ uci() {
 		if [ -f "$TMP/other-delta" ]; then command cat "$TMP/other-delta"; fi
 		;;
 	'-q get spike.fixture.name') echo fixture ;;
-	'-q get spike.main.profile') echo other.conf ;;
+	'-q get spike.main.profile') if [ "${TEST_PROFILE_ACTIVE:-0}" = 1 ]; then echo fixture.conf; else echo other.conf; fi ;;
 	*) return 1 ;;
 	esac
 }
 profile_source_fingerprint() { echo source-fixture; }
 startup_fingerprint() { echo "$DESIRED_STARTUP"; }
-render_candidate() { cp "$TMP/desired.conf" "$1"; }
+render_candidate() {
+	if [ "$MODE" = profile-write ]; then cp "$SPIKE_ETC/profiles/fixture.conf" "$1"; else cp "$TMP/desired.conf" "$1"; fi
+}
 check_candidate() { [ "${FAULT:-}" != validation ]; }
 capture_plan_candidate() { :; }
 doctor_candidate() { :; }
@@ -104,6 +123,11 @@ preview_needs_restart() { return 1; }
 bind_reload_runtime() { :; }
 hot_reload() {
 	echo reload >> "$TMP/actions"
+	case "${FAULT:-}" in
+	profile-restore-*)
+		if [ ! -f "$TMP/reload-rejected" ]; then touch "$TMP/reload-rejected"; return 1; fi
+		;;
+	esac
 	cp "$EFFECTIVE_PROFILE" "$TMP/runtime.conf"
 	if [ "${FAULT:-}" = runtime-kill ]; then kill -KILL "$$"; fi
 	if [ "${FAULT:-}" = runtime-signal ] && [ ! -e "$TMP/interrupted" ]; then
@@ -123,7 +147,7 @@ configure_mode() {
 	stop) REQUEST=stop ;;
 	start) REQUEST=start ;;
 	restart) DESIRED_STARTUP=startup-new ;;
-	config-recover) REQUEST="$MODE" ;;
+	config-recover|profile-recover|profile-write|profile-delete) REQUEST="$MODE" ;;
 	esac
 }
 if [ "${1:-}" = _worker ]; then

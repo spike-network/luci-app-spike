@@ -31,6 +31,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_active_snapshot_rpc.mjs"
 	node "$ROOT/scripts/test_core_recovery_ui.mjs"
 	node "$ROOT/scripts/test_configuration_recovery_ui.mjs"
+	node "$ROOT/scripts/test_profile_recovery_ui.mjs"
 else
 	echo "skip Node.js theme tests (not installed)"
 fi
@@ -72,6 +73,7 @@ sh "$ROOT/scripts/test-config-commit.sh"
 check_sh "$ROOT/scripts/test-operation-projection.sh"
 sh "$ROOT/scripts/test-operation-projection.sh"
 python3 "$ROOT/scripts/test_configuration_recovery.py"
+python3 "$ROOT/scripts/test_profile_recovery.py"
 check_sh "$ROOT/scripts/test-profile-source-fingerprint.sh"
 "$ROOT/scripts/test-profile-source-fingerprint.sh"
 echo "ok  profile source fingerprint tests"

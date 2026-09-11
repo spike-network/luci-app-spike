@@ -209,6 +209,30 @@ worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover
 覆盖 SIGKILL、状态写入失败、恢复重试、首次启动及保留无关 UCI 暂存项。
 这些本地测试不替代目标设备上的 procd、转发及掉电持久性验收。
 
+### 恢复失败的 Profile 操作
+
+恢复运行状态可能重启服务并中断现有连接。Overview 出现 **Recover Profile**
+时，确认后可重试；也可在设备上执行 `spike-apply submit profile-recover`。
+已提交的文件保存、删除或配置变更只清理恢复状态，不会被反向撤销。
+
+修改 Profile 前，旧文件和恢复身份写入单份私有目录
+`/var/lib/spike/control/profile-recovery`。恢复失败不会因操作历史清理而丢失
+该副本；未解决时拒绝新的配置变更，避免覆盖唯一恢复基线。涉及运行时的恢复
+还须恢复已应用配置及原运行状态，不能仅凭文件复制成功就报告完成。
+Core 已有恢复日志时，其独立回退入口仍可用。
+
+清理恢复目录前，仍被保留的操作历史会记录已确认的完成结果，避免状态发布失败
+导致成功操作在后续恢复后变成未知。原保存任务被强制终止后，也会保留其
+已回滚结果以及各次恢复任务的独立完成结果。恢复标记损坏时保留恢复目录并拒绝执行，
+不会将无效标记视为未发生变更或已经完成。
+
+`python3 scripts/test_profile_recovery.py` 直接运行隔离的 Profile worker，不依赖
+订阅下载流程。测试覆盖备份及恢复 IO 失败、历史清理后的恢复、操作准入、
+保存/新建/删除的 SIGKILL 边界、配置提交前后中断、恢复重试与结果保留，
+以及服务启动/停止/就绪失败和损坏标记。文件操作使用实际临时文件，服务与
+Profile 校验使用合成桩。
+该机制不代表设备掉电或原生 rpcd/procd 验收已经通过。
+
 ### Core 升级与回退
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。

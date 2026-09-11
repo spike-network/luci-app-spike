@@ -42,6 +42,8 @@ was_running=0
 profile_target=""
 profile_existed=0
 profile_changed=0
+profile_recovery_ready=0
+profile_recovery_taken=none
 core_previous=""
 core_replaced=0
 core_stopped=0
@@ -162,6 +164,21 @@ worker_cleanup() {
 			core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered" >/dev/null 2>&1 || true
 		elif [ "$core_stopped" -eq 1 ] || core_recovery_owned; then
 			core_fail_after_stop "The apply worker exited unexpectedly" >/dev/null 2>&1 || true
+		elif [ "$operation_action" = profile-recover ] && [ "$profile_recovery_ready" -eq 1 ]; then
+			if ! finish_profile_recovery >/dev/null 2>&1 \
+				&& ! profile_outcome_status "$operation_id" "$operation_action" >/dev/null 2>&1; then
+				write_state recovery_failed failed "Profile recovery outcome could not be recorded; recovery data was retained" recover >/dev/null 2>&1 || true
+			fi
+		elif [ "$operation_action" = profile-recover ]; then
+			write_state recovery_failed failed "Profile recovery did not complete; retained recovery data was preserved" recover >/dev/null 2>&1 || true
+		elif profile_recovery_owned && profile_recovery_marked committed "$operation_id"; then
+			write_state committed succeeded "The Profile file change was committed" none >/dev/null 2>&1 || true
+		elif profile_recovery_owned && profile_recovery_marked mutation-intent "$operation_id"; then
+			if [ "$(cat "$PROFILE_RECOVERY/runtime")" = 0 ]; then
+				fail_profile_operation "The Profile worker exited before commit" >/dev/null 2>&1 || true
+			else
+				fail_operation "The Profile worker exited before configuration commit" >/dev/null 2>&1 || true
+			fi
 		elif active_commit_status "$operation_id" >/dev/null 2>&1; then
 			# Configuration commit is not proof that a compound operation finished.
 			write_state interrupted failed "The configuration was committed; remaining operation steps could not be confirmed" "$runtime_change_kind" >/dev/null 2>&1 || true
@@ -178,6 +195,8 @@ worker_cleanup() {
 		fi
 	fi
 	core_cleanup_download || true
+	cleanup_profile_staging || true
+	cleanup_profile_recovery || true
 	cleanup_configuration_recovery || true
 	scrub_operation_artifacts
 	release_lock
@@ -1083,28 +1102,283 @@ restore_active_files() (
 backup_profile_target() {
 	profile_target="$1"
 	if [ -f "$profile_target" ]; then
-		cp "$profile_target" "$operation_dir/profile.backup"
-		chmod 0600 "$operation_dir/profile.backup"
+		cp "$profile_target" "$operation_dir/profile.backup" || return 1
+		chmod 0600 "$operation_dir/profile.backup" || return 1
 		profile_existed=1
 	else
 		profile_existed=0
 	fi
+	case "$operation_action" in
+	profile-write|profile-delete) prepare_profile_recovery ;;
+	esac
+}
+
+profile_recovery_owned() {
+	[ -n "$operation_id" ] && [ -d "$PROFILE_RECOVERY" ] && [ ! -L "$PROFILE_RECOVERY" ] \
+		&& [ -f "$PROFILE_RECOVERY/operation-id" ] && [ ! -L "$PROFILE_RECOVERY/operation-id" ] \
+		&& [ "$(cat "$PROFILE_RECOVERY/operation-id" 2>/dev/null)" = "$operation_id" ]
+}
+
+profile_recovery_marked() {
+	[ -f "$PROFILE_RECOVERY/$1" ] && [ ! -L "$PROFILE_RECOVERY/$1" ] \
+		&& [ "$(cat "$PROFILE_RECOVERY/$1")" = "$2" ]
+}
+
+profile_recovery_restored() {
+	local id
+	[ -f "$PROFILE_RECOVERY/restored" ] && [ ! -L "$PROFILE_RECOVERY/restored" ] || return 1
+	id="$(cat "$PROFILE_RECOVERY/restored")" || return 1
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+}
+
+validate_profile_recovery_markers() {
+	local source="$1" marker
+	for marker in mutation-intent committed restored; do
+		if [ -e "$PROFILE_RECOVERY/$marker" ] || [ -L "$PROFILE_RECOVERY/$marker" ]; then
+			case "$marker" in
+			restored) profile_recovery_restored || return 1 ;;
+			*) profile_recovery_marked "$marker" "$source" || return 1 ;;
+			esac
+			# A completion marker without its preceding intent is not a settled journal.
+			profile_recovery_marked mutation-intent "$source" || return 1
+		fi
+	done
+}
+
+cleanup_profile_staging() {
+	local target="${profile_target:-}" name
+	[ -n "$target" ] || return 0
+	name="${target##*/}"
+	case "$name" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	[ "$target" = "$SPIKE_ETC/profiles/$name" ] || return 1
+	rm -f "$target.tmp.$$" "$target.download.$$" "$target.rollback.$$" "$target.restore.$$"
+}
+
+mark_profile_recovery() (
+	local marker="$1" tmp="$PROFILE_RECOVERY/.marker-next"
+	case "$marker" in mutation-intent|committed|restored) ;; *) return 1 ;; esac
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	[ ! -L "$PROFILE_RECOVERY/$marker" ] || return 1
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$operation_id" > "$tmp" || return 1
+	[ ! -d "$PROFILE_RECOVERY/$marker" ] || return 1
+	mv "$tmp" "$PROFILE_RECOVERY/$marker" || return 1
+)
+
+prepare_profile_recovery() (
+	local stage="$SPIKE_STATE/.profile-recovery-next" name="${profile_target##*/}" runtime=1 running=0 active
+	case "$name" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	case "$name" in *.conf) ;; *) return 1 ;; esac
+	[ "$profile_target" = "$SPIKE_ETC/profiles/$name" ] || return 1
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ ! -e "$PROFILE_RECOVERY" ] && [ ! -L "$PROFILE_RECOVERY" ] || return 1
+	if [ "$operation_action" = profile-delete ]; then runtime=0; fi
+	if [ "$operation_action" = profile-write ]; then
+		active="$(uci -q get spike.main.profile || echo example.conf)"
+		[ "$active" = "$name" ] || runtime=0
+	fi
+	if is_running; then running=1; fi
+	umask 077
+	mkdir -p "$SPIKE_STATE" || return 1
+	rm -rf "$stage" || return 1
+	mkdir -m 0700 "$stage" || return 1
+	trap 'rm -rf "$stage"' EXIT
+	if [ "$profile_existed" -eq 1 ]; then
+		cp "$operation_dir/profile.backup" "$stage/previous.conf" || return 1
+		chmod 0600 "$stage/previous.conf" || return 1
+	fi
+	printf '%s\n' "$operation_id" > "$stage/operation-id" || return 1
+	printf '%s\n' "$name" > "$stage/profile-name" || return 1
+	printf '%s\n' "$SPIKE_ETC/profiles" > "$stage/profile-root" || return 1
+	printf '%s\n' "$profile_existed" > "$stage/had-profile" || return 1
+	printf '%s\n' "$runtime" > "$stage/runtime" || return 1
+	printf '%s\n' "$running" > "$stage/was-running" || return 1
+	mv "$stage" "$PROFILE_RECOVERY" || return 1
+)
+
+begin_profile_change() {
+	profile_recovery_owned || return 1
+	mark_profile_recovery mutation-intent || return 1
+	profile_changed=1
+}
+
+cleanup_profile_recovery() {
+	profile_recovery_owned || return 0
+	validate_profile_recovery_markers "$operation_id" || return 1
+	if [ ! -e "$PROFILE_RECOVERY/mutation-intent" ] \
+		|| active_commit_status "$operation_id" >/dev/null 2>&1; then
+		preserve_profile_outcomes || return 1
+		rm -rf "$PROFILE_RECOVERY"
+	elif profile_recovery_marked committed "$operation_id" || profile_recovery_marked restored "$operation_id"; then
+		case "$(jsonfilter -i "$operation_dir/state.json" -e '@.result' 2>/dev/null)" in
+		succeeded|failed) rm -rf "$PROFILE_RECOVERY" ;;
+		esac
+	fi
 }
 
 restore_profile_target() {
+	local backup="$operation_dir/profile.backup"
 	[ -n "$profile_target" ] && [ "$profile_changed" -eq 1 ] || return 0
+	if profile_recovery_owned; then backup="$PROFILE_RECOVERY/previous.conf"; fi
 	if [ "$profile_existed" -eq 1 ]; then
-		cp "$operation_dir/profile.backup" "$profile_target.restore.$$"
-		chmod 0640 "$profile_target.restore.$$"
-		mv "$profile_target.restore.$$" "$profile_target"
+		cp "$backup" "$profile_target.restore.$$" || return 1
+		chmod 0640 "$profile_target.restore.$$" || return 1
+		mv "$profile_target.restore.$$" "$profile_target" || return 1
 	else
-		rm -f "$profile_target"
+		rm -f "$profile_target" || return 1
 	fi
+}
+
+profile_outcome_status() {
+	local id="$1" expected="${2:-}" path="$OPERATIONS_DIR/$1/profile-outcome.json" value action phase result taken timestamp
+	[ -f "$path" ] && [ ! -L "$path" ] || return 1
+	value="$(cat "$path")" || return 1
+	[ "$(jsonfilter -s "$value" -e '@.operation_id')" = "$id" ] || return 1
+	action="$(jsonfilter -s "$value" -e '@.action')" || return 1
+	[ -z "$expected" ] || [ "$action" = "$expected" ] || return 1
+	case "$action" in profile-write|profile-delete|profile-recover|subscription|subscription-rollback) ;; *) return 1 ;; esac
+	phase="$(jsonfilter -s "$value" -e '@.phase')" || return 1
+	result="$(jsonfilter -s "$value" -e '@.result')" || return 1
+	case "$phase:$result" in committed:succeeded|rolled_back:failed) ;; *) return 1 ;; esac
+	taken="$(jsonfilter -s "$value" -e '@.action_taken')" || return 1
+	case "$taken" in none|start|stop|reload|restart|recover) ;; *) return 1 ;; esac
+	for timestamp in started_at updated_at; do
+		timestamp="$(jsonfilter -s "$value" -e "@.$timestamp")" || return 1
+		case "$timestamp" in ''|*[!0-9]*) return 1 ;; esac
+	done
+	printf '%s\n' "$value"
+}
+
+# Keep only confirmed, non-sensitive terminal facts in bounded operation history.
+# The preimage journal can then be removed without erasing completion evidence.
+persist_profile_outcome() (
+	local id="$1" phase="$2" result="$3" message="$4" taken="${5:-}" required="${6:-0}"
+	local dir="$OPERATIONS_DIR/$1" snapshot updated tmp operation_id operation_action operation_started previous
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ ! -L "$dir" ] || return 1
+	if [ ! -e "$dir/state.json" ] && [ ! -L "$dir/state.json" ]; then [ "$required" -eq 0 ]; return; fi
+	[ -f "$dir/state.json" ] && [ ! -L "$dir/state.json" ] || return 1
+	snapshot="$(cat "$dir/state.json")" || return 1
+	operation_id="$(jsonfilter -s "$snapshot" -e '@.operation_id')" || return 1
+	[ "$operation_id" = "$id" ] || return 1
+	operation_action="$(jsonfilter -s "$snapshot" -e '@.action')" || return 1
+	case "$operation_action" in profile-write|profile-delete|profile-recover|subscription|subscription-rollback) ;; *) return 1 ;; esac
+	previous="$(jsonfilter -s "$snapshot" -e '@.result')" || return 1
+	case "$previous" in succeeded|failed) return 0 ;; running) ;; *) return 1 ;; esac
+	operation_started="$(jsonfilter -s "$snapshot" -e '@.started_at')" || return 1
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	[ -n "$taken" ] || taken="$(jsonfilter -s "$snapshot" -e '@.action_taken')" || return 1
+	case "$taken" in none|start|stop|reload|restart|recover) ;; *) return 1 ;; esac
+	updated="$(current_epoch)" || return 1
+	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+	tmp="$dir/.profile-outcome.next"
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	[ ! -L "$dir/profile-outcome.json" ] || return 1
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	# This helper also runs inside worker_cleanup's EXIT trap. Clean known errors
+	# explicitly; a nested EXIT trap is not guaranteed to run in that context.
+	if ! render_operation_state "$phase" "$result" "$message" "$taken" "$updated" > "$tmp" \
+		|| ! chmod 0600 "$tmp" || [ -d "$dir/profile-outcome.json" ] \
+		|| ! mv "$tmp" "$dir/profile-outcome.json"; then
+		rm -f "$tmp" || true
+		return 1
+	fi
+)
+
+preserve_profile_outcomes() {
+	local source restored status taken committed=0
+	source="$(cat "$PROFILE_RECOVERY/operation-id")" || return 1
+	case "$source" in ''|*[!0-9-]*) return 1 ;; esac
+	if status="$(active_operation_committed "$source" 2>/dev/null)"; then
+		taken="$(jsonfilter -s "$status" -e '@.action_taken')" || return 1
+		persist_profile_outcome "$source" committed succeeded "The active configuration was committed" "$taken" || return 1
+		committed=1
+	elif profile_recovery_marked committed "$source"; then
+		persist_profile_outcome "$source" committed succeeded "The Profile file change was committed" none || return 1
+		committed=1
+	fi
+	if profile_recovery_restored; then
+		restored="$(cat "$PROFILE_RECOVERY/restored")" || return 1
+		if [ "$committed" -eq 0 ]; then
+			persist_profile_outcome "$source" rolled_back failed "The previous Profile and runtime state were restored" || return 1
+		fi
+		if [ "$restored" != "$source" ]; then
+			persist_profile_outcome "$restored" committed succeeded "The previous Profile and runtime state were restored" recover || return 1
+		fi
+	fi
+}
+
+finish_profile_recovery() {
+	local message="The Profile transition was already settled"
+	[ "$profile_recovery_taken" != recover ] || message="The previous Profile and runtime state were restored"
+	preserve_profile_outcomes || return 1
+	persist_profile_outcome "$operation_id" committed succeeded "$message" "$profile_recovery_taken" 1 || return 1
+	write_state committed succeeded "$message" "$profile_recovery_taken" || return 1
+	operation_finished=1
+	rm -rf "$PROFILE_RECOVERY" || true
+}
+
+run_profile_recover() {
+	local source name had runtime running key
+	[ -d "$PROFILE_RECOVERY" ] && [ ! -L "$PROFILE_RECOVERY" ] || return 1
+	for key in operation-id profile-name profile-root had-profile runtime was-running; do
+		[ -f "$PROFILE_RECOVERY/$key" ] && [ ! -L "$PROFILE_RECOVERY/$key" ] || return 1
+	done
+	source="$(cat "$PROFILE_RECOVERY/operation-id")" || return 1
+	name="$(cat "$PROFILE_RECOVERY/profile-name")" || return 1
+	had="$(cat "$PROFILE_RECOVERY/had-profile")" || return 1
+	runtime="$(cat "$PROFILE_RECOVERY/runtime")" || return 1
+	running="$(cat "$PROFILE_RECOVERY/was-running")" || return 1
+	case "$source" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$name" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	case "$name" in *.conf) ;; *) return 1 ;; esac
+	case "$had:$runtime:$running" in [01]:[01]:[01]) ;; *) return 1 ;; esac
+	[ "$(cat "$PROFILE_RECOVERY/profile-root")" = "$SPIKE_ETC/profiles" ] || return 1
+	if [ "$had" -eq 1 ]; then
+		[ -f "$PROFILE_RECOVERY/previous.conf" ] && [ ! -L "$PROFILE_RECOVERY/previous.conf" ] || return 1
+	fi
+	validate_profile_recovery_markers "$source" || return 1
+	if [ ! -e "$PROFILE_RECOVERY/mutation-intent" ] \
+		|| active_commit_status "$source" >/dev/null 2>&1 \
+		|| profile_recovery_marked committed "$source" \
+		|| profile_recovery_restored; then
+		profile_recovery_taken=none
+	else
+		profile_recovery_marked mutation-intent "$source" || return 1
+		write_state recovering running "Restoring the previous Profile and applied runtime" recover || return 1
+		profile_target="$SPIKE_ETC/profiles/$name"
+		profile_existed="$had"
+		profile_changed=1
+		if [ "$had" -eq 1 ]; then
+			cp "$PROFILE_RECOVERY/previous.conf" "$operation_dir/profile.backup" || return 1
+		fi
+		restore_profile_target || return 1
+		if [ "$runtime" -eq 1 ]; then
+			load_active_state || return 1
+			if [ "$running" -eq 1 ]; then
+				restore_active_files || return 1
+				SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
+				wait_ready "$(ready_timeout)" || return 1
+			else
+				"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || return 1
+				wait_stopped 20 || return 1
+				if [ -f "$ACTIVE_UCI" ]; then restore_active_files || return 1; fi
+			fi
+		fi
+		mark_profile_recovery restored || return 1
+		profile_recovery_taken=recover
+	fi
+	profile_recovery_ready=1
+	finish_profile_recovery
 }
 
 fail_profile_operation() {
 	local message="$1"
 	if restore_profile_target; then
+		if profile_recovery_owned; then mark_profile_recovery restored || return 1; fi
 		write_state "rolled_back" "failed" "$message; the previous Profile was restored" "none"
 	else
 		write_state "rollback_failed" "failed" "$message; Profile rollback failed" "none"
@@ -1181,15 +1455,16 @@ run_profile_write() {
 		return 1
 	fi
 	profile_target="$SPIKE_ETC/profiles/$name"
-	backup_profile_target "$profile_target"
+	backup_profile_target "$profile_target" || return 1
 	tmp="$profile_target.tmp.$$"
-	cp "$input" "$tmp"
-	chmod 0640 "$tmp"
-	mv "$tmp" "$profile_target"
-	profile_changed=1
+	cp "$input" "$tmp" || return 1
+	chmod 0640 "$tmp" || return 1
+	begin_profile_change || return 1
+	mv "$tmp" "$profile_target" || return 1
 	active="$(uci -q get spike.main.profile || echo example.conf)"
 	if [ "$active" != "$name" ]; then
-		write_state "committed" "succeeded" "Profile was saved without changing the active runtime" "none"
+		mark_profile_recovery committed || return 1
+		write_state "committed" "succeeded" "Profile was saved without changing the active runtime" "none" || return 1
 		operation_finished=1
 		return 0
 	fi
@@ -1210,10 +1485,11 @@ run_profile_delete() {
 		operation_finished=1
 		return 1
 	fi
-	backup_profile_target "$profile_target"
-	rm -f "$profile_target"
-	profile_changed=1
-	write_state "committed" "succeeded" "Profile was deleted" "none"
+	backup_profile_target "$profile_target" || return 1
+	begin_profile_change || return 1
+	rm -f "$profile_target" || return 1
+	mark_profile_recovery committed || return 1
+	write_state "committed" "succeeded" "Profile was deleted" "none" || return 1
 	operation_finished=1
 }
 
@@ -1252,6 +1528,7 @@ rollback() {
 	none)
 		;;
 	esac
+	if profile_recovery_owned; then mark_profile_recovery restored || return 1; fi
 	if configuration_recovery_owned; then
 		mark_configuration_settled rolled_back failed "The previous configuration was restored" "$runtime_change_kind" || return 1
 	fi
@@ -2089,7 +2366,7 @@ run_operation() {
 submit_operation() {
 	local action="${1:-apply}" argument="${2:-}" id current submitted=0
 	case "$action" in
-	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover|config-recover) ;;
+	apply|start|stop|restart|reload|uci-apply|core-rollback|capture-recover|config-recover|profile-recover) ;;
 	core-install)
 		if ! printf '%s' "$argument" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
 			printf '%s\n' '{"ok":false,"error":"invalid Core version"}'
@@ -2212,6 +2489,15 @@ worker_main() {
 		run_core_rollback
 		return
 	fi
+	if [ "$operation_action" != profile-recover ] && { [ -e "$PROFILE_RECOVERY" ] || [ -L "$PROFILE_RECOVERY" ]; }; then
+		write_state failed failed "Profile recovery is pending; run spike-apply submit profile-recover before another transition" none || return 1
+		operation_finished=1
+		return 1
+	fi
+	if [ "$operation_action" = profile-recover ]; then
+		run_profile_recover
+		return
+	fi
 	if ! load_active_state; then
 		write_state failed failed "The applied configuration could not be read" none
 		operation_finished=1
@@ -2297,6 +2583,10 @@ project_operation_state() (
 	fi
 	operation_action="$(jsonfilter -s "$snapshot" -e '@.action')" || return 1
 	if active_status="$(active_operation_committed "$id" "$operation_action" 2>/dev/null)"; then
+		printf '%s\n' "$active_status"
+		return
+	fi
+	if active_status="$(profile_outcome_status "$id" "$operation_action" 2>/dev/null)"; then
 		printf '%s\n' "$active_status"
 		return
 	fi
@@ -2420,7 +2710,7 @@ _run)
 	worker_main "$@"
 	;;
 *)
-echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME|config-recover] | status [operation-id] | history [limit] | source-fingerprint | preflight | confirm operation-id" >&2
+echo "usage: spike-apply submit [apply|start|stop|restart|reload|uci-apply|core-install VERSION|core-rollback|capture-recover|subscription SECTION|subscription-rollback SECTION|profile-write NAME|profile-delete NAME|config-recover|profile-recover] | status [operation-id] | history [limit] | source-fingerprint | preflight | confirm operation-id" >&2
 	exit 2
 	;;
 esac
