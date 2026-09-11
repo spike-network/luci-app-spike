@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const resources = "luci-app-spike/htdocs/luci-static/resources/";
+const acl = JSON.parse(read("luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json"))["luci-app-spike"];
+const readonly = new Set(acl.read.ubus["luci.spike"]);
+const write = new Set(acl.write.ubus["luci.spike"]);
+const source = read("luci-app-spike/root/usr/share/rpcd/ucode/luci.spike");
+// Inventory check only; real authorization is covered by test-rpcd-acl.sh.
+const methods = new Set([...source.matchAll(/^\t([a-z_]+): \{$/gm)].map((match) => match[1]));
+assert.equal(readonly.has("*"), false);
+assert.equal(write.has("*"), false);
+assert.deepEqual(new Set([...readonly, ...write]), methods, "every new RPC needs explicit classification");
+assert.equal([...readonly].some((method) => write.has(method)), false);
+for (const method of ["status", "groups", "settings_summary", "group_test_task", "apply_status", "events"])
+  assert.ok(readonly.has(method), method);
+for (const method of ["api", "stop_now", "write_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
+  assert.ok(write.has(method) && !readonly.has(method), method);
+assert.equal(acl.read.uci, undefined, "raw UCI may contain reusable credentials");
+assert.equal(acl.read.ubus.service, undefined, "service command lines may contain credentials");
+assert.deepEqual(acl.write.uci, { spike: ["read", "write"] });
+
+const calls = [];
+const spike = new Function("baseclass", "rpc", read(resources + "tools/spike.js"))(
+  { extend: (value) => value },
+  { declare: ({ object, method }) => async () => {
+    calls.push({ object, method });
+    assert.ok(acl.read.ubus[object]?.includes(method), `overview must not call write-only RPC ${object}.${method}`);
+    return method === "settings_summary" ? { enabled: true, profile: "mock.conf", capture: "none" } : {};
+  } },
+);
+const overview = new Function("view", "spike", read(resources + "view/spike/status.js"))(
+  { extend: (value) => value }, spike,
+);
+const loaded = await overview.load();
+assert.deepEqual(loaded[0], { enabled: true, profile: "mock.conf", capture: "none" });
+assert.ok(calls.some(({ method }) => method === "settings_summary"));
+assert.ok(calls.every(({ object }) => object === "luci.spike" || object === "rc"));
+console.log("ACL method inventory and read-only overview loading passed; rpcd integration is separate");
+
+// These handlers use the JS-compatible ucode subset; this is not rpcd authorization.
+function handler(name, bindings) {
+  const section = source.match(new RegExp("\\t" + name + ": \\{[\\s\\S]*?\\n\\t\\},"));
+  assert.ok(section, `missing RPC handler ${name}`);
+  return new Function(...Object.keys(bindings), `return ({${section[0]}}).${name}.call;`)(
+    ...Object.values(bindings),
+  );
+}
+const uciCalls = [];
+const settings = {
+  enabled: "1", profile: "mock.conf", capture: "none",
+  proxy_auth: "mock-user:mock-pass", core_github_token: "mock-secret",
+};
+const summary = handler("settings_summary", {
+  cursor: () => ({
+    load: (name) => { uciCalls.push(["load", name]); return true; },
+    get: (name, section, key) => {
+      assert.equal(name, "spike");
+      assert.equal(section, "main");
+      uciCalls.push(["get", key]);
+      return settings[key];
+    },
+    unload: (name) => uciCalls.push(["unload", name]),
+  }),
+});
+assert.deepEqual(summary(), { enabled: true, profile: "mock.conf", capture: "none" });
+assert.deepEqual(uciCalls, [
+  ["load", "spike"], ["get", "enabled"], ["get", "profile"],
+  ["get", "capture"], ["unload", "spike"],
+]);
+settings.enabled = "0";
+delete settings.profile;
+delete settings.capture;
+assert.deepEqual(summary(), { enabled: false, profile: "example.conf", capture: "none" });
+
+const forwarded = [];
+const task = handler("group_test_task", {
+  req_args: (request) => request,
+  sprintf: (format, value) => { assert.equal(format, "%s"); return String(value); },
+  match: (value, pattern) => value.match(pattern),
+  call_api: (method, path) => { forwarded.push({ method, path }); return { ok: true }; },
+});
+for (const id of ["", "../modules", "1/../../modules", "1?limit=99", "1#other", "one"]) {
+  assert.equal(task({ id }).ok, false);
+}
+assert.deepEqual(forwarded, [], "invalid task IDs must not reach the API");
+assert.deepEqual(task({ id: "42" }), { ok: true });
+assert.deepEqual(forwarded, [{ method: "GET", path: "/spike/group-tests/42" }]);
+console.log("Settings projection and task-path handler regressions passed");

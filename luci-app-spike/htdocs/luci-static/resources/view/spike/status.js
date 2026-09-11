@@ -1,7 +1,6 @@
 "use strict";
 "require view";
 "require ui";
-"require uci";
 "require poll";
 "require tools.spike as spike";
 
@@ -331,7 +330,7 @@ function modeControls(outbound, policies, disabled) {
 return view.extend({
   load: function () {
     return Promise.all([
-      uci.load("spike"),
+      spike.settingsSummary(),
       spike.version().catch(() => ({})),
       spike.status(),
       spike.runtimeStatus().catch(() => null),
@@ -355,9 +354,9 @@ return view.extend({
     const configDiff = data[8];
     const problems = problemEvents(data[9]?.events);
     const transitioning = operation.result === "running";
-    const enabled = uci.get("spike", "main", "enabled") === "1";
-    const profile = uci.get("spike", "main", "profile") || "example.conf";
-    const capture = uci.get("spike", "main", "capture") || "none";
+    const enabled = data[0]?.enabled === true;
+    const profile = data[0]?.profile || "example.conf";
+    const capture = data[0]?.capture || "none";
 
     const body = E("div", { class: "spike-app spike-overview-page" });
     body.appendChild(

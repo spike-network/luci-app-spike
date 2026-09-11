@@ -1,0 +1,115 @@
+#!/bin/sh
+# Explicit integration gate: run as root on an authorized OpenWrt test host.
+# All daemons and configuration live in an owned chroot; no production reloads.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+[ "$(id -u)" = 0 ] || { echo 'requires root on an authorized OpenWrt test host' >&2; exit 1; }
+for command in ubusd rpcd uhttpd ucode ubus curl ldd chroot; do
+	command -v "$command" >/dev/null || { echo "missing $command" >&2; exit 1; }
+done
+PORT="${RPC_TEST_PORT:-38187}"
+case "$PORT" in ''|*[!0-9]*) exit 1 ;; esac
+[ "$PORT" -gt 1024 ] && [ "$PORT" -lt 65536 ] || exit 1
+TMP="$(mktemp -d /tmp/spike-rpcd-acl.XXXXXX)"
+UBUSD_PID= RPCD_PID= HTTP_PID=
+cleanup() {
+	for pid in "$HTTP_PID" "$RPCD_PID" "$UBUSD_PID"; do
+		[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+	done
+	for pid in "$HTTP_PID" "$RPCD_PID" "$UBUSD_PID"; do
+		[ -z "$pid" ] || wait "$pid" 2>/dev/null || true
+	done
+	rm -rf "$TMP"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+JAIL="$TMP/root"
+mkdir -p "$JAIL/etc/config" "$JAIL/usr/share/rpcd/acl.d" "$JAIL/usr/share/rpcd/ucode" \
+	"$JAIL/dev" "$JAIL/tmp" "$JAIL/run/spike/apply/operations/123-456" "$JAIL/www" \
+	"$JAIL/etc/spike/profiles" "$JAIL/usr/libexec" "$JAIL/bin" "$JAIL/var/run"
+copy_file() {
+	mkdir -p "$JAIL$(dirname "$1")"
+	cp -L "$1" "$JAIL$1"
+}
+copy_runtime() {
+	copy_file "$1"
+	ldd "$1" > "$TMP/ldd" 2>&1 || true
+	awk '$1 ~ /^\// { print $1 } $2 == "=>" && $3 ~ /^\// { print $3 }' "$TMP/ldd" > "$TMP/dependencies"
+	while IFS= read -r dependency; do copy_file "$dependency"; done < "$TMP/dependencies"
+}
+for file in /sbin/ubusd /sbin/rpcd /usr/sbin/uhttpd /bin/busybox /usr/bin/ucode \
+	/usr/lib/uhttpd_ubus.so /usr/lib/rpcd/ucode.so /usr/lib/ucode/fs.so /usr/lib/ucode/uci.so; do
+	copy_runtime "$file"
+done
+for applet in sh mkdir; do ln -s busybox "$JAIL/bin/$applet"; done
+mknod "$JAIL/dev/null" c 1 3
+mknod "$JAIL/dev/urandom" c 1 9
+chmod 666 "$JAIL/dev/null" "$JAIL/dev/urandom"
+ACL="${RPC_TEST_ACL:-$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json}"
+cp "$ACL" "$JAIL/usr/share/rpcd/acl.d/luci-app-spike.json"
+cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$JAIL/usr/share/rpcd/ucode/luci.spike"
+cat > "$JAIL/usr/share/rpcd/acl.d/fixture.json" <<'EOF'
+{
+  "unauthenticated": { "read": { "ubus": { "session": ["login"] } } },
+  "fixture-transport": { "read": { "ubus": { "uci": ["get"], "session": ["access"] } } }
+}
+EOF
+HASH="$(uhttpd -m mock-pass)"
+for user in reader writer; do
+	cat >> "$JAIL/etc/config/rpcd" <<EOF
+config login
+	option username 'acl-$user'
+	option password '$HASH'
+	list read 'fixture-transport'
+	list $([ "$user" = reader ] && echo read || echo write) 'luci-app-spike'
+EOF
+done
+cat > "$JAIL/etc/config/spike" <<'EOF'
+config spike 'main'
+	option enabled '1'
+	option profile 'mock.conf'
+	option capture 'none'
+	option proxy_auth 'mock-user:mock-pass'
+	list general_override 'http-api = mock-secret@127.0.0.1:6170'
+EOF
+printf '%s\n' '[General]' 'http-api = mock-secret@127.0.0.1:6170' > "$JAIL/etc/spike/profiles/mock.conf"
+cat > "$JAIL/usr/libexec/spike-api" <<'EOF'
+#!/bin/sh
+printf '%s %s\n' "$1" "$2" >> /tmp/api-calls
+printf '{"ok":true,"method":"%s","path":"%s"}\n' "$1" "$2"
+EOF
+cat > "$JAIL/usr/libexec/spike-apply" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> /tmp/apply-calls
+printf '{"ok":true,"operation_id":"123-456"}\n'
+EOF
+cp "$JAIL/usr/libexec/spike-apply" "$JAIL/usr/libexec/spike-ctl"
+mkdir -p "$JAIL/usr/bin"
+cp "$JAIL/usr/libexec/spike-apply" "$JAIL/usr/bin/spike"
+chmod 755 "$JAIL/usr/libexec/"* "$JAIL/usr/bin/spike"
+printf '%s\n' "$TMP" > "$JAIL/www/fixture-owner"
+chroot "$JAIL" /sbin/ubusd -s /ubus.sock > "$TMP/ubusd.log" 2>&1 &
+UBUSD_PID=$!
+attempt=0
+while [ ! -S "$JAIL/ubus.sock" ]; do
+	kill -0 "$UBUSD_PID" 2>/dev/null && [ "$attempt" -lt 50 ] || { cat "$TMP/ubusd.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 0.1
+done
+chroot "$JAIL" /sbin/rpcd -s /ubus.sock > "$TMP/rpcd.log" 2>&1 &
+RPCD_PID=$!
+attempt=0
+until ubus -s "$JAIL/ubus.sock" list luci.spike 2>/dev/null | grep -qx luci.spike; do
+	[ "$attempt" -lt 50 ] && kill -0 "$RPCD_PID" 2>/dev/null || { cat "$TMP/rpcd.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 0.1
+done
+chroot "$JAIL" /usr/sbin/uhttpd -f -h /www -p "127.0.0.1:$PORT" -U /ubus.sock -u /ubus > "$TMP/http.log" 2>&1 &
+HTTP_PID=$!
+attempt=0
+until [ "$(curl -fsS --max-time 1 "http://127.0.0.1:$PORT/fixture-owner" 2>/dev/null)" = "$TMP" ]; do
+	[ "$attempt" -lt 50 ] && kill -0 "$HTTP_PID" 2>/dev/null || { cat "$TMP/http.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 0.1
+done
+kill -0 "$HTTP_PID"
+ucode "$ROOT/scripts/test-rpcd-acl.uc" "$PORT" "$JAIL" "$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json"
+echo 'Real rpcd/uhttpd read-only and administrator authorization passed'

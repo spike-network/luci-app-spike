@@ -2,18 +2,36 @@
 	"luci-app-spike": {
 		"description": "Grant access to Spike procedures",
 		"read": {
-			"uci": [ "spike" ],
 			"ubus": {
 				"rc": [ "list" ],
-				"service": [ "list" ],
-				"luci.spike": [ "*" ],
+				"luci.spike": [
+					"version", "running", "settings_summary",
+					"apply_status", "apply_history", "configuration_diff",
+					"gateway_status", "core_status", "status", "ready", "metrics",
+					"groups", "group_test_task", "group_test_tasks", "connections",
+					"devices", "outbound", "policies", "providers", "provider_refresh_task",
+					"modules", "dns_cache", "scripts", "logs", "events",
+					"list_profiles", "subscriptions", "read_log"
+				],
 				"luci": [ "getInitList", "getLocaltime" ]
 			}
 		},
 		"write": {
-			"uci": [ "spike" ],
+			"uci": { "spike": [ "read", "write" ] },
 			"ubus": {
-				"luci.spike": [ "*" ]
+				"service": [ "list" ],
+				"luci.spike": [
+					"start_now", "stop_now", "apply_submit", "apply_reserve", "apply_confirm",
+					"gateway_preflight", "capture_recover", "core_install", "core_rollback",
+					"api", "group_select", "group_auto", "group_test", "group_test_cancel",
+					"device_set", "device_clear", "connection_kill", "outbound_set",
+					"provider_refresh", "provider_refresh_start", "module_install",
+					"module_toggle", "module_uninstall", "reload", "reload_preview",
+					"dns_query", "dns_flush", "dns_delay", "script_evaluate",
+					"rule_match", "route_explain", "doctor", "check", "check_content",
+					"read_profile", "write_profile", "delete_profile", "update_subscription",
+					"subscription_diff", "subscription_rollback", "clear_log"
+				]
 			}
 		}
 	}

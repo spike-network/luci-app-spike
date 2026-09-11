@@ -403,6 +403,20 @@ const methods = {
 		}
 	},
 
+	settings_summary: {
+		call: function () {
+			const uci = cursor();
+			uci.load('spike');
+			const result = {
+				enabled: uci.get('spike', 'main', 'enabled') == '1',
+				profile: uci.get('spike', 'main', 'profile') || 'example.conf',
+				capture: uci.get('spike', 'main', 'capture') || 'none'
+			};
+			uci.unload('spike');
+			return result;
+		}
+	},
+
 	start_now: {
 		call: function () {
 			return submit_apply('start');
@@ -650,9 +664,9 @@ const methods = {
 	group_test_task: {
 		args: { id: '0' },
 		call: function (request) {
-			const id = req_args(request).id;
-			if (id == null || id == '')
-				return { ok: false, error: 'id is required' };
+			const id = sprintf('%s', req_args(request).id || '');
+			if (!match(id, /^[0-9]+$/))
+				return { ok: false, error: 'invalid group test id' };
 			return call_api('GET', '/spike/group-tests/' + id);
 		}
 	},

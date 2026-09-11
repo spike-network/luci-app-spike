@@ -211,6 +211,25 @@ LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 
 - UCI `proxy_auth` 和订阅 URL 在设备上是敏感配置。
 - LuCI 已按管理员会话鉴权；rpcd 只把 Control API 暴露给 `luci-app-spike` ACL。
 
+`luci-app-spike` 的 **read** 权限只开放明确列出的观察方法，例如状态、组、
+连接、任务进度和日志。服务控制、配置应用、测速、主动诊断、脚本执行和
+通用 `api` 转发需要 **write** 权限。通用转发即使传入 `GET` 也不对只读角色开放，
+防止新增 Core 路径意外扩大授权。
+
+原始 UCI、Profile、订阅 diff 与服务命令行可能含可复用凭据，同样要求 write。
+概览页使用只返回 `enabled`、`profile`、`capture` 的 `settings_summary`；
+配置编辑页面需要管理员权限。[rpcd 的 write 角色继承对应 read 方法](https://github.com/openwrt/rpcd/blob/master/session.c)，
+现有管理员功能保持可用。ACL 是叠加授权：部署者还需检查账户是否从其他
+ACL 获得了通配权限、文件读取或 UCI 访问，单个 ACL 无法撤销别处授予的权限。
+
+本地检查 `node scripts/test_acl.mjs` 核对完整 RPC 分类及概览读取路径。
+在**明确授权的 OpenWrt 测试主机**上，以 root 运行
+`sh scripts/test-rpcd-acl.sh`，才能验证真实 rpcd/uhttpd 的会话授权。
+该测试使用临时 chroot、独立 ubus socket、合成配置与假控制命令，不改生产 ACL，
+也不调用 init 服务；HTTP 仅监听 loopback，默认端口 `38187` 可用 `RPC_TEST_PORT`
+覆盖，冲突时退出。退出时清理本次启动的进程和临时目录。
+`RPC_TEST_ACL` 可指定旧 ACL 做负对照；实际 RPC 实现与期望权限仍来自当前源码。
+
 ## 翻译校验
 
 开发检查需要 Python 3 和 GNU gettext（`xgettext`、`msgmerge`、`msgfmt`）。

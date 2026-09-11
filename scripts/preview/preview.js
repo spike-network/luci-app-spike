@@ -138,7 +138,7 @@ async function main() {
             ],
           }
         : [
-            null,
+            { enabled: true, profile: "example.conf", capture: "tproxy" },
             { version: "0.1.0-beta.3" },
             true,
             {

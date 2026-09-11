@@ -27,6 +27,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_upload.mjs"
 	node "$ROOT/scripts/test_profile_transactions.mjs"
 	node "$ROOT/scripts/test_group_probe_paths.mjs"
+	node "$ROOT/scripts/test_acl.mjs"
 else
 	echo "skip Node.js theme tests (not installed)"
 fi
@@ -51,6 +52,7 @@ check_sh "$ROOT/scripts/test-init-recovery.sh"
 echo "ok  init recovery tests"
 check_sh "$ROOT/spike/files/spike-ctl"
 check_sh "$ROOT/spike/files/spike-api"
+check_sh "$ROOT/scripts/test-rpcd-acl.sh"
 check_sh "$ROOT/spike/files/spike-apply"
 python3 "$ROOT/scripts/test_lifecycle_lock.py"
 check_sh "$ROOT/scripts/test-profile-source-fingerprint.sh"

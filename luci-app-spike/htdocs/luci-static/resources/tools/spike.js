@@ -19,6 +19,7 @@ const declareSpike = (method, params) => rpc.declare({
 
 const callVersion = declareSpike('version');
 const callRunning = declareSpike('running');
+const callSettingsSummary = declareSpike('settings_summary');
 const callApplySubmit = declareSpike('apply_submit', ['action']);
 const callApplyReserve = declareSpike('apply_reserve');
 const callApplyConfirm = declareSpike('apply_confirm', ['id']);
@@ -193,6 +194,7 @@ return baseclass.extend({
 	},
 
 	applySubmit: function (action) { return callApplySubmit(action || 'apply'); },
+	settingsSummary: function () { return callSettingsSummary(); },
 	applyReserve: function () { return callApplyReserve(); },
 	applyConfirm: function (id) { return callApplyConfirm(id || ''); },
 	applyStatus: function (id) { return callApplyStatus(id || ''); },
