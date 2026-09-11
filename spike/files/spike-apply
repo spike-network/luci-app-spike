@@ -2445,7 +2445,7 @@ core_check_candidate() {
 		printf '%s\n' 'Core lacks managed local client configuration support' >> "$operation_dir/detail.log"
 		return 1
 	fi
-	strict="$(uci -q get spike.main.compat_strict || echo 0)"
+	strict="$(configuration_uci -q get spike.main.compat_strict || echo 0)"
 	if bool_true "$strict"; then
 		SPIKE_BIN="$binary" "$SPIKE_CTL" check -f "$candidate" --compat-strict --compat-partial warn \
 			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
@@ -2457,19 +2457,19 @@ core_check_candidate() {
 
 core_capture_preflight() {
 	local binary="$1" candidate="$2" capture gateway iface cidr port
-	capture="$(uci -q get spike.main.capture || echo none)"
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	capture="$(configuration_uci -q get spike.main.capture || echo none)"
+	gateway="$(configuration_uci -q get spike.main.gateway_enabled || echo 0)"
 	case "$capture" in
 	tun)
 		SPIKE_BIN="$binary" "$SPIKE_CTL" capture-plan -f "$candidate" --json \
 			> "$operation_dir/capture-plan.json" 2>> "$operation_dir/detail.log"
 		;;
 	tproxy)
-		port="$(uci -q get spike.main.tproxy_port || echo 6154)"
+		port="$(configuration_uci -q get spike.main.tproxy_port || echo 6154)"
 		set -- tproxy-plan -f "$candidate" --port "$port" --json
 		if bool_true "$gateway"; then
-			for iface in $(uci -q get spike.main.gateway_interface || true); do set -- "$@" --gateway-interface "$iface"; done
-			for cidr in $(uci -q get spike.main.gateway_client_cidr || true); do set -- "$@" --gateway-client-cidr "$cidr"; done
+			for iface in $(configuration_uci -q get spike.main.gateway_interface || true); do set -- "$@" --gateway-interface "$iface"; done
+			for cidr in $(configuration_uci -q get spike.main.gateway_client_cidr || true); do set -- "$@" --gateway-client-cidr "$cidr"; done
 		fi
 		SPIKE_BIN="$binary" "$SPIKE_CTL" "$@" > "$operation_dir/tproxy-plan.json" 2>> "$operation_dir/detail.log"
 		;;
@@ -2480,7 +2480,7 @@ core_capture_preflight() {
 
 core_doctor_preflight() {
 	local binary="$1" candidate="$2" gateway
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	gateway="$(configuration_uci -q get spike.main.gateway_enabled || echo 0)"
 	set -- doctor -f "$candidate" --json
 	if bool_true "$gateway"; then set -- "$@" --gateway; fi
 	SPIKE_BIN="$binary" "$SPIKE_CTL" "$@" > "$operation_dir/doctor.json" 2>> "$operation_dir/detail.log"
@@ -2661,7 +2661,26 @@ core_activate_candidate() {
 	local binary="$1" version_output candidate="$operation_dir/core-candidate.conf" next="$SPIKE_BINARY.new.$$"
 	if is_running; then core_was_running=1; else core_was_running=0; fi
 	write_state "validating_core" "running" "Validating the active configuration with the candidate Core" || return 1
-	render_candidate "$candidate" || return 1
+	if [ -f "$ACTIVE_UCI" ] && [ -f "$ACTIVE_EFFECTIVE" ]; then
+		# Keep the same dependency base as the applied startup, without publishing
+		# another Profile or reading settings which have only been saved.
+		CONFIGURATION_INPUT="$ACTIVE_UCI"
+		if [ -L "$EFFECTIVE_PROFILE" ] || [ ! -f "$EFFECTIVE_PROFILE" ] \
+			|| ! cmp -s "$ACTIVE_EFFECTIVE" "$EFFECTIVE_PROFILE"; then
+			write_state failed failed "The live Profile does not match the applied snapshot; restore the applied configuration before updating Core" none || return 1
+			operation_finished=1
+			return 1
+		fi
+		candidate="$EFFECTIVE_PROFILE"
+	else
+		if [ "$core_was_running" -eq 1 ]; then
+			write_state failed failed "The running service has no complete applied snapshot; apply a valid configuration before updating Core" none || return 1
+			operation_finished=1
+			return 1
+		fi
+		freeze_configuration_input || return 1
+		render_candidate "$candidate" || return 1
+	fi
 	core_check_candidate "$binary" "$candidate" || return 1
 	core_capture_preflight "$binary" "$candidate" || return 1
 	core_prepare_recovery || return 1

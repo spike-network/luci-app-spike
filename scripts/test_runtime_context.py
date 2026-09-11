@@ -400,6 +400,12 @@ gateway_guard_ready
         result = self.run_shell('''
 . "$FIXTURE/apply-functions.sh"
 operation_dir="$FIXTURE"
+ACTIVE_UCI="$FIXTURE/applied.uci"
+ACTIVE_EFFECTIVE="$FIXTURE/applied.conf"
+EFFECTIVE_PROFILE="$FIXTURE/effective.conf"
+printf '%s\\n' fixture > "$ACTIVE_UCI"
+printf '%s\\n' fixture > "$ACTIVE_EFFECTIVE"
+cp "$ACTIVE_EFFECTIVE" "$EFFECTIVE_PROFILE"
 is_running() { return 0; }
 write_state() { :; }
 render_candidate() { printf '%s\\n' fixture > "$1"; }

@@ -101,6 +101,10 @@ reset_fixture() {
 	printf '#!/bin/sh\necho new-core\n' > "$TMP/new"
 	cp "$TMP/old" "$SPIKE_BINARY"
 	chmod 0755 "$SPIKE_BINARY" "$TMP/new"
+	printf 'applied-options\n' > "$ACTIVE_UCI"
+	printf 'applied-profile\n' > "$ACTIVE_EFFECTIVE"
+	cp "$ACTIVE_EFFECTIVE" "$EFFECTIVE_PROFILE"
+	CONFIGURATION_INPUT=""
 	: > "$TMP/actions"
 	command rm -f "$TMP/signalled" "$TMP/continued"
 	write_state queued running initial
