@@ -81,7 +81,7 @@ return view.extend({
 			'id': 'spike-core-version',
 			'type': 'text',
 			'placeholder': '0.1.0-beta.1',
-			'disabled': transitioning ? '' : null
+			'disabled': transitioning || core.recovery_pending ? '' : null
 		});
 		const statusTable = E('table', { 'class': 'table spike-kv-table' }, [
 			row(_('Installed'), core.installed),
@@ -96,7 +96,8 @@ return view.extend({
 			row(_('LuCI API compatibility'), core.api_compatible ? _('Compatible') : _('Incompatible or unavailable')),
 			row(_('Control API features'), Object.entries(core.control_api?.features || {})
 				.map(([ name, version ]) => '%s@%s'.format(name, version)).join(', ')),
-			row(_('Rollback Core'), core.rollback_available ? core.rollback : _('Unavailable'))
+			row(_('Rollback Core'), core.rollback || _('Unavailable')),
+			row(_('Core recovery'), core.recovery_pending ? _('Required') : _('Not required'))
 		]);
 		const operationBox = operation.phase === 'idle' ? '' : E('div', { 'class': 'cbi-section spike-operation-card' }, [
 			E('h3', _('Latest operation')),
@@ -132,20 +133,22 @@ return view.extend({
 				E('div', { 'class': 'cbi-section' }, [
 					E('h3', _('Install release')),
 					E('p', [ text(_('Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary.')) ]),
+					core.recovery_pending ? E('p', { 'class': 'alert-message warning' },
+						_('An interrupted Core transition must be recovered before another installation.')) : '',
 					core.api_compatible ? '' : E('p', { 'class': 'alert-message warning' },
 						_('The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features.')),
 					E('div', { 'class': 'spike-action-row' }, [
 						versionInput,
 						E('button', {
 							'class': 'btn cbi-button-action important',
-							'disabled': transitioning || !core.supported ? '' : null,
+							'disabled': transitioning || core.recovery_pending || !core.supported ? '' : null,
 							'click': ui.createHandlerFn(this, 'handleInstall')
 						}, _('Download and install')),
 						E('button', {
 							'class': 'btn cbi-button-negative important',
 							'disabled': transitioning || !core.rollback_available ? '' : null,
 							'click': ui.createHandlerFn(this, 'handleRollback')
-						}, _('Roll back Core'))
+						}, core.recovery_pending ? _('Recover Core') : _('Roll back Core'))
 					])
 				]),
 				operationBox
@@ -174,6 +177,10 @@ return view.extend({
 	},
 
 	handleInstall: function () {
+		if (this.core?.recovery_pending) {
+			ui.addNotification(null, E('p', _('An interrupted Core transition must be recovered before another installation.')), 'warning');
+			return;
+		}
 		const version = (document.getElementById('spike-core-version')?.value || '').trim();
 		if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(version)) {
 			ui.addNotification(null, E('p', [ text(_('Enter a canonical semantic version.')) ]), 'danger');
@@ -197,9 +204,14 @@ return view.extend({
 	},
 
 	handleRollback: function () {
-		return ui.showModal(_('Roll back Spike Core'), [
-			E('p', _('Replace the installed Core with the single rollback version %s?').format(this.core?.rollback || '—')),
-			E('p', _('Spike will restart if the rollback passes validation.')),
+		const recovering = this.core?.recovery_pending;
+		return ui.showModal(recovering ? _('Recover Spike Core') : _('Roll back Spike Core'), [
+			E('p', recovering
+				? _('Recover the interrupted Core transition using its retained recovery state?')
+				: _('Replace the installed Core with the single rollback version %s?').format(this.core?.rollback || '—')),
+			E('p', recovering
+				? _('Recovery restores the previous binary and running state, or finalizes an already committed transition.')
+				: _('Spike will restart if the rollback passes validation.')),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				' ',
@@ -209,7 +221,7 @@ return view.extend({
 						ui.hideModal();
 						return this.runOperation(spike.coreRollback());
 					})
-				}, _('Roll back Core'))
+				}, recovering ? _('Recover Core') : _('Roll back Core'))
 			])
 		]);
 	}

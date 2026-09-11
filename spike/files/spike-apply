@@ -25,6 +25,7 @@ EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
 GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready}"
 CORE_STATE="$SPIKE_STATE/core"
 CORE_ROLLBACK="$CORE_STATE/spike.rollback"
+CORE_RECOVERY="$CORE_STATE/recovery"
 
 operation_id=""
 operation_dir=""
@@ -153,6 +154,12 @@ worker_cleanup() {
 	if [ "$operation_finished" -ne 1 ]; then
 		if active_operation_committed "$operation_id" "$operation_action" >/dev/null 2>&1; then
 			finish_active_operation "The active configuration was committed" "$runtime_change_kind" >/dev/null 2>&1 || true
+		elif core_recovery_owned && [ -f "$CORE_RECOVERY/committed" ]; then
+			core_finish_operation "committed" "succeeded" "The Core transition completed" >/dev/null 2>&1 || true
+		elif [ "$operation_action" = core-rollback ] && [ "$core_stopped" -eq 1 ] && [ -f "$CORE_RECOVERY/restored" ]; then
+			core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered" >/dev/null 2>&1 || true
+		elif [ "$core_stopped" -eq 1 ] || core_recovery_owned; then
+			core_fail_after_stop "The apply worker exited unexpectedly" >/dev/null 2>&1 || true
 		elif active_commit_status "$operation_id" >/dev/null 2>&1; then
 			# Configuration commit is not proof that a compound operation finished.
 			write_state interrupted failed "The configuration was committed; remaining operation steps could not be confirmed" "$runtime_change_kind" >/dev/null 2>&1 || true
@@ -166,6 +173,7 @@ worker_cleanup() {
 			write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
 		fi
 	fi
+	core_cleanup_download || true
 	scrub_operation_artifacts
 	release_lock
 	return "$code"
@@ -183,7 +191,6 @@ scrub_operation_artifacts() {
 	rm -f \
 		"$dir/candidate.conf" \
 		"$dir/core-candidate.conf" \
-		"$dir/core-previous" \
 		"$dir/input.conf" \
 		"$dir/input.ready" \
 		"$dir/input.error" \
@@ -208,6 +215,8 @@ prune_operations() {
 		id="${dir##*/}"
 		[ "$id" = "$keep_id" ] && continue
 		scrub_operation_artifacts "$dir"
+		# Legacy workers stored their only recovery copy in the operation directory.
+		[ ! -f "$dir/core-previous" ] || continue
 		kept=$((kept + 1))
 		if [ "$kept" -gt 19 ]; then
 			rm -rf "$dir"
@@ -1187,60 +1196,195 @@ core_doctor_preflight() {
 	SPIKE_BIN="$binary" "$SPIKE_CTL" "$@" > "$operation_dir/doctor.json" 2>> "$operation_dir/detail.log"
 }
 
-core_restore_runtime() {
-	if [ "$core_replaced" -eq 1 ]; then
-		run_init_action stop >> "$operation_dir/detail.log" 2>&1 || true
-		wait_stopped 20 || true
-		if [ -n "$core_previous" ] && [ -f "$core_previous" ]; then
-			cp "$core_previous" "$SPIKE_BINARY.restore.$$"
-			chmod 0755 "$SPIKE_BINARY.restore.$$"
-			mv "$SPIKE_BINARY.restore.$$" "$SPIKE_BINARY"
-		else
-			rm -f "$SPIKE_BINARY"
+core_recovery_owned() {
+	[ -n "$operation_id" ] && [ -d "$CORE_RECOVERY" ] && [ ! -L "$CORE_RECOVERY" ] \
+		&& [ "$(cat "$CORE_RECOVERY/operation-id" 2>/dev/null)" = "$operation_id" ]
+}
+
+core_marker_id() {
+	local marker="$1" id
+	case "$marker" in mutation-intent|committed|restored) ;; *) return 1 ;; esac
+	[ -f "$CORE_RECOVERY/$marker" ] && [ ! -L "$CORE_RECOVERY/$marker" ] || return 1
+	id="$(cat "$CORE_RECOVERY/$marker")" || return 1
+	case "$id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ -z "${2:-}" ] || [ "$id" = "$2" ] || return 1
+	printf '%s\n' "$id"
+}
+
+validate_core_recovery() {
+	local field owner pid had_binary was_running marker
+	[ -d "$CORE_RECOVERY" ] && [ ! -L "$CORE_RECOVERY" ] || return 1
+	for field in operation-id worker-pid had-binary was-running; do
+		[ -f "$CORE_RECOVERY/$field" ] && [ ! -L "$CORE_RECOVERY/$field" ] || return 1
+	done
+	owner="$(cat "$CORE_RECOVERY/operation-id")" || return 1
+	pid="$(cat "$CORE_RECOVERY/worker-pid")" || return 1
+	had_binary="$(cat "$CORE_RECOVERY/had-binary")" || return 1
+	was_running="$(cat "$CORE_RECOVERY/was-running")" || return 1
+	case "$owner" in ''|*[!0-9-]*) return 1 ;; esac
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	case "$had_binary:$was_running" in 0:0|1:0|1:1) ;; *) return 1 ;; esac
+	for marker in mutation-intent committed restored; do
+		if [ -e "$CORE_RECOVERY/$marker" ] || [ -L "$CORE_RECOVERY/$marker" ]; then
+			if [ "$marker" = restored ]; then
+				core_marker_id "$marker" >/dev/null || return 1
+			else
+				core_marker_id "$marker" "$owner" >/dev/null || return 1
+			fi
 		fi
+	done
+	if [ -f "$CORE_RECOVERY/committed" ]; then
+		core_marker_id mutation-intent "$owner" >/dev/null || return 1
 	fi
-	if [ "$core_was_running" -eq 1 ]; then
+}
+
+core_prepare_recovery() (
+	local stage="$CORE_STATE/.recovery-next" had_binary=0
+	umask 077
+	[ ! -e "$CORE_RECOVERY" ] && [ ! -L "$CORE_RECOVERY" ] || return 1
+	# The lifecycle lock serializes writers. This fixed staging path is owned
+	# by this journal and can only contain an interrupted preparation.
+	rm -rf "$stage" || return 1
+	mkdir -m 0700 "$stage" || return 1
+	trap 'rm -rf "$stage"' EXIT
+	if [ -f "$SPIKE_BINARY" ]; then
+		cp "$SPIKE_BINARY" "$stage/previous" || return 1
+		chmod 0700 "$stage/previous" || return 1
+		had_binary=1
+	elif [ -e "$SPIKE_BINARY" ] || [ -L "$SPIKE_BINARY" ]; then
+		return 1
+	fi
+	printf '%s\n' "$had_binary" > "$stage/had-binary" || return 1
+	printf '%s\n' "$core_was_running" > "$stage/was-running" || return 1
+	printf '%s\n' "$operation_id" > "$stage/operation-id" || return 1
+	printf '%s\n' "$$" > "$stage/worker-pid" || return 1
+	mv "$stage" "$CORE_RECOVERY" || return 1
+)
+
+core_cleanup_staging() {
+	local pid
+	pid="$(cat "$CORE_RECOVERY/worker-pid")" || return 1
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	rm -f "$SPIKE_BINARY.new.$pid" "$SPIKE_BINARY.restore.$pid" "$CORE_ROLLBACK.tmp.$pid" || return 1
+}
+
+core_mark() (
+	local tmp="$CORE_RECOVERY/.marker-next"
+	case "$1" in mutation-intent|committed|restored) ;; *) return 1 ;; esac
+	case "$operation_id" in ''|*[!0-9-]*) return 1 ;; esac
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	[ ! -L "$CORE_RECOVERY/$1" ] || return 1
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$operation_id" > "$tmp" || return 1
+	[ ! -d "$CORE_RECOVERY/$1" ] || return 1
+	mv "$tmp" "$CORE_RECOVERY/$1" || return 1
+)
+
+core_restore_runtime() {
+	local had_binary was_running pid
+	validate_core_recovery || return 1
+	pid="$(cat "$CORE_RECOVERY/worker-pid")" || return 1
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	if [ -f "$CORE_RECOVERY/committed" ] || [ -f "$CORE_RECOVERY/restored" ] || [ ! -f "$CORE_RECOVERY/mutation-intent" ]; then
+		core_cleanup_staging || return 1
+		core_mark restored || return 1
+		core_replaced=0
+		return 0
+	fi
+	had_binary="$(cat "$CORE_RECOVERY/had-binary")" || return 1
+	was_running="$(cat "$CORE_RECOVERY/was-running")" || return 1
+	case "$had_binary:$was_running" in 0:0|1:0|1:1) ;; *) return 1 ;; esac
+	if [ "$had_binary" = 1 ]; then
+		[ -f "$CORE_RECOVERY/previous" ] && [ ! -L "$CORE_RECOVERY/previous" ] || return 1
+	fi
+	core_cleanup_staging || return 1
+	run_init_action stop >> "$operation_dir/detail.log" 2>&1 || return 1
+	wait_stopped 20 || return 1
+	if [ "$had_binary" = 1 ]; then
+		cp "$CORE_RECOVERY/previous" "$SPIKE_BINARY.restore.$pid" || return 1
+		chmod 0755 "$SPIKE_BINARY.restore.$pid" || return 1
+		mv "$SPIKE_BINARY.restore.$pid" "$SPIKE_BINARY" || return 1
+	else
+		rm -f "$SPIKE_BINARY" || return 1
+	fi
+	if [ "$was_running" = 1 ]; then
 		run_init_action start >> "$operation_dir/detail.log" 2>&1 || return 1
 		wait_ready "$(ready_timeout)" || return 1
 	fi
+	core_mark restored || return 1
+	core_cleanup_staging || return 1
+	core_replaced=0
+}
+
+core_record_previous_outcome() (
+	local owner status result directory tmp
+	owner="$(cat "$CORE_RECOVERY/operation-id")" || return 1
+	case "$owner" in ''|*[!0-9-]*) return 1 ;; esac
+	[ "$owner" != "$operation_id" ] || return 0
+	directory="$OPERATIONS_DIR/$owner"
+	[ -f "$directory/state.json" ] || return 0
+	[ ! -L "$directory" ] && [ ! -L "$directory/state.json" ] || return 1
+	status="$(project_operation_state "$owner")" || return 1
+	result="$(jsonfilter -s "$status" -e '@.result')" || return 1
+	case "$result" in succeeded|failed) ;; *) return 1 ;; esac
+	tmp="$directory/.core-outcome-next"
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	umask 077
+	trap 'rm -f "$tmp"' EXIT
+	printf '%s\n' "$status" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	mv "$tmp" "$directory/state.json" || return 1
+)
+
+core_finish_operation() {
+	# Keep the terminal journal until the public outcome is successfully published.
+	# Retrying status publication must never repeat a completed binary transition.
+	validate_core_recovery || return 1
+	core_record_previous_outcome || return 1
+	write_state "$1" "$2" "$3" "${4:-restart}" || return 1
+	operation_finished=1
 	core_stopped=0
 	core_replaced=0
+	if core_cleanup_staging; then rm -rf "$CORE_RECOVERY" || true; fi
+	core_cleanup_download || true
 }
 
 core_fail_after_stop() {
 	local message="$1"
-	write_state "rolling_back" "running" "Restoring the previous Core and runtime" "restart"
-	if core_restore_runtime; then
-		write_state "rolled_back" "failed" "$message; the previous Core was restored" "restart"
-	else
-		write_state "rollback_failed" "failed" "$message; Core rollback failed" "restart"
+	if core_recovery_owned && [ -f "$CORE_RECOVERY/committed" ]; then
+		core_finish_operation "committed" "succeeded" "The Core transition completed" || return 1
+		return 1
 	fi
-	core_cleanup_download
-	operation_finished=1
+	write_state "rolling_back" "running" "Restoring the previous Core and runtime" "restart" || true
+	if core_restore_runtime; then
+		core_finish_operation "rolled_back" "failed" "$message; the previous Core was restored" || return 1
+	else
+		write_state "rollback_failed" "failed" "$message; Core rollback failed" "restart" || return 1
+		operation_finished=1
+		core_cleanup_download || true
+	fi
 	return 1
 }
 
 core_activate_candidate() {
 	local binary="$1" version_output candidate="$operation_dir/core-candidate.conf" next="$SPIKE_BINARY.new.$$"
 	if is_running; then core_was_running=1; else core_was_running=0; fi
-	core_previous="$operation_dir/core-previous"
-	if [ -f "$SPIKE_BINARY" ]; then
-		cp "$SPIKE_BINARY" "$core_previous" || return 1
-		chmod 0700 "$core_previous"
-	else
-		core_previous=""
-	fi
-	write_state "validating_core" "running" "Validating the active configuration with the candidate Core"
+	write_state "validating_core" "running" "Validating the active configuration with the candidate Core" || return 1
 	render_candidate "$candidate" || return 1
 	core_check_candidate "$binary" "$candidate" || return 1
 	core_capture_preflight "$binary" "$candidate" || return 1
+	core_prepare_recovery || return 1
+	core_previous="$CORE_RECOVERY/previous"
+	[ -f "$core_previous" ] || core_previous=""
+	core_mark mutation-intent || return 1
+	core_stopped=1
 	if [ "$core_was_running" -eq 1 ]; then
-		write_state "stopping_for_preflight" "running" "Stopping Spike before Core host preflight" "restart"
+		write_state "stopping_for_preflight" "running" "Stopping Spike before Core host preflight" "restart" || return 1
 		run_init_action stop >> "$operation_dir/detail.log" 2>&1 || return 1
-		core_stopped=1
 		wait_stopped 20 || return 1
 	fi
-	write_state "checking_host" "running" "Checking host prerequisites with the candidate Core" "restart"
+	write_state "checking_host" "running" "Checking host prerequisites with the candidate Core" "restart" || return 1
 	core_doctor_preflight "$binary" "$candidate" || {
 		core_fail_after_stop "Candidate Core host preflight failed"
 		return
@@ -1249,54 +1393,61 @@ core_activate_candidate() {
 		core_fail_after_stop "Candidate Core could not be staged"
 		return
 	}
-	chmod 0755 "$next"
-	sync
+	if ! chmod 0755 "$next" || ! sync; then
+		core_fail_after_stop "Candidate Core could not be prepared"
+		return 1
+	fi
 	mv "$next" "$SPIKE_BINARY" || {
 		core_fail_after_stop "Candidate Core could not be installed"
 		return
 	}
 	core_replaced=1
 	if [ "$core_was_running" -eq 1 ]; then
-		write_state "restarting" "running" "Starting Spike with the candidate Core" "restart"
+		write_state "restarting" "running" "Starting Spike with the candidate Core" "restart" || return 1
 		run_init_action start >> "$operation_dir/detail.log" 2>&1 || {
 			core_fail_after_stop "Candidate Core could not start"
 			return
 		}
-		write_state "waiting_ready" "running" "Waiting for the candidate Core readiness" "restart"
+		write_state "waiting_ready" "running" "Waiting for the candidate Core readiness" "restart" || return 1
 		wait_ready "$(ready_timeout)" || {
 			core_fail_after_stop "$wait_ready_error"
 			return
 		}
 	fi
 	if [ -n "$core_previous" ] && [ -f "$core_previous" ]; then
-		cp "$core_previous" "$CORE_ROLLBACK.tmp.$$"
-		chmod 0700 "$CORE_ROLLBACK.tmp.$$"
-		mv "$CORE_ROLLBACK.tmp.$$" "$CORE_ROLLBACK"
+		if ! cp "$core_previous" "$CORE_ROLLBACK.tmp.$$" \
+			|| ! chmod 0700 "$CORE_ROLLBACK.tmp.$$" \
+			|| ! mv "$CORE_ROLLBACK.tmp.$$" "$CORE_ROLLBACK"; then
+			core_fail_after_stop "Recording the rollback Core failed"
+			return 1
+		fi
 	fi
+	core_mark committed || return 1
 	version_output="$($SPIKE_BINARY --version 2>/dev/null || true)"
-	core_stopped=0
-	core_replaced=0
-	core_cleanup_download
-	write_state "committed" "succeeded" "Core installed successfully: $version_output" "$([ "$core_was_running" -eq 1 ] && echo restart || echo none)"
-	operation_finished=1
+	core_finish_operation "committed" "succeeded" "Core installed successfully: $version_output" "$([ "$core_was_running" -eq 1 ] && echo restart || echo none)"
 }
 
 run_core_install() {
 	local version="$1"
+	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
+		write_state "failed" "failed" "An interrupted Core transition requires Core rollback first" "none" || return 1
+		operation_finished=1
+		return 1
+	fi
 	core_candidate_bin=""
 	if ! core_download_candidate "$version"; then
 		core_cleanup_download
-		write_state "failed" "failed" "Core download or release verification failed" "none"
+		write_state "failed" "failed" "Core download or release verification failed" "none" || return 1
 		operation_finished=1
 		return 1
 	fi
 	if ! core_activate_candidate "$core_candidate_bin"; then
 		if [ "$operation_finished" -ne 1 ]; then
-			if [ "$core_stopped" -eq 1 ]; then
+			if [ "$core_stopped" -eq 1 ] || core_recovery_owned; then
 				core_fail_after_stop "Candidate Core preflight failed"
 			else
 				core_cleanup_download
-				write_state "failed" "failed" "Candidate Core preflight failed; the runtime was not changed" "none"
+				write_state "failed" "failed" "Candidate Core preflight failed; the runtime was not changed" "none" || return 1
 				operation_finished=1
 			fi
 		fi
@@ -1306,26 +1457,37 @@ run_core_install() {
 
 run_core_rollback() {
 	local candidate="$operation_dir/core/rollback-candidate"
-	if [ ! -f "$CORE_ROLLBACK" ] || [ -L "$CORE_ROLLBACK" ]; then
-		write_state "failed" "failed" "No rollback Core is available" "none"
+	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
+		write_state "rolling_back" "running" "Recovering the interrupted Core transition" "restart" || return 1
+		core_stopped=1
+		if core_restore_runtime; then
+			core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered"
+			return
+		fi
+		write_state "rollback_failed" "failed" "Core recovery failed; its recovery copy was retained" "restart" || return 1
 		operation_finished=1
 		return 1
 	fi
-	mkdir -p "$operation_dir/core"
-	cp "$CORE_ROLLBACK" "$candidate"
-	chmod 0755 "$candidate"
+	if [ ! -f "$CORE_ROLLBACK" ] || [ -L "$CORE_ROLLBACK" ]; then
+		write_state "failed" "failed" "No rollback Core is available" "none" || return 1
+		operation_finished=1
+		return 1
+	fi
+	mkdir -p "$operation_dir/core" || return 1
+	cp "$CORE_ROLLBACK" "$candidate" || return 1
+	chmod 0755 "$candidate" || return 1
 	"$candidate" --version > "$operation_dir/rollback-version.txt" 2>> "$operation_dir/detail.log" || {
-		write_state "failed" "failed" "The rollback Core is not executable" "none"
+		write_state "failed" "failed" "The rollback Core is not executable" "none" || return 1
 		operation_finished=1
 		return 1
 	}
 	if ! core_activate_candidate "$candidate"; then
 		if [ "$operation_finished" -ne 1 ]; then
-			if [ "$core_stopped" -eq 1 ]; then
+			if [ "$core_stopped" -eq 1 ] || core_recovery_owned; then
 				core_fail_after_stop "Rollback Core preflight failed"
 			else
 				core_cleanup_download
-				write_state "failed" "failed" "Rollback Core preflight failed; the runtime was not changed" "none"
+				write_state "failed" "failed" "Rollback Core preflight failed; the runtime was not changed" "none" || return 1
 				operation_finished=1
 			fi
 		fi
@@ -1746,6 +1908,11 @@ worker_main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	# Binary journal recovery does not require a readable configuration snapshot.
+	if [ "$operation_action" = core-rollback ] && { [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; }; then
+		run_core_rollback
+		return
+	fi
 	if ! load_active_state; then
 		write_state failed failed "The applied configuration could not be read" none
 		operation_finished=1
@@ -1803,7 +1970,7 @@ operation_worker_is_live() {
 }
 
 project_operation_state() (
-	local id="$1" snapshot active_status result stored_id action_taken updated live=0
+	local id="$1" snapshot active_status result stored_id action_taken updated owner committed restored phase message live=0
 	snapshot="$(cat "$OPERATIONS_DIR/$id/state.json")" || return 1
 	# Re-read after a dead-owner observation: the worker may have published its
 	# terminal state between our first read and releasing its lifecycle lock.
@@ -1837,7 +2004,38 @@ project_operation_state() (
 	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
 	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
 	case "$action_taken" in none|start|stop|reload|restart|recover) ;; *) return 1 ;; esac
-	render_operation_state interrupted failed "The apply worker is no longer running; the transition outcome could not be confirmed" "$action_taken" "$updated"
+	phase=interrupted
+	result=failed
+	message="The apply worker is no longer running; the transition outcome could not be confirmed"
+	case "$operation_action" in
+	core-install|core-rollback)
+		if validate_core_recovery 2>/dev/null; then
+			owner="$(cat "$CORE_RECOVERY/operation-id" 2>/dev/null || true)"
+			committed="$(cat "$CORE_RECOVERY/committed" 2>/dev/null || true)"
+			restored="$(cat "$CORE_RECOVERY/restored" 2>/dev/null || true)"
+			case "$committed" in ''|*[!0-9-]*) committed="" ;; esac
+			case "$restored" in ''|*[!0-9-]*) restored="" ;; esac
+			[ ! -L "$CORE_RECOVERY/committed" ] || committed=""
+			[ ! -L "$CORE_RECOVERY/restored" ] || restored=""
+			if [ -n "$owner" ] && [ "$owner" = "$(cat "$CORE_RECOVERY/operation-id" 2>/dev/null || true)" ]; then
+				if [ "$owner" = "$id" ] && [ "$committed" = "$id" ]; then
+					phase=committed
+					result=succeeded
+					message="The Core transition completed; operation status publication was interrupted"
+				elif [ -n "$restored" ] && { [ "$owner" = "$id" ] || { [ "$operation_action" = core-rollback ] && [ "$restored" = "$id" ]; }; }; then
+					phase=rolled_back
+					message="The Core transition failed; the previous Core was restored"
+					if [ "$owner" != "$id" ]; then
+						phase=committed
+						result=succeeded
+						message="The interrupted Core transition was recovered; operation status publication was interrupted"
+					fi
+				fi
+			fi
+		fi
+		;;
+	esac
+	render_operation_state "$phase" "$result" "$message" "$action_taken" "$updated"
 )
 
 status_operation() {

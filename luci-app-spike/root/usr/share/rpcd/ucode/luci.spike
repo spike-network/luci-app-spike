@@ -553,6 +553,8 @@ const methods = {
 			const installed = run(SPIKE_BIN + ' --version');
 			const rollback_path = '/var/lib/spike/control/core/spike.rollback';
 			const rollback = stat(rollback_path) ? run(rollback_path + ' --version') : null;
+			const recovery_path = '/var/lib/spike/control/core/recovery';
+			const recovery_pending = run('test -e ' + quote(recovery_path) + ' || test -L ' + quote(recovery_path)).code == 0;
 			const machine = run('uname -m');
 			const uci = cursor();
 			uci.load('spike');
@@ -574,7 +576,8 @@ const methods = {
 				control_api: api,
 				ui_api_version: 1,
 				api_compatible: api?.ok == true && api_minimum <= 1 && api_version >= 1,
-				rollback_available: rollback != null && rollback.code == 0,
+				recovery_pending,
+				rollback_available: recovery_pending || (rollback != null && rollback.code == 0),
 				rollback: rollback != null && rollback.code == 0 ? trim(rollback.stdout) : ''
 			};
 		}

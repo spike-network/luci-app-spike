@@ -108,6 +108,9 @@ msgstr ""
 msgid "All statuses"
 msgstr ""
 
+msgid "An interrupted Core transition must be recovered before another installation."
+msgstr ""
+
 msgid "Another operation is running. This request was not submitted."
 msgstr ""
 
@@ -289,6 +292,9 @@ msgid "Core"
 msgstr ""
 
 msgid "Core download path"
+msgstr ""
+
+msgid "Core recovery"
 msgstr ""
 
 msgid "Core release channel"
@@ -976,6 +982,9 @@ msgstr ""
 msgid "Not loaded"
 msgstr ""
 
+msgid "Not required"
+msgstr ""
+
 msgid "Not run"
 msgstr ""
 
@@ -1196,7 +1205,19 @@ msgstr ""
 msgid "Recover"
 msgstr ""
 
+msgid "Recover Core"
+msgstr ""
+
+msgid "Recover Spike Core"
+msgstr ""
+
 msgid "Recover capture state"
+msgstr ""
+
+msgid "Recover the interrupted Core transition using its retained recovery state?"
+msgstr ""
+
+msgid "Recovery restores the previous binary and running state, or finalizes an already committed transition."
 msgstr ""
 
 msgid "Redir host"
@@ -1258,6 +1279,9 @@ msgid "Replace the installed Core with the single rollback version %s?"
 msgstr ""
 
 msgid "Request failed"
+msgstr ""
+
+msgid "Required"
 msgstr ""
 
 msgid "Resolution error"

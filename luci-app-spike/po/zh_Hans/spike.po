@@ -115,6 +115,9 @@ msgstr "全部严重性"
 msgid "All statuses"
 msgstr "全部状态"
 
+msgid "An interrupted Core transition must be recovered before another installation."
+msgstr "Core 变更曾中断，必须先完成恢复才能再次安装。"
+
 msgid "Another operation is running. This request was not submitted."
 msgstr "其他操作正在进行，本次请求尚未提交。"
 
@@ -297,6 +300,9 @@ msgstr "核心"
 
 msgid "Core download path"
 msgstr "核心下载路径"
+
+msgid "Core recovery"
+msgstr "Core 恢复"
 
 msgid "Core release channel"
 msgstr "核心发布渠道"
@@ -983,6 +989,9 @@ msgstr "未安装"
 msgid "Not loaded"
 msgstr "未加载"
 
+msgid "Not required"
+msgstr "无需恢复"
+
 msgid "Not run"
 msgstr "未运行"
 
@@ -1203,8 +1212,20 @@ msgstr "推荐的透明网关方案：托管接管并返回 fake-IP DNS 响应�
 msgid "Recover"
 msgstr "恢复"
 
+msgid "Recover Core"
+msgstr "恢复 Core"
+
+msgid "Recover Spike Core"
+msgstr "恢复 Spike Core"
+
 msgid "Recover capture state"
 msgstr "恢复接管状态"
+
+msgid "Recover the interrupted Core transition using its retained recovery state?"
+msgstr "使用保留的恢复状态处理已中断的 Core 变更？"
+
+msgid "Recovery restores the previous binary and running state, or finalizes an already committed transition."
+msgstr "恢复操作将还原原有二进制文件和运行状态；若变更已提交，则仅完成收尾清理。"
 
 msgid "Redir host"
 msgstr "Redir host"
@@ -1266,6 +1287,9 @@ msgstr "用唯一保留的回退版本 %s 替换已安装的 Core 吗？"
 
 msgid "Request failed"
 msgstr "请求失败"
+
+msgid "Required"
+msgstr "需要恢复"
 
 msgid "Resolution error"
 msgstr "解析错误"

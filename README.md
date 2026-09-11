@@ -199,6 +199,28 @@ start/stop 写入 UCI 失败会撤销本次暂存的 enabled 修改，撤销失�
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
 
+替换前会在 `/var/lib/spike/control/core/recovery` 保存一个受限权限的恢复日志，
+包括原 binary 和原运行状态。自动回滚失败时保留该日志，不随操作历史清理；
+存在待恢复日志时拒绝新的安装，Core 页面提供 **Recover Core** 入口重试。
+首次安装失败可以恢复到未安装、未运行状态；已提交但未清理的日志仅做清理，
+不会撤销已完成的安装。恢复失败会显式报错并保留副本，不声称已恢复。
+安装完成与恢复完成使用不同的终态标记，并校验标记格式与所属操作；损坏或
+不匹配的恢复日志会明确报错，不会据此跳过回滚或修改服务。恢复操作删除日志
+前，也会保存仍在历史中的原安装任务结果，避免其终态证据随日志清理而丢失。
+只有操作结果成功写入后才清理日志，
+状态写入失败后的重试不重复已经完成的二进制替换。可捕获的终止信号会退出
+worker，由退出处理收尾，而不是清理后继续原操作。已有恢复日志的 Core 恢复
+不依赖先读出配置快照；如果还需要启动服务，其配置与 readiness 检查仍必须通过。
+`sh scripts/test-core-recovery.sh` 在临时目录执行实际 shell 函数，覆盖文件与服务
+边界故障、恢复重试及历史清理；这不替代真实 procd/readiness 或掉电持久性验收。
+`sh scripts/test-operation-state.sh` 另测状态文件短写、权限与替换失败、终态重试，
+并在独立 shell 中运行实际 worker 的 TERM/INT/HUP 退出流程。
+状态与历史查询共用只读对账：worker 已退出时，不继续返回陈旧的 `running`。
+对应 operation ID 的 Core 终态标记可以确认安装或恢复结果；没有充分终态证据
+则返回 `interrupted` / `failed`，明确结果未确认。查询不重放变更、不删除恢复
+副本，也不改写历史。`sh scripts/test-operation-reconciliation.sh` 覆盖 SIGKILL、
+存活进程的操作归属、终态关联及查询与完成写入的交错。
+
 下载路径在 **设置 → Core** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
 
 界面只消费 Spike CLI / Control API 的结构化结果，不在前端复制路由或 DNS 语义。
