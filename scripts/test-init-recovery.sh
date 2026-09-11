@@ -78,11 +78,16 @@ printf '%s\n' "config spike 'main'" > "$STATE_DIR/control/active.uci"
 printf '%s\n' '# applied effective' > "$STATE_DIR/control/active.effective.conf"
 config_load() {
 	printf '%s\n' "${UCI_CONFIG_DIR-}" > "$TMP/config-dir"
+	printf '%s\n' "$1" > "$TMP/config-package"
+	case "$1" in
+	/proc/self/fd/3|/dev/fd/3) cmp "$1" "$STATE_DIR/control/active.uci" ;;
+	esac
 }
 unset UCI_CONFIG_DIR
 load_startup_config
 [ "$STARTUP_CONFIG_SOURCE" = applied ]
-[ "$(cat "$TMP/config-dir")" = "$RUNTIME_DIR/applied-uci" ]
+[ -z "$(cat "$TMP/config-dir")" ]
+case "$(cat "$TMP/config-package")" in /proc/self/fd/3|/dev/fd/3) ;; *) exit 1 ;; esac
 [ -f "$RUNTIME_DIR/applied-uci/spike" ]
 [ "$(restore_applied_effective)" = "$SPIKE_ETC/effective.conf" ]
 grep -F '# applied effective' "$SPIKE_ETC/effective.conf" >/dev/null

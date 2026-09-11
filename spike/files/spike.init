@@ -60,6 +60,13 @@ profile_path() {
 	echo "$PROFILE_DIR/$name"
 }
 
+load_applied_uci() {
+	local source="$1" descriptors="/proc/self/fd"
+	[ -d "$descriptors" ] || descriptors="/dev/fd"
+	# Absolute paths skip package overlays; an FD path also avoids tuple dots.
+	UCI_CONFIG_DIR="" config_load "$descriptors/3" 3< "$source"
+}
+
 load_startup_config() {
 	local mode="${SPIKE_STARTUP_CONFIG:-applied}"
 	local active_uci="$STATE_DIR/control/active.uci"
@@ -76,7 +83,7 @@ load_startup_config() {
 	cp "$active_uci" "$tmp" || return 1
 	chmod 0600 "$tmp"
 	mv "$tmp" "$applied_dir/spike"
-	UCI_CONFIG_DIR="$applied_dir" config_load "$CONF" || return 1
+	load_applied_uci "$applied_dir/spike" || return 1
 	STARTUP_CONFIG_SOURCE="applied"
 }
 

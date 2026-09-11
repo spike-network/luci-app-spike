@@ -40,7 +40,8 @@ assert '"$SPIKE_ETC/scripts/firewall.include" apply' in init
 assert '[ ! -f "$STOPPING_FILE" ] || return 0' in init
 assert "uci -q delete spike.main.no_profile_watch" in defaults
 assert 'mode="${SPIKE_STARTUP_CONFIG:-applied}"' in init
-assert 'UCI_CONFIG_DIR="$applied_dir" config_load "$CONF"' in init
+assert 'load_applied_uci "$applied_dir/spike"' in init
+assert 'UCI_CONFIG_DIR="" config_load "$descriptors/3" 3< "$source"' in init
 assert 'run_file="$(restore_applied_effective)"' in init
 assert init.count('if ! load_startup_config; then') == 2
 assert init.count('log "failed to load startup configuration"') == 2

@@ -205,6 +205,12 @@ LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 
 /usr/libexec/spike-apply submit restart
 ```
 
+已应用启动通过独立文件描述符读取保存的 UCI，避免同名 package 的待应用
+delta 和 override 配置混入；显式应用新配置时仍读取 desired UCI。
+`python3 scripts/test_startup_uci.py` 使用真实 UCI CLI 检查这条读取边界；
+可通过 `SPIKE_TEST_UCI` 指定本地编译的 UCI，未安装时明确跳过。
+这项测试不启动 procd，也不替代网关转发验收。
+
 ## 安全
 
 - 不要把真实节点、订阅 URL、密码写进 git。
