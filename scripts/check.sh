@@ -116,7 +116,7 @@ else
 fi
 
 if command -v ucode >/dev/null 2>&1; then
-	if ucode -c "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" >/dev/null; then
+	if ucode -c -o /dev/null "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike"; then
 		echo "ok  ucode -c luci.spike"
 	else
 		echo "FAIL ucode -c luci.spike" >&2
