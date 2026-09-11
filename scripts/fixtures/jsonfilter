@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Local test adapter for jsonfilter's scalar object-path query subset."""
+import argparse
+import json
+import re
+import sys
+
+parser = argparse.ArgumentParser()
+inputs = parser.add_mutually_exclusive_group()
+inputs.add_argument("-i")
+inputs.add_argument("-s")
+parser.add_argument("-e", required=True)
+args = parser.parse_args()
+try:
+    if args.i:
+        with open(args.i, encoding="utf-8") as source:
+            data = json.load(source)
+    elif args.s is not None:
+        data = json.loads(args.s)
+    else:
+        data = json.load(sys.stdin)
+    field = re.fullmatch(r"@((?:\.[a-z_][a-z0-9_]*)+)", args.e)
+    if not field:
+        raise ValueError("unsupported fixture query")
+    value = data
+    for component in field[1].split('.')[1:]:
+        value = value[component]
+    if isinstance(value, bool):
+        print("true" if value else "false")
+    elif isinstance(value, (str, int, float)):
+        print(value)
+    else:
+        raise ValueError("unsupported fixture value")
+except (KeyError, TypeError, ValueError, OSError):
+    sys.exit(1)

@@ -31,6 +31,8 @@ operation_dir=""
 operation_action=""
 operation_started=""
 operation_finished=0
+configuration_transaction_active=0
+enabled_delta_pending=0
 lifecycle_lock_held=0
 runtime_change_kind="none"
 was_running=0
@@ -117,15 +119,25 @@ uci_fingerprint() {
 	sha256sum "$SPIKE_CONFIG" | awk '{ print $1 }'
 }
 
-write_state() {
+render_operation_state() {
 	local phase="$1" result="$2" message="$3" action_taken="${4:-none}"
-	local tmp="$operation_dir/state.json.tmp.$$"
-	cat > "$tmp" <<-EOF
-	{"operation_id":"$operation_id","action":"$operation_action","phase":"$phase","result":"$result","message":"$message","action_taken":"$action_taken","started_at":$operation_started,"updated_at":$(current_epoch)}
+	local updated="$5"
+	cat <<-EOF
+	{"operation_id":"$operation_id","action":"$operation_action","phase":"$phase","result":"$result","message":"$message","action_taken":"$action_taken","started_at":$operation_started,"updated_at":$updated}
 	EOF
-	chmod 0600 "$tmp"
-	mv "$tmp" "$operation_dir/state.json"
 }
+
+write_state() (
+	local tmp="$operation_dir/state.json.tmp.$$" updated
+	umask 077
+	updated="$(current_epoch)" || return 1
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+	trap 'rm -f "$tmp"' EXIT
+	render_operation_state "$1" "$2" "$3" "${4:-none}" "$updated" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
+	mv "$tmp" "$operation_dir/state.json" || return 1
+)
 
 release_lock() {
 	[ -n "$operation_id" ] || return 0
@@ -139,11 +151,20 @@ release_lock() {
 worker_cleanup() {
 	local code=$?
 	if [ "$operation_finished" -ne 1 ]; then
-		if [ "$core_stopped" -eq 1 ]; then
-			core_restore_runtime >/dev/null 2>&1 || true
+		if active_operation_committed "$operation_id" "$operation_action" >/dev/null 2>&1; then
+			finish_active_operation "The active configuration was committed" "$runtime_change_kind" >/dev/null 2>&1 || true
+		elif active_commit_status "$operation_id" >/dev/null 2>&1; then
+			# Configuration commit is not proof that a compound operation finished.
+			write_state interrupted failed "The configuration was committed; remaining operation steps could not be confirmed" "$runtime_change_kind" >/dev/null 2>&1 || true
+		elif [ "$configuration_transaction_active" -eq 1 ]; then
+			fail_operation "The apply worker exited before configuration commit" >/dev/null 2>&1 || true
+		else
+			if [ "$core_stopped" -eq 1 ]; then
+				core_restore_runtime >/dev/null 2>&1 || true
+			fi
+			core_cleanup_download
+			write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
 		fi
-		core_cleanup_download
-		write_state "failed" "failed" "The apply worker exited unexpectedly" "$runtime_change_kind" 2>/dev/null || true
 	fi
 	scrub_operation_artifacts
 	release_lock
@@ -635,7 +656,7 @@ read_active_state() (
 		cp "$snapshot" "$archive" || return 1
 		members="$(tar -tf "$archive")" || return 1
 		printf '%s\n' "$members" | awk '
-			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint)$/ { exit 1 }
+			!/^active\.(uci|effective\.conf|fingerprint|source\.fingerprint|operation\.json)$/ { exit 1 }
 			seen[$0]++ { exit 1 }
 			END { if (!seen["active.uci"] || !seen["active.fingerprint"] || !seen["active.source.fingerprint"]) exit 1 }
 		' || return 1
@@ -685,6 +706,17 @@ save_active_state() (
 	fi
 	printf '%s\n' "$fingerprint" > "$stage/active.fingerprint" || return 1
 	printf '%s\n' "$source_fingerprint" > "$stage/active.source.fingerprint" || return 1
+	if [ -n "$operation_id" ]; then
+		local updated
+		case "$operation_id" in *[!0-9-]*) return 1 ;; esac
+		case "$operation_action" in ''|*[!a-z-]*) return 1 ;; esac
+		case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+		updated="$(current_epoch)" || return 1
+		case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+		render_operation_state committed succeeded "The active configuration was committed" "$runtime_change_kind" "$updated" \
+			> "$stage/active.operation.json" || return 1
+		set -- "$@" active.operation.json
+	fi
 	chmod 0600 "$stage"/active.* || return 1
 	tar -cf "$stage/snapshot" -C "$stage" "$@" || return 1
 	chmod 0600 "$stage/snapshot" || return 1
@@ -699,8 +731,57 @@ record_active_state() {
 	if save_active_state "$fingerprint"; then
 		return 0
 	fi
+	# A signal may arrive after atomic publication but before save returns.
+	active_commit_status "$operation_id" >/dev/null 2>&1 && return 0
 	fail_operation "Recording the active configuration failed"
 	return 1
+}
+
+active_commit_status() {
+	local id="$1" status stored_id
+	[ -n "$id" ] && [ -f "$ACTIVE_SNAPSHOT" ] && [ ! -L "$ACTIVE_SNAPSHOT" ] || return 1
+	status="$(tar -xOf "$ACTIVE_SNAPSHOT" active.operation.json 2>/dev/null)" || return 1
+	stored_id="$(jsonfilter -s "$status" -e '@.operation_id')" || return 1
+	[ "$stored_id" = "$id" ] || return 1
+	[ "$(jsonfilter -s "$status" -e '@.phase')" = committed ] || return 1
+	[ "$(jsonfilter -s "$status" -e '@.result')" = succeeded ] || return 1
+	printf '%s\n' "$status"
+}
+
+active_operation_committed() {
+	local status action
+	status="$(active_commit_status "$1")" || return 1
+	action="$(jsonfilter -s "$status" -e '@.action')" || return 1
+	[ -z "${2:-}" ] || [ "$action" = "$2" ] || return 1
+	case "$action" in
+	apply|start|stop|reload|uci-apply|profile-write) printf '%s\n' "$status" ;;
+	*) return 1 ;;
+	esac
+}
+
+finish_active_operation() {
+	write_state committed succeeded "$1" "$2" || return 1
+	operation_finished=1
+}
+
+revert_enabled_delta() {
+	local changes
+	uci -q revert spike.main.enabled || return 1
+	# Some UCI CLI versions discard the return code of uci_revert(). Verify
+	# its parsed change inventory, preserving unrelated options and quoted lines.
+	changes="$(uci -q changes spike)" || return 1
+	printf '%s\n' "$changes" | awk '
+		BEGIN { quote = sprintf("%c", 39) }
+		!quoted && /^-?spike[.]main[.]enabled([+-]?=|$)/ { failed = 1 }
+		{
+			for (i = 1; i <= length($0); i++) {
+				char = substr($0, i, 1)
+				if (!quoted && char == "\\") { i++; continue }
+				if (char == quote) quoted = !quoted
+			}
+		}
+		END { exit (failed || quoted) }
+	'
 }
 
 restore_active_files() (
@@ -859,10 +940,18 @@ run_profile_delete() {
 }
 
 rollback() {
-	local bearer
+	local files_restored=1 bearer
 	write_state "rolling_back" "running" "Restoring the last known good configuration" "$runtime_change_kind"
-	restore_active_files || return 1
-	restore_profile_target || return 1
+	restore_active_files || files_restored=0
+	if [ "$enabled_delta_pending" -eq 1 ]; then
+		if revert_enabled_delta; then
+			enabled_delta_pending=0
+		else
+			files_restored=0
+		fi
+	fi
+	restore_profile_target || files_restored=0
+	[ "$files_restored" -eq 1 ] || return 1
 	"$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
 	case "$runtime_change_kind" in
 	restart|start|stop)
@@ -870,7 +959,7 @@ rollback() {
 			"$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
 			wait_ready "$(ready_timeout)" || return 1
 		else
-			"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || true
+			"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || return 1
 			wait_stopped 20 || return 1
 		fi
 		;;
@@ -1370,14 +1459,23 @@ run_operation() {
 		restart_active_runtime
 		return
 	fi
+	configuration_transaction_active=1
 	case "$requested" in
 	start)
-		uci -q set spike.main.enabled=1
-		uci -q commit spike
+		enabled_delta_pending=1
+		if ! uci -q set spike.main.enabled=1 || ! uci -q commit spike; then
+			fail_operation "Saving the enabled state failed"
+			return 1
+		fi
+		enabled_delta_pending=0
 		;;
 	stop)
-		uci -q set spike.main.enabled=0
-		uci -q commit spike
+		enabled_delta_pending=1
+		if ! uci -q set spike.main.enabled=0 || ! uci -q commit spike; then
+			fail_operation "Saving the enabled state failed"
+			return 1
+		fi
+		enabled_delta_pending=0
 		;;
 	esac
 	desired_enabled="$(uci -q get spike.main.enabled || echo 0)"
@@ -1400,7 +1498,7 @@ run_operation() {
 	none)
 		write_state "committing" "running" "Recording the active configuration" "none"
 		record_active_state "$candidate_fingerprint" || return
-		write_state "committed" "succeeded" "Configuration is already active" "none"
+		finish_active_operation "Configuration is already active" "none" || return 1
 		;;
 	stop)
 		runtime_change_kind="stop"
@@ -1414,7 +1512,7 @@ run_operation() {
 			return
 		}
 		record_active_state "$candidate_fingerprint" || return
-		write_state "committed" "succeeded" "Spike is stopped" "stop"
+		finish_active_operation "Spike is stopped" "stop" || return 1
 		;;
 	start)
 		capture_preflight "$candidate" || {
@@ -1441,7 +1539,7 @@ run_operation() {
 			return
 		}
 		record_active_state "$candidate_fingerprint" || return
-		write_state "committed" "succeeded" "The candidate configuration is active" "start"
+		finish_active_operation "The candidate configuration is active" "start" || return 1
 		;;
 	restart)
 		capture_preflight "$candidate" || {
@@ -1477,7 +1575,7 @@ run_operation() {
 			return
 		}
 		record_active_state "$candidate_fingerprint" || return
-		write_state "committed" "succeeded" "The candidate configuration is active" "restart"
+		finish_active_operation "The candidate configuration is active" "restart" || return 1
 		;;
 	reload)
 		bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
@@ -1530,7 +1628,7 @@ run_operation() {
 			}
 		fi
 		record_active_state "$candidate_fingerprint" || return
-		write_state "committed" "succeeded" "The candidate configuration is active" "$runtime_change_kind"
+		finish_active_operation "The candidate configuration is active" "$runtime_change_kind" || return 1
 		;;
 	*)
 		fail_operation "The requested transition is unsupported"
@@ -1698,6 +1796,50 @@ confirm_operation() {
 	printf '{"ok":true,"operation_id":"%s"}\n' "$id"
 }
 
+operation_worker_is_live() {
+	[ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)" = "$1" ] \
+		&& lock_is_live \
+		&& [ "$(cat "$LOCK_DIR/operation_id" 2>/dev/null || true)" = "$1" ]
+}
+
+project_operation_state() (
+	local id="$1" snapshot active_status result stored_id action_taken updated live=0
+	snapshot="$(cat "$OPERATIONS_DIR/$id/state.json")" || return 1
+	# Re-read after a dead-owner observation: the worker may have published its
+	# terminal state between our first read and releasing its lifecycle lock.
+	if operation_worker_is_live "$id"; then
+		live=1
+	else
+		snapshot="$(cat "$OPERATIONS_DIR/$id/state.json")" || return 1
+	fi
+	result="$(jsonfilter -s "$snapshot" -e '@.result')" || return 1
+	stored_id="$(jsonfilter -s "$snapshot" -e '@.operation_id')" || return 1
+	[ "$stored_id" = "$id" ] || return 1
+	case "$result" in
+	succeeded|failed|idle) printf '%s\n' "$snapshot"; return ;;
+	running) ;;
+	*) return 1 ;;
+	esac
+	if [ "$live" -eq 1 ]; then
+		printf '%s\n' "$snapshot"
+		return
+	fi
+	operation_action="$(jsonfilter -s "$snapshot" -e '@.action')" || return 1
+	if active_status="$(active_operation_committed "$id" "$operation_action" 2>/dev/null)"; then
+		printf '%s\n' "$active_status"
+		return
+	fi
+	operation_id="$id"
+	operation_started="$(jsonfilter -s "$snapshot" -e '@.started_at')" || return 1
+	updated="$(jsonfilter -s "$snapshot" -e '@.updated_at')" || return 1
+	action_taken="$(jsonfilter -s "$snapshot" -e '@.action_taken')" || return 1
+	case "$operation_action" in ''|*[!a-z-]*) return 1 ;; esac
+	case "$operation_started" in ''|*[!0-9]*) return 1 ;; esac
+	case "$updated" in ''|*[!0-9]*) return 1 ;; esac
+	case "$action_taken" in none|start|stop|reload|restart|recover) ;; *) return 1 ;; esac
+	render_operation_state interrupted failed "The apply worker is no longer running; the transition outcome could not be confirmed" "$action_taken" "$updated"
+)
+
 status_operation() {
 	local id="${1:-}"
 	prepare_dirs
@@ -1714,11 +1856,14 @@ status_operation() {
 		printf '%s\n' '{"ok":false,"error":"operation not found"}'
 		exit 4
 	fi
-	cat "$OPERATIONS_DIR/$id/state.json"
+	if ! project_operation_state "$id"; then
+		printf '%s\n' '{"ok":false,"error":"operation state could not be read"}'
+		return 1
+	fi
 }
 
 history_operations() {
-	local limit="${1:-20}" dir first=1 emitted=0
+	local limit="${1:-20}" dir emitted=0 entries="" entry
 	case "$limit" in
 	*[!0-9]*|"")
 		printf '%s\n' '{"ok":false,"error":"invalid history limit"}'
@@ -1728,18 +1873,18 @@ history_operations() {
 	[ "$limit" -gt 0 ] || limit=1
 	[ "$limit" -le 50 ] || limit=50
 	prepare_dirs
-	printf '%s' '{"ok":true,"operations":['
 	for dir in $(printf '%s\n' "$OPERATIONS_DIR"/[0-9]* | sort -r); do
 		[ -f "$dir/state.json" ] || continue
 		[ "$emitted" -lt "$limit" ] || break
-		if [ "$first" -eq 0 ]; then
-			printf ','
+		if ! entry="$(project_operation_state "${dir##*/}")"; then
+			printf '%s\n' '{"ok":false,"error":"operation history could not be read"}'
+			return 1
 		fi
-		cat "$dir/state.json"
-		first=0
+		[ "$emitted" -eq 0 ] || entries="$entries,"
+		entries="$entries$entry"
 		emitted=$((emitted + 1))
 	done
-	printf '],"limit":%s}\n' "$limit"
+	printf '{"ok":true,"operations":[%s],"limit":%s}\n' "$entries" "$limit"
 }
 
 case "${1:-}" in

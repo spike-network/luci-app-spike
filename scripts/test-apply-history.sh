@@ -4,6 +4,10 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+if ! command -v jsonfilter >/dev/null 2>&1; then
+	PATH="$ROOT/scripts/fixtures:$PATH"
+	export PATH
+fi
 
 for id in 100-1 200-1 300-1; do
 	mkdir -p "$TMP/run/operations/$id"
