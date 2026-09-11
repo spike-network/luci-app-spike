@@ -225,11 +225,21 @@ REAL_CP="$(sh -c 'command -v cp')"
 export REAL_CP
 cat > "$TMP/bin/cp" <<'EOF'
 #!/bin/sh
-if [ "${WORKER_FAIL_SAVE:-0}" = 1 ] && [ "$1" = "$SPIKE_CONFIG" ]; then exit 1; fi
+if [ "${WORKER_FAIL_SAVE:-0}" = 1 ]; then
+	case "${2:-}" in
+	"$SPIKE_STATE"/.active.*/active.uci)
+		: > "$SPIKE_RUN/snapshot-copy-failed"
+		exit 1
+		;;
+	esac
+fi
 exec "$REAL_CP" "$@"
 EOF
 cat > "$TMP/bin/uci" <<'EOF'
 #!/bin/sh
+case "${3:-}" in
+/proc/self/fd/3.*|/dev/fd/3.*) set -- "$1" "$2" "spike.${3#*/3.}" ;;
+esac
 case "$*" in
 *-q\ get\ spike.main.profile) printf '%s\n' fixture.conf ;;
 *-q\ get\ spike.main.enabled) printf '%s\n' 0 ;;
@@ -255,7 +265,8 @@ assert state['result'] == 'failed', state
 assert state['action_taken'] == 'none', state
 PY
 cmp "$ACTIVE_SNAPSHOT" "$TMP/old.snapshot"
-[ "$(cat "$SPIKE_CONFIG")" = config-old ]
+[ -f "$SPIKE_RUN/snapshot-copy-failed" ]
+[ "$(cat "$SPIKE_CONFIG")" = config-new ]
 [ "$(cat "$EFFECTIVE_PROFILE")" = effective-old ]
 [ ! -d "$SPIKE_RUN/lock" ]
 [ ! -d "$SPIKE_RUN/operations/100-1/active-baseline" ]

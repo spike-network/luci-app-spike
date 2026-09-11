@@ -22,6 +22,19 @@ STAGE="${SPIKE_SUBSCRIPTION_STAGE:-}"
 UPDATE_RESULT="failed"
 UPDATE_ERROR="download_failed"
 
+configuration_uci() {
+	if [ -n "${SPIKE_CANDIDATE_UCI:-}" ]; then
+		local descriptors=/proc/self/fd
+		[ "$#" -eq 3 ] && [ "$1" = -q ] && [ "$2" = get ] || return 1
+		case "$3" in spike.*) ;; *) return 1 ;; esac
+		[ -f "$SPIKE_CANDIDATE_UCI" ] && [ ! -L "$SPIKE_CANDIDATE_UCI" ] || return 1
+		[ -d "$descriptors" ] || descriptors=/dev/fd
+		uci -q get "$descriptors/3.${3#spike.}" 3< "$SPIKE_CANDIDATE_UCI"
+	else
+		uci "$@"
+	fi
+}
+
 log() {
 	logger -t spike "$*"
 	mkdir -p "$(dirname "$LOG_FILE")"
@@ -266,9 +279,9 @@ READ_STATE_DIR="$SUBSCRIPTION_STATE_ROOT/$SECTION"
 umask 077
 mkdir -m 0700 "$STATE_DIR"
 
-enabled="$(uci -q get "$CONF.$SECTION.enabled" || echo 0)"
-url="$(uci -q get "$CONF.$SECTION.url" || true)"
-name="$(uci -q get "$CONF.$SECTION.name" || echo "$SECTION")"
+enabled="$(configuration_uci -q get "$CONF.$SECTION.enabled" || echo 0)"
+url="$(configuration_uci -q get "$CONF.$SECTION.url" || true)"
+name="$(configuration_uci -q get "$CONF.$SECTION.name" || echo "$SECTION")"
 
 case "$enabled" in
 1|on|true|yes) ;;

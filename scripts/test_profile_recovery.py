@@ -159,6 +159,47 @@ class ProfileRecoveryTests(unittest.TestCase):
                 self.assertEqual(self.status("2000")["result"], "succeeded")
                 self.assertFalse(self.journal.exists())
 
+    def test_recovery_preserves_options_saved_after_the_worker_crashed(self):
+        result, _ = self.fixture.worker("runtime-kill")
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        self.assertEqual((self.journal / "version").read_text(), "2\n")
+        saved = self.root / "config"
+        saved.write_text("newer-saved-options\n")
+        result, status = self.worker("2000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status["result"], "succeeded")
+        self.assertEqual(saved.read_text(), "newer-saved-options\n")
+        self.assertEqual(self.fixture.dest.read_text(), "old-profile\n")
+        self.assertEqual(self.fixture.runtime.read_text(), "old-profile\n")
+        self.assertFalse(self.journal.exists())
+
+    def test_new_journal_missing_version_does_not_restore_saved_options(self):
+        result, _ = self.fixture.worker("runtime-kill")
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        (self.journal / "version").unlink()
+        self.assertTrue((self.journal / "candidate.uci").is_file())
+        (self.root / "config").write_text("newer-saved-options\n")
+        actions = (self.root / "actions").read_bytes()
+        result, status = self.worker("2000")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status["result"], "failed")
+        self.assertEqual((self.root / "actions").read_bytes(), actions)
+        self.assertEqual((self.root / "config").read_text(), "newer-saved-options\n")
+        self.assertTrue(self.journal.exists())
+
+    def test_legacy_recovery_without_version_restores_saved_options(self):
+        result, _ = self.fixture.worker("runtime-kill")
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        (self.journal / "version").unlink()
+        (self.journal / "candidate.uci").unlink()
+        (self.root / "config").write_text("newer-saved-options\n")
+        result, status = self.worker("2000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status["result"], "succeeded")
+        self.assertEqual((self.root / "config").read_text(), "config-old\n")
+        self.assertEqual(self.fixture.runtime.read_text(), "old-profile\n")
+        self.assertFalse(self.journal.exists())
+
     def test_killed_committed_write_is_not_reverted(self):
         for fault, active in (("profile-commit-kill", False), ("snapshot-kill", True)):
             with self.subTest(fault=fault):

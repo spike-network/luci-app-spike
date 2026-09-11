@@ -104,6 +104,10 @@ rm() {
 		&& [ "${FAULT:-}" = profile-delete-kill ]; then kill -KILL "$$"; fi
 }
 uci() {
+	# File reads use the native-parser suite; this fixture injects lifecycle faults.
+	case "${3:-}" in
+	/proc/self/fd/3.*|/dev/fd/3.*) set -- "$1" "$2" "spike.${3#*/3.}" ;;
+	esac
 	case "$*:${FAULT:-}" in
 	'-q set spike.main.enabled='*:uci-set|'-q commit spike:uci-commit'*) return 1 ;;
 	'-q revert spike.main.enabled:uci-commit-revert') return 1 ;;
@@ -199,6 +203,8 @@ reset_fixture() {
 	runtime_change_kind=none
 	configuration_transaction_active=0
 	enabled_delta_pending=0
+	CONFIGURATION_INPUT=""
+	CONFIGURATION_SOURCE_FINGERPRINT=""
 	operation_dir="$OPERATIONS_DIR/1000"
 	echo config-old > "$SPIKE_CONFIG"
 	echo effective-old > "$EFFECTIVE_PROFILE"
@@ -251,7 +257,7 @@ for MODE in start stop; do
 		FAULT="$failure"
 		if run_operation "$REQUEST"; then fail "$MODE/$failure ignored required UCI write failure"; fi
 		cmp -s "$ACTIVE_SNAPSHOT" "$TMP/old.snapshot" || fail "$MODE/$failure replaced baseline"
-		[ "$(cat "$SPIKE_CONFIG")" = config-old ] || fail "$MODE/$failure did not restore UCI"
+		[ "$(cat "$SPIKE_CONFIG")" = config-new ] || fail "$MODE/$failure overwrote saved UCI"
 		[ "$(cat "$TMP/runtime.conf")" = effective-old ] || fail "$MODE/$failure changed runtime"
 		if [ "$MODE" = start ]; then expected_running=0; else expected_running=1; fi
 		[ "$(cat "$TMP/running")" = "$expected_running" ] || fail "$MODE/$failure changed running state"
@@ -288,7 +294,7 @@ for MODE in none stop start restart reload; do
 		if run_operation "$REQUEST"; then fail "$MODE/$failure returned success"; fi
 		if [ "$failure" != status ]; then
 			cmp -s "$ACTIVE_SNAPSHOT" "$TMP/old.snapshot" || fail "$MODE/$failure replaced baseline"
-			[ "$(cat "$SPIKE_CONFIG")" = config-old ] || fail "$MODE/$failure did not restore UCI"
+			[ "$(cat "$SPIKE_CONFIG")" = config-new ] || fail "$MODE/$failure overwrote saved UCI"
 			[ "$(cat "$EFFECTIVE_PROFILE")" = effective-old ] || fail "$MODE/$failure did not restore effective"
 			if [ "$MODE" != start ]; then
 				[ "$(cat "$TMP/runtime.conf")" = effective-old ] || fail "$MODE/$failure did not restore runtime"
@@ -343,7 +349,7 @@ for failure in effective-signal runtime-signal; do
 		[ "$code" = 143 ] || fail "$MODE/$failure unexpected signal exit $code"
 		[ ! -d "$LOCK_DIR" ] || fail "$MODE/$failure leaked lock"
 		cmp -s "$ACTIVE_SNAPSHOT" "$TMP/old.snapshot" || fail "$MODE/$failure replaced baseline"
-		[ "$(cat "$SPIKE_CONFIG")" = config-old ] || fail "$MODE/$failure did not restore UCI"
+		[ "$(cat "$SPIKE_CONFIG")" = config-new ] || fail "$MODE/$failure overwrote saved UCI"
 		[ "$(cat "$EFFECTIVE_PROFILE")" = effective-old ] || fail "$MODE/$failure did not restore effective"
 		if [ "$MODE" = start ]; then expected_running=0; else expected_running=1; fi
 		[ "$(cat "$TMP/running")" = "$expected_running" ] || fail "$MODE/$failure did not restore running state"

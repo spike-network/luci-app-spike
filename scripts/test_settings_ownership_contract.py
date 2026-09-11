@@ -59,7 +59,8 @@ assert "Restarting the last applied runtime snapshot" in apply
 assert 'SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart' in apply
 assert "ubus call service signal" not in apply
 assert "wait_restarted" not in apply
-assert apply.count('SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start') == 3
+assert apply.count('start_candidate_runtime >>') == 3
+assert 'SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start' not in apply
 assert "ACTIVE_SOURCE_FINGERPRINT" in rpc
 assert "SPIKE_APPLY + ' source-fingerprint'" in rpc
 assert "field: 'profile_source'" in rpc

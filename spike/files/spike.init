@@ -76,6 +76,12 @@ load_startup_config() {
 
 	cleanup_applied_state
 	STARTUP_CONFIG_SOURCE="desired"
+	if [ "$mode" = candidate ]; then
+		[ -n "${SPIKE_CANDIDATE_UCI:-}" ] && [ -n "${SPIKE_CANDIDATE_PROFILE:-}" ] || return 1
+		load_candidate_config || return 1
+		STARTUP_CONFIG_SOURCE=candidate
+		return 0
+	fi
 	if [ "$mode" = "desired" ]; then
 		UCI_CONFIG_DIR="" config_load "$CONF"
 		return
@@ -99,6 +105,16 @@ load_startup_config() {
 		return 1
 	fi
 	STARTUP_CONFIG_SOURCE="applied"
+}
+
+load_candidate_config() {
+	local source="${SPIKE_CANDIDATE_UCI:-}"
+	if [ -z "$source" ]; then
+		config_load "$CONF"
+		return
+	fi
+	[ -f "$source" ] && [ ! -L "$source" ] || return 1
+	load_applied_uci "$source"
 }
 
 cleanup_applied_state() {
@@ -478,7 +494,12 @@ start_service() {
 		log "invalid profile name"
 		return 1
 	}
-	if [ "$STARTUP_CONFIG_SOURCE" = "applied" ]; then
+	if [ "$STARTUP_CONFIG_SOURCE" = candidate ]; then
+		[ -f "$SPIKE_CANDIDATE_PROFILE" ] && [ ! -L "$SPIKE_CANDIDATE_PROFILE" ] || return 1
+		SPIKE_ETC="$SPIKE_ETC" "$SPIKE_APPLY" client-policy-activate "$SPIKE_CANDIDATE_PROFILE" \
+			"${SPIKE_CANDIDATE_PROFILE%/*}/.client-policy.current.sgmodule" || return 1
+		run_file="$SPIKE_ETC/effective.conf"
+	elif [ "$STARTUP_CONFIG_SOURCE" = "applied" ]; then
 		run_file="$(restore_applied_effective)" || {
 			log "failed to restore the applied runtime profile"
 			return 1
@@ -670,7 +691,7 @@ render_candidate() {
 		return 2
 	}
 	prepare_dirs
-	config_load "$CONF"
+	load_candidate_config || return 1
 	local profile proxy_auth capture profile_file
 	config_get profile "main" "profile" "example.conf"
 	config_get proxy_auth "main" "proxy_auth"
@@ -753,7 +774,7 @@ add_subscription_cron() {
 
 sync_subscriptions() {
 	prepare_dirs
-	config_load "$CONF"
+	load_candidate_config || return 1
 	sync_subscription_cron
 }
 

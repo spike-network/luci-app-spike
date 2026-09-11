@@ -43,7 +43,7 @@ class StartupUciTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def load(self, mode="applied"):
+    def load(self, mode="applied", **inputs):
         # Match OpenWrt's config_load -> uci_load export boundary. The native
         # CLI, package parser and delta merge are real; procd is not started.
         program = r'''
@@ -76,7 +76,7 @@ printf '%s\n' "$STARTUP_CONFIG_SOURCE" > "$TEST_ROOT/source"
         return subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=20,
                               env=dict(os.environ, TEST_ROOT=str(self.root), TEST_INIT=INIT,
                                        TEST_UCI=UCI, SPIKE_APPLY=str(ROOT / "spike/files/spike-apply"),
-                                       SPIKE_STARTUP_CONFIG=mode))
+                                       SPIKE_STARTUP_CONFIG=mode, **inputs))
 
     def assert_applied(self):
         result = self.load()
@@ -128,6 +128,25 @@ printf '%s\n' "$STARTUP_CONFIG_SOURCE" > "$TEST_ROOT/source"
         self.assertIn("option capture 'tproxy'", exported)
         self.assertIn("option enabled '0'", exported)
         self.assertEqual((self.root / "source").read_text(), "desired\n")
+
+    def test_candidate_startup_ignores_saved_deltas_and_override_packages(self):
+        candidate = self.root / "candidate.uci"
+        candidate.write_text(self.saved)
+        (self.root / "override/spike").write_text(
+            "config spike 'main'\n option capture 'none'\n option enabled '0'\n")
+        result = self.load("candidate", SPIKE_CANDIDATE_UCI=str(candidate),
+                           SPIKE_CANDIDATE_PROFILE=str(self.root / "candidate.conf"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "source").read_text(), "candidate\n")
+        self.assertEqual((self.root / "loaded-capture").read_text(), "tun\n")
+        self.assertEqual((self.root / "loaded-enabled").read_text(), "1\n")
+        self.assertEqual((self.root / "delta/spike").read_bytes(), self.before_delta)
+
+    def test_candidate_startup_without_its_input_does_not_fall_back(self):
+        result = self.load("candidate", SPIKE_CANDIDATE_UCI=str(self.root / "missing"),
+                           SPIKE_CANDIDATE_PROFILE=str(self.root / "candidate.conf"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "loaded-capture").exists())
 
 
 if __name__ == "__main__":

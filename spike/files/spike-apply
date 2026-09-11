@@ -44,6 +44,8 @@ lifecycle_lock_held=0
 runtime_change_kind="none"
 operation_runtime_generation=""
 operation_runtime_namespace=""
+CONFIGURATION_INPUT=""
+CONFIGURATION_SOURCE_FINGERPRINT=""
 was_running=0
 profile_target=""
 profile_existed=0
@@ -62,6 +64,87 @@ bool_true() {
 	1|on|true|yes|enabled) return 0 ;;
 	esac
 	return 1
+}
+
+configuration_uci() {
+	if [ -n "$CONFIGURATION_INPUT" ]; then
+		local descriptors=/proc/self/fd
+		[ "$#" -eq 3 ] && [ "$1" = -q ] && [ "$2" = get ] || return 1
+		case "$3" in spike.*) ;; *) return 1 ;; esac
+		[ -f "$CONFIGURATION_INPUT" ] && [ ! -L "$CONFIGURATION_INPUT" ] || return 1
+		[ -d "$descriptors" ] || descriptors=/dev/fd
+		# An absolute file lookup disables UCI package delta/override merging.
+		uci -q get "$descriptors/3.${3#spike.}" 3< "$CONFIGURATION_INPUT"
+	else
+		uci "$@"
+	fi
+}
+
+freeze_configuration_input() {
+	[ -z "$CONFIGURATION_INPUT" ] || return 0
+	prepare_configuration_input || return 1
+	CONFIGURATION_INPUT="$operation_dir/candidate-config/spike"
+}
+
+prepare_configuration_input() (
+	local directory="$operation_dir/candidate-config" journal temporary
+	[ -f "$SPIKE_CONFIG" ] && [ ! -L "$SPIKE_CONFIG" ] || return 1
+	# The lifecycle owner alone prepares this fixed, operation-private directory.
+	rm -rf "$directory" || return 1
+	mkdir -m 0700 "$directory" "$directory/override" "$directory/delta" || return 1
+	trap 'rm -rf "$directory"' EXIT
+	cp "$SPIKE_CONFIG" "$directory/spike" || return 1
+	chmod 0600 "$directory/spike" || return 1
+	for journal in "$CONFIGURATION_RECOVERY" "$PROFILE_RECOVERY"; do
+		[ -e "$journal" ] || [ -L "$journal" ] || continue
+		[ -d "$journal" ] && [ ! -L "$journal" ] || return 1
+		[ -f "$journal/operation-id" ] && [ ! -L "$journal/operation-id" ] || return 1
+		[ "$(cat "$journal/operation-id")" = "$operation_id" ] || return 1
+		temporary="$journal/.candidate-uci-next"
+		[ ! -L "$temporary" ] && { [ ! -e "$temporary" ] || [ -f "$temporary" ]; } || return 1
+		[ ! -L "$journal/candidate.uci" ] && { [ ! -e "$journal/candidate.uci" ] || [ -f "$journal/candidate.uci" ]; } || return 1
+		cp "$directory/spike" "$temporary" || return 1
+		chmod 0600 "$temporary" || return 1
+		mv "$temporary" "$journal/candidate.uci" || return 1
+	done
+	trap - EXIT
+)
+
+start_candidate_runtime() {
+	[ -n "$CONFIGURATION_INPUT" ] || return 1
+	SPIKE_STARTUP_CONFIG=candidate SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT" \
+		SPIKE_CANDIDATE_PROFILE="$operation_dir/candidate.conf" \
+		"$SPIKE_INIT" start
+}
+
+restore_saved_configuration() {
+	local source="$1" journal version retain=0
+	[ -z "$CONFIGURATION_INPUT" ] || retain=1
+	for journal in "$CONFIGURATION_RECOVERY" "$PROFILE_RECOVERY"; do
+		version="$(configuration_recovery_version "$journal")" || return 1
+		[ "$version" != 2 ] || retain=1
+	done
+	# Saved UCI is user intent, not a runtime rollback target. Only legacy
+	# transactions retain their original saved-file restoration contract.
+	[ "$retain" -eq 0 ] || return 0
+	mv "$source" "$SPIKE_CONFIG"
+}
+
+configuration_recovery_version() {
+	local journal="$1" version=1
+	if [ -e "$journal" ] || [ -L "$journal" ]; then
+		[ -d "$journal" ] && [ ! -L "$journal" ] || return 1
+		if [ -e "$journal/version" ] || [ -L "$journal/version" ]; then
+			[ -f "$journal/version" ] && [ ! -L "$journal/version" ] || return 1
+			version="$(cat "$journal/version")" || return 1
+		fi
+	fi
+	case "$version" in
+	1) [ ! -e "$journal/candidate.uci" ] && [ ! -L "$journal/candidate.uci" ] || return 1 ;;
+	2) ;;
+	*) return 1 ;;
+	esac
+	printf '%s\n' "$version"
 }
 
 gateway_guard_ready() {
@@ -112,7 +195,7 @@ current_epoch() {
 
 ready_timeout() {
 	local value
-	value="$(uci -q get spike.main.apply_ready_timeout || echo 120)"
+	value="$(configuration_uci -q get spike.main.apply_ready_timeout || echo 120)"
 	case "$value" in
 	*[!0-9]*|"") value=120 ;;
 	esac
@@ -236,6 +319,7 @@ scrub_operation_artifacts() {
 	local dir="${1:-$operation_dir}" bytes tmp
 	[ -n "$dir" ] && [ -d "$dir" ] || return 0
 	rm -rf "$dir/active-baseline"
+	rm -rf "$dir/candidate-config"
 	rm -rf "$dir/.spike-client-policies" "$dir/.spike-client-policies-v1"
 	rm -f "$dir/$CLIENT_POLICY_MODULE_NAME"
 	rm -rf "$dir/subscription-finalize" "$dir/subscription-stage"
@@ -369,7 +453,7 @@ startup_fingerprint() {
 		capture tun_name tun_mtu tun_auto_route tproxy_port tproxy_mode \
 		gateway_enabled gateway_interface gateway_client_cidr ensure_forwarding \
 		disable_skip_proxy; do
-		printf '%s=%s\n' "$key" "$(uci -q get "spike.main.$key" || true)"
+		printf '%s=%s\n' "$key" "$(configuration_uci -q get "spike.main.$key" || true)"
 	done | sha256sum | awk '{ print $1 }'
 }
 
@@ -377,7 +461,7 @@ profile_source_fingerprint() {
 	local name entry profile_root module_root work queue seen manifest current canonical digest digest_line sorted
 	local deps kind first second dependency installed
 	prepare_dirs
-	name="$(uci -q get spike.main.profile || echo example.conf)"
+	name="$(configuration_uci -q get spike.main.profile || echo example.conf)"
 	name="$(basename "$name")"
 	entry="$SPIKE_ETC/profiles/$name"
 	profile_root="$(readlink -f "$SPIKE_ETC/profiles" 2>/dev/null || true)"
@@ -593,12 +677,12 @@ run_init_action() {
 
 render_candidate() {
 	local candidate="$1"
-	"$SPIKE_INIT" render_candidate "$candidate" >> "$operation_dir/detail.log" 2>&1
+	SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT" "$SPIKE_INIT" render_candidate "$candidate" >> "$operation_dir/detail.log" 2>&1
 }
 
 check_candidate() {
 	local candidate="$1" strict
-	strict="$(uci -q get spike.main.compat_strict || echo 0)"
+	strict="$(configuration_uci -q get spike.main.compat_strict || echo 0)"
 	if bool_true "$strict"; then
 		"$SPIKE_CTL" check -f "$candidate" --compat-strict --compat-partial warn \
 			> "$operation_dir/check.json" 2>> "$operation_dir/detail.log"
@@ -610,7 +694,7 @@ check_candidate() {
 
 doctor_candidate() {
 	local candidate="$1" gateway owner_pid
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	gateway="$(configuration_uci -q get spike.main.gateway_enabled || echo 0)"
 	set -- doctor -f "$candidate" --json
 	if bool_true "$gateway"; then
 		set -- "$@" --gateway
@@ -624,21 +708,21 @@ doctor_candidate() {
 
 capture_plan_candidate() {
 	local candidate="$1" capture gateway iface cidr port
-	capture="$(uci -q get spike.main.capture || echo none)"
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
+	capture="$(configuration_uci -q get spike.main.capture || echo none)"
+	gateway="$(configuration_uci -q get spike.main.gateway_enabled || echo 0)"
 	case "$capture" in
 	tun)
 		"$SPIKE_CTL" capture-plan -f "$candidate" --json \
 			> "$operation_dir/capture-plan.json" 2>> "$operation_dir/detail.log"
 		;;
 	tproxy)
-		port="$(uci -q get spike.main.tproxy_port || echo 6154)"
+		port="$(configuration_uci -q get spike.main.tproxy_port || echo 6154)"
 		set -- tproxy-plan -f "$candidate" --port "$port" --json
 		if bool_true "$gateway"; then
-			for iface in $(uci -q get spike.main.gateway_interface || true); do
+			for iface in $(configuration_uci -q get spike.main.gateway_interface || true); do
 				set -- "$@" --gateway-interface "$iface"
 			done
-			for cidr in $(uci -q get spike.main.gateway_client_cidr || true); do
+			for cidr in $(configuration_uci -q get spike.main.gateway_client_cidr || true); do
 				set -- "$@" --gateway-client-cidr "$cidr"
 			done
 		fi
@@ -1065,15 +1149,16 @@ load_active_state() {
 }
 
 save_active_state() (
-	local fingerprint="$1" source_fingerprint stage
+	local fingerprint="$1" source_fingerprint stage input="${CONFIGURATION_INPUT:-$SPIKE_CONFIG}"
 	umask 077
-	source_fingerprint="$(profile_source_fingerprint)" || return 1
+	source_fingerprint="$CONFIGURATION_SOURCE_FINGERPRINT"
+	[ -n "$source_fingerprint" ] || source_fingerprint="$(profile_source_fingerprint)" || return 1
 	mkdir -p "$SPIKE_STATE" || return 1
 	stage="$(mktemp -d "$SPIKE_STATE/.active.XXXXXX")" || return 1
 	trap 'rm -rf "$stage"' EXIT
 	trap 'exit 1' INT TERM HUP
 	chmod 0700 "$stage" || return 1
-	cp "$SPIKE_CONFIG" "$stage/active.uci" || return 1
+	cp "$input" "$stage/active.uci" || return 1
 	set -- active.uci active.fingerprint active.source.fingerprint
 	if [ -f "$EFFECTIVE_PROFILE" ]; then
 		cp "$EFFECTIVE_PROFILE" "$stage/active.effective.conf" || return 1
@@ -1257,7 +1342,7 @@ prepare_configuration_recovery() (
 	printf '%s\n' "$was_running" > "$stage/was-running" || return 1
 	printf '%s\n' "$SPIKE_ETC" > "$stage/profile-root" || return 1
 	printf '%s\n' "$SPIKE_CONFIG" > "$stage/config-path" || return 1
-	printf '%s\n' 1 > "$stage/version" || return 1
+	printf '%s\n' 2 > "$stage/version" || return 1
 	mv "$stage" "$CONFIGURATION_RECOVERY" || return 1
 )
 
@@ -1295,7 +1380,7 @@ validate_configuration_recovery() {
 	for key in version operation-id action started-at was-running profile-root config-path active-identity baseline-identity; do
 		[ -f "$CONFIGURATION_RECOVERY/$key" ] && [ ! -L "$CONFIGURATION_RECOVERY/$key" ] || return 1
 	done
-	[ "$(cat "$CONFIGURATION_RECOVERY/version")" = 1 ] || return 1
+	configuration_recovery_version "$CONFIGURATION_RECOVERY" >/dev/null || return 1
 	[ "$(cat "$CONFIGURATION_RECOVERY/profile-root")" = "$SPIKE_ETC" ] || return 1
 	[ "$(cat "$CONFIGURATION_RECOVERY/config-path")" = "$SPIKE_CONFIG" ] || return 1
 	source="$(cat "$CONFIGURATION_RECOVERY/operation-id")" || return 1
@@ -1390,7 +1475,7 @@ cleanup_configuration_recovery() {
 			operation_id="$source"
 			operation_action="$(cat "$CONFIGURATION_RECOVERY/action")" || return 1
 			operation_started="$(cat "$CONFIGURATION_RECOVERY/started-at")" || return 1
-			value="$(render_operation_state rolled_back failed "The previous configuration was restored" recover "$(current_epoch)")" || return 1
+			value="$(render_operation_state rolled_back failed "The previous runtime configuration was restored" recover "$(current_epoch)")" || return 1
 			publish_configuration_status "$value" || return 1
 		fi
 	elif [ -e "$CONFIGURATION_RECOVERY/mutation-intent" ]; then
@@ -1422,7 +1507,7 @@ run_configuration_recover() {
 		case "$(cat "$CONFIGURATION_RECOVERY/action")" in
 		start|stop) revert_enabled_delta || return 1 ;;
 		esac
-		"$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
+		SPIKE_CANDIDATE_UCI="$ACTIVE_UCI" "$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
 		if [ -e "$CONFIGURATION_RECOVERY/runtime-intent" ]; then
 			runtime=1
 			if [ "$(cat "$CONFIGURATION_RECOVERY/was-running")" = 1 ]; then
@@ -1433,7 +1518,7 @@ run_configuration_recover() {
 				wait_stopped 20 || return 1
 			fi
 		fi
-		mark_configuration_settled committed succeeded "The previous configuration was restored" recover || return 1
+		mark_configuration_settled committed succeeded "The previous runtime configuration was restored" recover || return 1
 	fi
 	write_state committed succeeded "Configuration recovery completed" "$([ "$runtime" = 1 ] && echo recover || echo none)" || return 1
 	operation_finished=1
@@ -1470,7 +1555,7 @@ restore_active_files_locked() (
 		collect_client_policy_versions "$ACTIVE_EFFECTIVE" "$1" || return 1
 	fi
 	restore_client_policy_module "$(dirname "$ACTIVE_UCI")/active.client-policy.sgmodule" "$1" || return 1
-	mv "$tmp" "$SPIKE_CONFIG" || return 1
+	restore_saved_configuration "$tmp" || return 1
 	if [ -f "$ACTIVE_EFFECTIVE" ]; then
 		mv "$effective_tmp" "$EFFECTIVE_PROFILE" || return 1
 	else
@@ -1510,6 +1595,7 @@ profile_recovery_restored() {
 
 validate_profile_recovery_markers() {
 	local source="$1" marker
+	configuration_recovery_version "$PROFILE_RECOVERY" >/dev/null || return 1
 	for marker in mutation-intent committed restored; do
 		if [ -e "$PROFILE_RECOVERY/$marker" ] || [ -L "$PROFILE_RECOVERY/$marker" ]; then
 			case "$marker" in
@@ -1553,7 +1639,7 @@ prepare_profile_recovery() (
 	[ ! -e "$PROFILE_RECOVERY" ] && [ ! -L "$PROFILE_RECOVERY" ] || return 1
 	if [ "$operation_action" = profile-delete ]; then runtime=0; fi
 	if [ "$operation_action" = profile-write ]; then
-		active="$(uci -q get spike.main.profile || echo example.conf)"
+		active="$(configuration_uci -q get spike.main.profile || echo example.conf)"
 		[ "$active" = "$name" ] || runtime=0
 	fi
 	if is_running; then running=1; fi
@@ -1568,10 +1654,15 @@ prepare_profile_recovery() (
 	fi
 	printf '%s\n' "$operation_id" > "$stage/operation-id" || return 1
 	printf '%s\n' "$name" > "$stage/profile-name" || return 1
+	printf '%s\n' 2 > "$stage/version" || return 1
 	printf '%s\n' "$SPIKE_ETC/profiles" > "$stage/profile-root" || return 1
 	printf '%s\n' "$profile_existed" > "$stage/had-profile" || return 1
 	printf '%s\n' "$runtime" > "$stage/runtime" || return 1
 	printf '%s\n' "$running" > "$stage/was-running" || return 1
+	if [ -n "$CONFIGURATION_INPUT" ]; then
+		cp "$CONFIGURATION_INPUT" "$stage/candidate.uci" || return 1
+		chmod 0600 "$stage/candidate.uci" || return 1
+	fi
 	mv "$stage" "$PROFILE_RECOVERY" || return 1
 )
 
@@ -1838,7 +1929,7 @@ run_profile_write() {
 	chmod 0640 "$tmp" || return 1
 	begin_profile_change || return 1
 	mv "$tmp" "$profile_target" || return 1
-	active="$(uci -q get spike.main.profile || echo example.conf)"
+	active="$(configuration_uci -q get spike.main.profile || echo example.conf)"
 	if [ "$active" != "$name" ]; then
 		mark_profile_recovery committed || return 1
 		write_state "committed" "succeeded" "Profile was saved without changing the active runtime" "none" || return 1
@@ -1850,7 +1941,7 @@ run_profile_write() {
 
 run_profile_delete() {
 	local name="$1" active
-	active="$(uci -q get spike.main.profile || echo example.conf)"
+	active="$(configuration_uci -q get spike.main.profile || echo example.conf)"
 	if [ "$active" = "$name" ]; then
 		write_state "failed" "failed" "The active Profile cannot be deleted" "none"
 		operation_finished=1
@@ -1883,11 +1974,11 @@ rollback() {
 	fi
 	restore_profile_target || files_restored=0
 	[ "$files_restored" -eq 1 ] || return 1
-	"$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
+	SPIKE_CANDIDATE_UCI="$ACTIVE_UCI" "$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1 || return 1
 	case "$runtime_change_kind" in
 	restart|start|stop)
 		if [ "$was_running" -eq 1 ]; then
-			"$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
+			SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart >> "$operation_dir/detail.log" 2>&1 || return 1
 			wait_ready "$(ready_timeout)" || return 1
 		else
 			"$SPIKE_INIT" stop >> "$operation_dir/detail.log" 2>&1 || return 1
@@ -1906,13 +1997,13 @@ rollback() {
 	esac
 	if profile_recovery_owned; then mark_profile_recovery restored || return 1; fi
 	if configuration_recovery_owned; then
-		mark_configuration_settled rolled_back failed "The previous configuration was restored" "$runtime_change_kind" || return 1
+		mark_configuration_settled rolled_back failed "The previous runtime configuration was restored" "$runtime_change_kind" || return 1
 	fi
 }
 
 run_subscription() {
 	local section="$1" name safe_name result stage="$operation_dir/subscription-stage"
-	name="$(uci -q get "spike.$section.name" || echo "$section")"
+	name="$(configuration_uci -q get "spike.$section.name" || echo "$section")"
 	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
 	[ -n "$safe_name" ] || safe_name="$section"
 	backup_profile_target "$SPIKE_ETC/profiles/$safe_name.conf" || return 1
@@ -1920,7 +2011,7 @@ run_subscription() {
 	write_state downloading running "Downloading and validating the subscription" || return 1
 	if ! SPIKE_APPLY_MANAGED=1 SPIKE_SUBSCRIPTION_STAGE="$stage" PROFILE_DIR="$SPIKE_ETC/profiles" \
 		SUBSCRIPTION_STATE_ROOT="${SPIKE_STATE%/control}/subscriptions" SPIKE_CTL="$SPIKE_CTL" \
-		"$SPIKE_ETC/scripts/update-subscription.sh" "$section" >> "$operation_dir/detail.log" 2>&1; then
+		SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT" "$SPIKE_ETC/scripts/update-subscription.sh" "$section" >> "$operation_dir/detail.log" 2>&1; then
 		record_subscription_failure "$section" download_failed || true
 		write_state failed failed "Subscription download failed; the previous Profile and cache were retained" none || return 1
 		operation_finished=1
@@ -2201,7 +2292,7 @@ finish_subscription_operation() {
 
 run_subscription_rollback() {
 	local section="$1" name safe_name state previous
-	name="$(uci -q get "spike.$section.name" || echo "$section")"
+	name="$(configuration_uci -q get "spike.$section.name" || echo "$section")"
 	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
 	[ -n "$safe_name" ] || safe_name="$section"
 	state="${SPIKE_STATE%/control}/subscriptions/$section"
@@ -2773,7 +2864,7 @@ run_capture_recover() {
 fail_operation() {
 	local message="$1"
 	if rollback; then
-		write_state "rolled_back" "failed" "$message; the previous configuration was restored" "$runtime_change_kind"
+		write_state "rolled_back" "failed" "$message; the previous runtime configuration was restored" "$runtime_change_kind"
 	else
 		write_state "rollback_failed" "failed" "$message; automatic rollback failed" "$runtime_change_kind"
 	fi
@@ -2852,16 +2943,28 @@ run_operation() {
 		enabled_delta_pending=0
 		;;
 	esac
-	desired_enabled="$(uci -q get spike.main.enabled || echo 0)"
+	if ! freeze_configuration_input; then
+		fail_operation "Freezing the candidate configuration failed"
+		return 1
+	fi
+	CONFIGURATION_SOURCE_FINGERPRINT="$(profile_source_fingerprint)" || {
+		fail_operation "Reading candidate source identity failed"
+		return 1
+	}
+	desired_enabled="$(configuration_uci -q get spike.main.enabled || echo 0)"
 	if [ "$requested" != "stop" ] && bool_true "$desired_enabled"; then
 		validate_candidate "$candidate" || {
 			fail_operation "Candidate validation failed"
 			return
 		}
 	fi
-	if [ ! -f "$ACTIVE_UCI" ] || ! cmp -s "$SPIKE_CONFIG" "$ACTIVE_UCI"; then
+	if [ "$(profile_source_fingerprint)" != "$CONFIGURATION_SOURCE_FINGERPRINT" ]; then
+		fail_operation "Profile sources changed during candidate preparation"
+		return 1
+	fi
+	if [ ! -f "$ACTIVE_UCI" ] || ! cmp -s "$CONFIGURATION_INPUT" "$ACTIVE_UCI"; then
 		write_state "syncing_subscriptions" "running" "Synchronizing subscription schedules"
-		if ! "$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1; then
+		if ! SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT" "$SPIKE_INIT" sync_subscriptions >> "$operation_dir/detail.log" 2>&1; then
 			fail_operation "Subscription schedule validation failed"
 			return
 		fi
@@ -2905,7 +3008,7 @@ run_operation() {
 			return 1
 		}
 		write_state "restarting" "running" "Starting Spike with the candidate configuration" "start"
-		SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+		start_candidate_runtime >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be started"
 			return
 		}
@@ -2942,7 +3045,7 @@ run_operation() {
 			return
 		}
 		write_state "restarting" "running" "Starting Spike with the candidate configuration" "restart"
-		SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+		start_candidate_runtime >> "$operation_dir/detail.log" 2>&1 || {
 			fail_operation "Spike could not be started"
 			return
 		}
@@ -2993,7 +3096,7 @@ run_operation() {
 				return
 			}
 			write_state "restarting" "running" "Runtime changes require a restart" "restart"
-			SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start >> "$operation_dir/detail.log" 2>&1 || {
+			start_candidate_runtime >> "$operation_dir/detail.log" 2>&1 || {
 				fail_operation "Spike could not restart"
 				return
 			}
@@ -3181,6 +3284,15 @@ worker_main() {
 		finish_subscription_finalization
 		return
 	fi
+	case "$operation_action" in
+	subscription|subscription-rollback|profile-write|profile-delete)
+		if ! freeze_configuration_input; then
+			write_state failed failed "Preparing the candidate configuration failed; no runtime transition was started" none || return 1
+			operation_finished=1
+			return 1
+		fi
+		;;
+	esac
 	if [ "$operation_action" = "subscription" ]; then
 		run_subscription "$argument"
 	elif [ "$operation_action" = "subscription-rollback" ]; then

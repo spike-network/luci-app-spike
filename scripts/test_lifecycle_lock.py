@@ -232,6 +232,7 @@ echo incorrectly-claimed
         self.assertEqual(other.read_text(), "unchanged")
 
     def test_actual_submit_transfers_lease_to_worker(self):
+        (self.root / "config").write_text("config spike 'main'\n option profile 'example.conf'\n")
         executable = self.root / "spike-apply"
         executable.write_text(SOURCE.read_text())
         executable.chmod(0o755)
@@ -265,6 +266,33 @@ echo incorrectly-claimed
             if code != 0:
                 break
             time.sleep(0.02)
+        self.assert_admitted()
+
+    def test_missing_candidate_configuration_fails_explicitly_and_releases_lease(self):
+        executable = self.root / "spike-apply"
+        executable.write_text(SOURCE.read_text())
+        executable.chmod(0o755)
+        child = subprocess.Popen(
+            [str(executable), "submit", "profile-delete", "fixture.conf"],
+            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=True,
+        )
+        self.children.append(child)
+        out, err = child.communicate(timeout=5)
+        self.assertEqual(child.returncode, 0, err)
+        receipt = json.loads(out)
+        self.assertTrue(receipt["ok"])
+        directory = self.root / "run/operations" / receipt["operation_id"]
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            state = json.loads((directory / "state.json").read_text())
+            if state["result"] == "failed" and not (self.root / "run/lock").exists():
+                break
+            time.sleep(0.02)
+        self.assertEqual((state["phase"], state["result"]), ("failed", "failed"))
+        self.assertIn("Preparing the candidate configuration failed", state["message"])
+        self.assertEqual(state["action_taken"], "none")
+        self.assertFalse((directory / "candidate-config").exists())
         self.assert_admitted()
 
 

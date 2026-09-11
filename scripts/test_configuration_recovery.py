@@ -64,8 +64,8 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         self.assertTrue(self.journal.is_dir())
         self.assertEqual((self.journal / "baseline/active.uci").read_text(), "config-old\n")
 
-    def assert_restored(self, running="1"):
-        self.assertEqual((self.root / "config").read_text(), "config-old\n")
+    def assert_restored(self, running="1", saved="config-new\n"):
+        self.assertEqual((self.root / "config").read_text(), saved)
         self.assertEqual((self.root / "etc/effective.conf").read_text(), "effective-old\n")
         self.assertEqual((self.root / "running").read_text().strip(), running)
         if running == "1":
@@ -95,6 +95,24 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 self.assertTrue(json.loads(result.stdout)["recovery_required"])
                 self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
         self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
+
+    def test_recovery_preserves_options_saved_after_the_worker_crashed(self):
+        self.crash()
+        (self.root / "config").write_text("newer-saved-options\n")
+        result = self.recover()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_restored(saved="newer-saved-options\n")
+
+    def test_legacy_recovery_keeps_saved_file_restoration_and_rename_failure_visible(self):
+        self.crash()
+        (self.journal / "version").write_text("1\n")
+        (self.journal / "candidate.uci").unlink()
+        result = self.recover(fault="config-restore-rename")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.journal.exists())
+        result = self.recover("3000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_restored(saved="config-old\n")
 
     def test_committed_snapshot_is_not_rolled_back(self):
         self.crash("snapshot-kill")
@@ -126,7 +144,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         self.assert_restored("0")
 
     def test_failed_recovery_retains_journal_for_retry(self):
-        for fault in ("config-restore-copy", "config-restore-mode", "config-restore-rename",
+        for fault in ("config-restore-copy", "config-restore-mode",
                       "config-restart", "config-readiness"):
             with self.subTest(fault=fault):
                 self.prepare()
@@ -169,7 +187,8 @@ class ConfigurationRecoveryTests(unittest.TestCase):
     def test_corrupt_or_foreign_journal_fails_without_mutating(self):
         for field, value in (("baseline/active.uci", "corrupt"), ("action", "core-install"),
                              ("started-at", "1:2"), ("operation-id", "../outside"),
-                             ("profile-root", "/invalid"), ("mutation-intent", "3000")):
+                             ("profile-root", "/invalid"), ("mutation-intent", "3000"),
+                             ("version", "99")):
             with self.subTest(field=field):
                 self.prepare()
                 self.crash()
