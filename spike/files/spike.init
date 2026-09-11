@@ -7,6 +7,7 @@ USE_PROCD=1
 PROG="/usr/bin/spike"
 SPIKE_GATEWAY_GUARD="/usr/libexec/spike-gateway-guard"
 SPIKE_APPLY="${SPIKE_APPLY:-/usr/libexec/spike-apply}"
+SPIKE_RUNTIME_CONTEXT="${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}"
 CONF="spike"
 
 SPIKE_ETC="/etc/spike"
@@ -237,7 +238,7 @@ prepare_run_profile() {
 	case "$capture" in
 	tun|tproxy)
 		inject_dns=1
-		dns_mode="$(uci -q get spike.main.dns_mode 2>/dev/null || echo profile)"
+		config_get dns_mode main dns_mode profile
 		case "$dns_mode" in
 		profile|fake-ip|redir-host) ;;
 		*) dns_mode=profile ;;
@@ -431,14 +432,22 @@ start_service() {
 		log "missing executable $PROG"
 		return 1
 	fi
+	# shellcheck disable=SC1090
+	. "$SPIKE_RUNTIME_CONTEXT" || return 1
+	if ! runtime_client_supported "$PROG"; then
+		cleanup_applied_state
+		log "Core lacks managed local client configuration support"
+		return 1
+	fi
 
-	local profile listen mixed_port http_port socks_port api_port
+	local profile listen mixed_port http_port socks_port api_port enabled runtime_generation
 	local wifi_access wifi_http_port proxy_auth
 	local log_format log_level capture tun_name tun_mtu tun_auto_route
 	local tproxy_port tproxy_mode gateway_enabled gateway_interface
 	local ensure_fwd disable_skip_proxy check_profile compat_strict
 
 	config_get profile "main" "profile" "example.conf"
+	config_get_bool enabled "main" "enabled" 0
 	config_get listen "main" "listen"
 	config_get mixed_port "main" "mixed_port"
 	config_get http_port "main" "http_port"
@@ -496,6 +505,11 @@ start_service() {
 	if [ "$capture" != "none" ] && [ "$gateway_enabled" = 1 ] && [ "$ensure_fwd" = 1 ]; then
 		ensure_forwarding 1
 	fi
+	runtime_generation="$(SPIKE_RUNTIME_DIR="$RUNTIME_DIR" runtime_context_publish \
+		"$enabled" "$gateway_enabled" "$capture" "$tun_name" "$gateway_interface")" || {
+		log "failed to publish startup gateway context"
+		return 1
+	}
 
 	procd_open_instance spike
 	procd_set_param command "$PROG"
@@ -505,6 +519,8 @@ start_service() {
 	procd_append_param command run
 	procd_append_param command --file "$run_file"
 	procd_append_param command --api-socket
+	procd_append_param command --api-client-config
+	procd_append_param command --api-client-generation "$runtime_generation"
 	append_if_set "$listen" --listen "$listen"
 	append_if_set "$mixed_port" --mixed-port "$mixed_port"
 	append_if_set "$http_port" --http-port "$http_port"
@@ -570,7 +586,7 @@ start_service() {
 	procd_close_instance
 
 	procd_open_instance "gateway-guard"
-	procd_set_param command "$SPIKE_GATEWAY_GUARD"
+	procd_set_param command "$SPIKE_GATEWAY_GUARD" "$runtime_generation"
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1

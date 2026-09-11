@@ -9,9 +9,10 @@ METHOD="${1:-}"
 PATH_INFO="${2:-}"
 BODY="${3-}"
 
-SOCK="${SPIKE_SOCKET:-/run/spike/control.sock}"
-TCP_URL="${SPIKE_API_URL:-http://127.0.0.1:6153}"
+SOCK="${SPIKE_SOCKET:-}"
+TCP_URL="${SPIKE_API_URL:-}"
 TIMEOUT="${SPIKE_API_TIMEOUT:-15}"
+NAMESPACE=""
 
 case "$METHOD" in
 GET|POST|PUT|DELETE) ;;
@@ -35,58 +36,62 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 CURL_ARGS="-sS --max-time $TIMEOUT -X $METHOD -H Accept:application/json -H Spike-Control-Api-Version:1"
-if [ -z "${SPIKE_API_BEARER+x}" ] && [ -f /etc/spike/effective.conf ]; then
-	SPIKE_API_BEARER="$(awk -F= '
-		BEGIN { IGNORECASE = 1 }
-		$1 ~ /^[ \t]*http-api[ \t]*$/ {
-			val = $2
-			sub(/^[ \t]+/, "", val)
-			sub(/[ \t]+$/, "", val)
-			n = index(val, "@")
-			if (n > 1) {
-				http_api = substr(val, 1, n - 1)
-			}
-		}
-		$1 ~ /^[ \t]*external-controller-access[ \t]*$/ {
-			val = $2
-			sub(/^[ \t]+/, "", val)
-			sub(/[ \t]+$/, "", val)
-			n = index(val, "@")
-			if (n > 1) {
-				ext = substr(val, 1, n - 1)
-			}
-		}
-		END {
-			if (http_api != "")
-				print http_api
-			else if (ext != "")
-				print ext
-		}
-	' /etc/spike/effective.conf || true)"
+case "$TIMEOUT" in *[!0-9]*|0|"") echo '{"ok":false,"error":"invalid request timeout"}' >&2; exit 2 ;; esac
+
+load_managed_connection() {
+	# shellcheck disable=SC1090
+	. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}" || return 1
+	runtime_client_load "${SPIKE_RUNTIME_GENERATION:-}" "${SPIKE_RUNTIME_NAMESPACE:-}" || return 1
+	SOCK="$RUNTIME_SOCKET"
+	NAMESPACE="$RUNTIME_NAMESPACE"
+	SPIKE_API_BEARER="$RUNTIME_BEARER"
+}
+
+if [ -z "$SOCK" ] && [ -z "$TCP_URL" ]; then
+	if ! load_managed_connection; then
+		echo '{"ok":false,"error":"managed runtime connection is unavailable or has changed"}' >&2
+		exit 1
+	fi
+elif [ -n "${SPIKE_RUNTIME_NAMESPACE:-}" ]; then
+	echo '{"ok":false,"error":"runtime precondition requires a managed connection"}' >&2
+	exit 1
+fi
+
+# Authentication goes through a descriptor, not process arguments or log output.
+AUTH_HEADER=""
+if [ -n "${SPIKE_API_BEARER:-}" ]; then
+	case "$SPIKE_API_BEARER" in
+	*'
+'*) echo '{"ok":false,"error":"invalid authentication header"}' >&2; exit 2 ;;
+	esac
+	if printf '%s' "$SPIKE_API_BEARER" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+		echo '{"ok":false,"error":"invalid authentication header"}' >&2
+		exit 2
+	fi
+	AUTH_HEADER="Authorization: Bearer $SPIKE_API_BEARER"
 fi
 if [ -n "$BODY" ]; then
 	CURL_ARGS="$CURL_ARGS -H Content-Type:application/json --data-binary @-"
 fi
 
-run_curl() {
+curl_request() {
 	# shellcheck disable=SC2086
-	if [ -n "${SPIKE_API_BEARER:-}" ]; then
-		if [ -n "$BODY" ]; then
-			printf '%s' "$BODY" | curl $CURL_ARGS -H "Authorization: Bearer ${SPIKE_API_BEARER}" "$@"
-		else
-			curl $CURL_ARGS -H "Authorization: Bearer ${SPIKE_API_BEARER}" "$@"
-		fi
-	elif [ -n "$BODY" ]; then
-		printf '%s' "$BODY" | curl $CURL_ARGS "$@"
+	curl $CURL_ARGS --noproxy '*' -H "@${SPIKE_API_FD_DIRECTORY:-/proc/self/fd}/3" \
+		-H "Spike-Control-Runtime-Namespace:$NAMESPACE" "$@" 3<<EOF
+$AUTH_HEADER
+EOF
+}
+
+run_curl() {
+	if [ -n "$BODY" ]; then
+		printf '%s' "$BODY" | curl_request "$@"
 	else
-		curl $CURL_ARGS "$@"
+		curl_request "$@"
 	fi
 }
 
-if [ -S "$SOCK" ]; then
-	if run_curl --unix-socket "$SOCK" "http://localhost$PATH_INFO"; then
-		exit 0
-	fi
+if [ -n "$SOCK" ]; then
+	run_curl --unix-socket "$SOCK" "http://localhost$PATH_INFO"
+else
+	run_curl "$TCP_URL$PATH_INFO"
 fi
-
-run_curl "$TCP_URL$PATH_INFO"

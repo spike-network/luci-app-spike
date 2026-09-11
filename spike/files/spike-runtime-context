@@ -1,0 +1,144 @@
+#!/bin/sh
+# Private startup inputs shared by the service and its gateway consumers.
+
+runtime_context_path() {
+	printf '%s/service-context.json\n' "${SPIKE_RUNTIME_DIR:-/run/spike}"
+}
+
+runtime_client_supported() {
+	local info
+	info="$("$1" api-info 2>/dev/null)" || return 1
+	[ "$(jsonfilter -s "$info" -e '@.features.local_client_config')" = 1 ] \
+		&& [ "$(jsonfilter -s "$info" -e '@.features.runtime_precondition')" = 1 ]
+}
+
+runtime_context_lock_matches() {
+	[ ! -L "$1" ] && [ "$1" -ef /proc/self/fd/4 ]
+}
+
+runtime_context_load() {
+	local expected="${1:-}" file document size
+	file="${2:-$(runtime_context_path)}" || return 1
+	[ ! -L "$file" ] && [ -f "$file" ] || return 1
+	document="$(head -c 65537 "$file")" || return 1
+	size="$(printf '%s' "$document" | wc -c)" || return 1
+	[ "$size" -le 65536 ] || return 1
+	[ "$(jsonfilter -s "$document" -e '@.version')" = 1 ] || return 1
+	RUNTIME_GENERATION="$(jsonfilter -s "$document" -e '@.generation')" || return 1
+	case "$RUNTIME_GENERATION" in
+	""|*[!a-zA-Z0-9-]*) return 1 ;;
+	esac
+	[ -z "$expected" ] || [ "$RUNTIME_GENERATION" = "$expected" ] || return 1
+	RUNTIME_ENABLED="$(jsonfilter -s "$document" -e '@.enabled')" || return 1
+	RUNTIME_GATEWAY_ENABLED="$(jsonfilter -s "$document" -e '@.gateway_enabled')" || return 1
+	RUNTIME_CAPTURE="$(jsonfilter -s "$document" -e '@.capture')" || return 1
+	RUNTIME_TUN_NAME="$(jsonfilter -s "$document" -e '@.tun_name')" || return 1
+	RUNTIME_GATEWAY_INTERFACE="$(jsonfilter -s "$document" -e '@.gateway_interface')" || return 1
+	case "$RUNTIME_ENABLED:$RUNTIME_GATEWAY_ENABLED" in
+	0:0|0:1|1:0|1:1) ;;
+	*) return 1 ;;
+	esac
+	case "$RUNTIME_CAPTURE" in none|tun|tproxy) ;; *) return 1 ;; esac
+	[ -n "$RUNTIME_TUN_NAME" ] && [ -n "$RUNTIME_GATEWAY_INTERFACE" ]
+}
+
+runtime_client_metadata() {
+	stat -c '%a:%u:%h' "$1"
+}
+
+runtime_client_load() {
+	local directory="${SPIKE_RUNTIME_DIR:-/run/spike}" file document size owner expected_namespace="${2:-}"
+	RUNTIME_NAMESPACE="" RUNTIME_SOCKET="" RUNTIME_BEARER=""
+	runtime_context_load "${1:-}" || return 1
+	file="$directory/control.sock.client.json"
+	[ ! -L "$file" ] && [ -f "$file" ] || return 1
+	owner="$(runtime_client_metadata "$file")" || return 1
+	[ "$owner" = "600:$(id -u):1" ] || return 1
+	document="$(head -c 65537 "$file")" || return 1
+	size="$(printf '%s' "$document" | wc -c)" || return 1
+	[ "$size" -le 65536 ] || return 1
+	[ "$(jsonfilter -s "$document" -e '@.format')" = spike-local-control-client ] || return 1
+	[ "$(jsonfilter -s "$document" -e '@.schema_version')" = 1 ] || return 1
+	[ "$(jsonfilter -s "$document" -e '@.startup_generation')" = "$RUNTIME_GENERATION" ] || return 1
+	RUNTIME_SOCKET="$(jsonfilter -s "$document" -e '@.socket')" || return 1
+	[ "$RUNTIME_SOCKET" = "$directory/control.sock" ] || return 1
+	RUNTIME_NAMESPACE="$(jsonfilter -s "$document" -e '@.event_namespace')" || return 1
+	case "$RUNTIME_NAMESPACE" in ""|*[!a-zA-Z0-9_.-]*) return 1 ;; esac
+	[ "${#RUNTIME_NAMESPACE}" -le 128 ] || return 1
+	[ -z "$expected_namespace" ] || [ "$RUNTIME_NAMESPACE" = "$expected_namespace" ] || return 1
+	RUNTIME_BEARER="$(jsonfilter -s "$document" -e '@.bearer' 2>/dev/null || true)"
+}
+
+with_runtime_context_lock() (
+	local directory="${SPIKE_RUNTIME_DIR:-/run/spike}" lock result=0
+	lock="$directory/service-context.lock"
+	[ -d "$directory" ] && [ ! -L "$directory" ] || return 1
+	# fw4 reload may synchronously invoke this include again. Reuse only the
+	# inherited descriptor for this exact context, without unlocking its owner.
+	if [ "${SPIKE_RUNTIME_LOCK_PATH:-}" = "$lock" ] \
+		&& runtime_context_lock_matches "$lock"; then
+		"$@"
+		return $?
+	fi
+	[ ! -L "$lock" ] || return 1
+	if [ ! -e "$lock" ]; then
+		# Never replace a missing lock belonging to an already published context.
+		[ ! -e "$directory/service-context.json" ] || return 1
+		(umask 077; set -C; : > "$lock") 2>/dev/null || [ -f "$lock" ] || return 1
+	fi
+	[ -f "$lock" ] && [ ! -L "$lock" ] || return 1
+	exec 4>>"$lock" || return 1
+	flock -w 10 4 || return 1
+	trap 'flock -u 4 2>/dev/null || true' EXIT
+	runtime_context_lock_matches "$lock" || return 1
+	export SPIKE_RUNTIME_LOCK_PATH="$lock"
+	"$@" || result=$?
+	flock -u 4 || result=1
+	trap - EXIT
+	return "$result"
+)
+
+runtime_context_publish_locked() (
+	local file pending generation
+	file="$(runtime_context_path)" || return 1
+	pending="$file.pending"
+	[ ! -L "$file" ] && { [ ! -e "$file" ] || [ -f "$file" ]; } || return 1
+	[ ! -L "$pending" ] && { [ ! -e "$pending" ] || [ -f "$pending" ]; } || return 1
+	generation="$(cat "${SPIKE_UUID_FILE:-/proc/sys/kernel/random/uuid}")" || return 1
+	case "$generation" in ""|*[!a-zA-Z0-9-]*) return 1 ;; esac
+	if [ -e "$file" ]; then
+		runtime_context_load || return 1
+		[ "$RUNTIME_GENERATION" != "$generation" ] || return 1
+	fi
+	trap 'rm -f "$pending"' EXIT
+	# jshn uses optional shell variables; keep its state private to this subshell.
+	set +u
+	# shellcheck disable=SC1090
+	. "${SPIKE_JSHN:-/usr/share/libubox/jshn.sh}" || return 1
+	json_init
+	json_add_int version 1
+	json_add_string generation "$generation"
+	json_add_string enabled "$1"
+	json_add_string gateway_enabled "$2"
+	json_add_string capture "$3"
+	json_add_string tun_name "$4"
+	json_add_string gateway_interface "$5"
+	(umask 077; json_dump > "$pending") || return 1
+	chmod 0600 "$pending" || return 1
+	runtime_context_load "$generation" "$pending" || return 1
+	mv "$pending" "$file" || return 1
+	printf '%s\n' "$generation"
+)
+
+runtime_context_publish() {
+	[ "$#" -eq 5 ] || return 1
+	case "$1:$2" in 0:0|0:1|1:0|1:1) ;; *) return 1 ;; esac
+	case "$3" in none|tun|tproxy) ;; *) return 1 ;; esac
+	[ -n "$4" ] && [ -n "$5" ] || return 1
+	with_runtime_context_lock runtime_context_publish_locked "$@"
+}
+
+runtime_context_gateway_enabled() {
+	[ "$RUNTIME_ENABLED" = 1 ] && [ "$RUNTIME_GATEWAY_ENABLED" = 1 ] \
+		&& { [ "$RUNTIME_CAPTURE" = tun ] || [ "$RUNTIME_CAPTURE" = tproxy ]; }
+}

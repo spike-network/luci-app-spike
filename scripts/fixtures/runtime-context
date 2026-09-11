@@ -1,0 +1,21 @@
+#!/bin/sh
+# Load production functions, adapting Linux /proc fd identity for local tests.
+
+# shellcheck disable=SC1090
+. "$SPIKE_TEST_ROOT/spike/files/spike-runtime-context"
+
+runtime_context_lock_matches() {
+	python3 -c 'import os, sys
+path = sys.argv[1]
+named = os.stat(path, follow_symlinks=False)
+opened = os.fstat(4)
+sys.exit(0 if (named.st_dev, named.st_ino) == (opened.st_dev, opened.st_ino) else 1)
+' "$1"
+}
+
+runtime_client_metadata() {
+	python3 -c 'import os, sys
+st = os.stat(sys.argv[1], follow_symlinks=False)
+print(f"{st.st_mode & 0o777:o}:{st.st_uid}:{st.st_nlink}")
+' "$1"
+}

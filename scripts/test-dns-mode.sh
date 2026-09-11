@@ -11,9 +11,13 @@ config_list_foreach() { :; }
 config_foreach() { :; }
 uci() {
 	case "$*" in
-	*spike.main.dns_mode*) printf '%s\n' "${DNS_MODE:-profile}" ;;
+	*spike.main.dns_mode*) printf '%s\n' "${DESIRED_DNS_MODE:-${DNS_MODE:-profile}}" ;;
 	*) return 1 ;;
 	esac
+}
+config_get() {
+	[ "$2.$3" = main.dns_mode ] || return 1
+	eval "$1=\${DNS_MODE:-profile}"
 }
 
 # shellcheck disable=SC1090
@@ -52,6 +56,13 @@ fi
 DNS_MODE=redir-host prepare_run_profile "$SOURCE" "mock-user:mock-pass" tproxy "$TMP/redir-host.conf" >/dev/null
 [ "$(grep -ci '^[[:space:]]*always-real-ip[[:space:]]*=' "$TMP/redir-host.conf")" -eq 1 ]
 grep -Fx 'always-real-ip = *' "$TMP/redir-host.conf" >/dev/null
+
+# A saved UCI edit must not override the configuration already loaded for startup.
+DNS_MODE=fake-ip DESIRED_DNS_MODE=redir-host prepare_run_profile "$SOURCE" "mock-user:mock-pass" tproxy "$TMP/frozen.conf" >/dev/null
+if grep -qi '^[[:space:]]*always-real-ip[[:space:]]*=' "$TMP/frozen.conf"; then
+	echo 'renderer consumed desired DNS mode instead of the loaded startup configuration' >&2
+	exit 1
+fi
 
 cmp "$SOURCE" "$TMP/source.before"
 

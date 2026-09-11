@@ -2,11 +2,26 @@
 
 set -eu
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 mkdir -p "$TMP/bin" "$TMP/runtime" "$TMP/log"
+export SPIKE_TEST_ROOT="$ROOT"
+export SPIKE_RUNTIME_CONTEXT="$ROOT/scripts/fixtures/runtime-context"
+printf '%s\n' '{"version":1,"generation":"fixture-one","enabled":"1","gateway_enabled":"1","capture":"tun","tun_name":"spike0","gateway_interface":"br-test"}' > "$TMP/runtime/service-context.json"
+: > "$TMP/runtime/service-context.lock"
+python3 - "$TMP/runtime" <<'PY'
+import json, os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+path = root / 'control.sock.client.json'
+path.write_text(json.dumps({
+    'format': 'spike-local-control-client', 'schema_version': 1,
+    'socket': str(root / 'control.sock'), 'process_id': os.getpid(),
+    'event_namespace': 'process-one', 'startup_generation': 'fixture-one', 'bearer': None,
+}))
+path.chmod(0o600)
+PY
 cat >"$TMP/bin/uci" <<'EOF'
 #!/bin/sh
 case "$*" in
@@ -16,14 +31,8 @@ case "$*" in
 *) exit 1 ;;
 esac
 EOF
-cat >"$TMP/bin/jsonfilter" <<'EOF'
-#!/bin/sh
-case "$*" in
-*'@.status'*) echo ready ;;
-*'@.ok'*) echo true ;;
-*) exit 1 ;;
-esac
-EOF
+cp "$ROOT/scripts/fixtures/jsonfilter" "$TMP/bin/jsonfilter"
+cp "$ROOT/scripts/fixtures/flock" "$TMP/bin/flock"
 cat >"$TMP/bin/logger" <<'EOF'
 #!/bin/sh
 exit 0
@@ -45,7 +54,7 @@ cat >"$TMP/spike" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_SPIKE_LOG"
 EOF
-chmod +x "$TMP/bin/uci" "$TMP/bin/jsonfilter" "$TMP/bin/logger" \
+chmod +x "$TMP/bin/uci" "$TMP/bin/jsonfilter" "$TMP/bin/flock" "$TMP/bin/logger" \
 	"$TMP/bin/pidof" "$TMP/spike-api" "$TMP/firewall" "$TMP/spike"
 touch "$TMP/effective.conf"
 
@@ -65,7 +74,7 @@ FAKE_SPIKE_LOG="$TMP/spike.log" \
 "$ROOT/spike/files/spike-gateway-guard"
 
 [ "$(cat "$TMP/firewall.log")" = apply ]
-[ "$(cat "$TMP/runtime/guard.ready")" = ready ]
+[ "$(cat "$TMP/runtime/guard.ready")" = 'fixture-one process-one' ]
 
 : >"$TMP/firewall.log"
 rm -f "$TMP/runtime/guard.ready"

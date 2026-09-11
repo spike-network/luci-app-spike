@@ -42,6 +42,8 @@ configuration_transaction_active=0
 enabled_delta_pending=0
 lifecycle_lock_held=0
 runtime_change_kind="none"
+operation_runtime_generation=""
+operation_runtime_namespace=""
 was_running=0
 profile_target=""
 profile_existed=0
@@ -63,13 +65,25 @@ bool_true() {
 }
 
 gateway_guard_ready() {
-	local capture gateway
-	capture="$(uci -q get spike.main.capture || echo none)"
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
-	if ! bool_true "$gateway" || { [ "$capture" != tun ] && [ "$capture" != tproxy ]; }; then
+	# shellcheck disable=SC1090
+	. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}" || return 1
+	SPIKE_RUNTIME_DIR="$SPIKE_RUNTIME" with_runtime_context_lock gateway_guard_ready_locked "$@"
+}
+
+gateway_guard_ready_locked() {
+	[ ! -e "${SPIKE_STOPPING_FILE:-$SPIKE_RUNTIME/service-stopping}" ] || return 1
+	runtime_client_load "${1:-}" "${2:-}" || return 1
+	if ! runtime_context_gateway_enabled; then
 		return 0
 	fi
-	[ -f "$GATEWAY_GUARD_READY" ] && [ "$(cat "$GATEWAY_GUARD_READY" 2>/dev/null)" = ready ]
+	[ ! -L "$GATEWAY_GUARD_READY" ] && [ -f "$GATEWAY_GUARD_READY" ] \
+		&& [ "$(head -c 512 "$GATEWAY_GUARD_READY" 2>/dev/null)" = "$RUNTIME_GENERATION $RUNTIME_NAMESPACE" ]
+}
+
+load_ready_connection() {
+	# shellcheck disable=SC1090
+	. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}" || return 1
+	SPIKE_RUNTIME_DIR="$SPIKE_RUNTIME" runtime_client_load
 }
 
 prepare_dirs() {
@@ -475,43 +489,25 @@ profile_source_fingerprint() {
 	printf '%s\n' "$digest"
 }
 
-read_api_bearer() {
-	local file="$1"
-	[ -f "$file" ] || return 0
-	awk -F= '
-		BEGIN { IGNORECASE = 1 }
-		$1 ~ /^[ \t]*http-api[ \t]*$/ {
-			value = $2
-			sub(/^[ \t]+/, "", value)
-			sub(/[ \t]+$/, "", value)
-			at = index(value, "@")
-			if (at > 1) http_api = substr(value, 1, at - 1)
-		}
-		$1 ~ /^[ \t]*external-controller-access[ \t]*$/ {
-			value = $2
-			sub(/^[ \t]+/, "", value)
-			sub(/[ \t]+$/, "", value)
-			at = index(value, "@")
-			if (at > 1) external = substr(value, 1, at - 1)
-		}
-		END {
-			if (http_api != "") print http_api
-			else if (external != "") print external
-		}
-	' "$file"
-}
-
 wait_ready() {
-	local attempts="${1:-30}" elapsed=0 status ok exit_code running
+	local attempts="${1:-30}" elapsed=0 status ok exit_code running generation namespace
 	wait_ready_error="Spike did not become ready before the deadline"
 	while [ "$attempts" -gt 0 ]; do
-		if "$SPIKE_API" GET /spike/ready > "$operation_dir/ready.json.tmp" 2>/dev/null; then
+		if load_ready_connection; then
+			generation="$RUNTIME_GENERATION"
+			namespace="$RUNTIME_NAMESPACE"
+		else
+			generation="" namespace=""
+		fi
+		if [ -n "$namespace" ] && SPIKE_RUNTIME_DIR="$SPIKE_RUNTIME" \
+			SPIKE_RUNTIME_GENERATION="$generation" SPIKE_RUNTIME_NAMESPACE="$namespace" \
+			"$SPIKE_API" GET /spike/ready > "$operation_dir/ready.json.tmp" 2>/dev/null; then
 			status="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.status' 2>/dev/null || true)"
 			ok="$(jsonfilter -i "$operation_dir/ready.json.tmp" -e '@.ok' 2>/dev/null || true)"
 			if [ "$ok" = "true" ] \
 				&& { [ "$status" = "ready" ] || [ "$status" = "degraded" ]; } \
-				&& gateway_guard_ready; then
-				mv "$operation_dir/ready.json.tmp" "$operation_dir/ready.json"
+				&& gateway_guard_ready "$generation" "$namespace"; then
+				mv "$operation_dir/ready.json.tmp" "$operation_dir/ready.json" || return 1
 				return 0
 			fi
 		fi
@@ -963,9 +959,41 @@ publish_client_policy_version_locked() (
 	return "$result"
 )
 
+bind_reload_runtime() {
+	# A compensating reload must keep the original identity, even after failure.
+	[ ! -e "${SPIKE_STOPPING_FILE:-$SPIKE_RUNTIME/service-stopping}" ] || return 1
+	load_ready_connection || return 1
+	if [ -n "$operation_runtime_generation$operation_runtime_namespace" ]; then
+		[ "$operation_runtime_generation" = "$RUNTIME_GENERATION" ] \
+			&& [ "$operation_runtime_namespace" = "$RUNTIME_NAMESPACE" ]
+		return
+	fi
+	operation_runtime_generation="$RUNTIME_GENERATION"
+	operation_runtime_namespace="$RUNTIME_NAMESPACE"
+}
+
+operation_runtime_current() {
+	if [ -z "$operation_runtime_generation" ] || [ -z "$operation_runtime_namespace" ]; then
+		printf '%s\n' 'No runtime identity is bound to this operation' >&2
+		return 1
+	fi
+	[ ! -e "${SPIKE_STOPPING_FILE:-$SPIKE_RUNTIME/service-stopping}" ] || return 1
+	load_ready_connection || return 1
+	[ "$operation_runtime_generation" = "$RUNTIME_GENERATION" ] \
+		&& [ "$operation_runtime_namespace" = "$RUNTIME_NAMESPACE" ]
+}
+
+operation_api() {
+	operation_runtime_current || return 1
+	SPIKE_RUNTIME_DIR="$SPIKE_RUNTIME" SPIKE_RUNTIME_GENERATION="$operation_runtime_generation" \
+		SPIKE_RUNTIME_NAMESPACE="$operation_runtime_namespace" "$SPIKE_API" "$@" || return 1
+	# A successful response may arrive after the responding process was replaced.
+	operation_runtime_current
+}
+
 preview_reload() {
-	local bearer="$1" preview="$operation_dir/reload-preview.json"
-	SPIKE_API_BEARER="$bearer" "$SPIKE_API" POST /spike/reload/preview > "$preview" 2>> "$operation_dir/detail.log" || return 1
+	local preview="$operation_dir/reload-preview.json"
+	operation_api POST /spike/reload/preview > "$preview" 2>> "$operation_dir/detail.log" || return 1
 	[ "$(jsonfilter -i "$preview" -e '@.ok' 2>/dev/null || true)" = "true" ]
 }
 
@@ -974,8 +1002,7 @@ preview_needs_restart() {
 }
 
 hot_reload() {
-	local bearer="$1"
-	SPIKE_API_BEARER="$bearer" "$SPIKE_API" POST /spike/reload \
+	operation_api POST /spike/reload \
 		> "$operation_dir/reload.json" 2>> "$operation_dir/detail.log" || return 1
 	[ "$(jsonfilter -i "$operation_dir/reload.json" -e '@.ok' 2>/dev/null || true)" = "true" ]
 }
@@ -1844,7 +1871,7 @@ run_profile_delete() {
 }
 
 rollback() {
-	local files_restored=1 bearer
+	local files_restored=1
 	write_state "rolling_back" "running" "Restoring the last known good configuration" "$runtime_change_kind"
 	restore_active_files || files_restored=0
 	if [ "$enabled_delta_pending" -eq 1 ]; then
@@ -1871,8 +1898,7 @@ rollback() {
 		# Reloading the restored file is harmless when Core retained the old
 		# snapshot, and required when persistence failed after a successful reload.
 		if [ "$was_running" -eq 1 ]; then
-			bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
-			hot_reload "$bearer" || return 1
+			hot_reload || return 1
 		fi
 		;;
 	none)
@@ -2322,6 +2348,12 @@ core_download_candidate() {
 
 core_check_candidate() {
 	local binary="$1" candidate="$2" strict
+	# shellcheck disable=SC1090
+	. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}" || return 1
+	if ! runtime_client_supported "$binary"; then
+		printf '%s\n' 'Core lacks managed local client configuration support' >> "$operation_dir/detail.log"
+		return 1
+	fi
 	strict="$(uci -q get spike.main.compat_strict || echo 0)"
 	if bool_true "$strict"; then
 		SPIKE_BIN="$binary" "$SPIKE_CTL" check -f "$candidate" --compat-strict --compat-partial warn \
@@ -2781,7 +2813,7 @@ choose_action() {
 }
 
 run_operation() {
-	local requested="$1" candidate desired_enabled candidate_fingerprint action bearer
+	local requested="$1" candidate desired_enabled candidate_fingerprint action
 	candidate="$operation_dir/candidate.conf"
 	if profile_recovery_owned && [ ! -e "$PROFILE_RECOVERY/mutation-intent" ]; then
 		begin_profile_change || return 1
@@ -2923,15 +2955,20 @@ run_operation() {
 		finish_active_operation "The candidate configuration is active" "restart" || return 1
 		;;
 	reload)
-		bearer="$(read_api_bearer "$EFFECTIVE_PROFILE" || true)"
+		bind_reload_runtime || {
+			fail_operation "The runtime connection could not be bound before reload"
+			return
+		}
 		mark_configuration_change runtime-intent || { fail_operation "Recording runtime mutation intent failed"; return; }
 		activate_candidate "$candidate" || {
 			fail_operation "The candidate configuration could not be activated"
 			return 1
 		}
 		write_state "previewing_reload" "running" "Classifying runtime changes" "reload"
-		if ! preview_reload "$bearer"; then
+		if ! preview_reload; then
 			runtime_change_kind="none"
+			# A replacement may have read the candidate; files alone do not prove rollback.
+			operation_runtime_current || runtime_change_kind="reload"
 			fail_operation "Reload preview rejected the candidate"
 			return
 		fi
@@ -2968,7 +3005,7 @@ run_operation() {
 		else
 			runtime_change_kind="reload"
 			write_state "reloading" "running" "Applying a new runtime snapshot" "reload"
-			hot_reload "$bearer" || {
+			hot_reload || {
 				fail_operation "Spike rejected the runtime reload"
 				return
 			}

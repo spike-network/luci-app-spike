@@ -15,33 +15,30 @@ READY_FILE="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
 LOG_FILE="${SPIKE_LOG_FILE:-/var/log/spike/spike.log}"
 POLL_INTERVAL="${SPIKE_GATEWAY_GUARD_INTERVAL:-1}"
 RUN_ONCE="${SPIKE_GATEWAY_GUARD_ONCE:-0}"
+# shellcheck disable=SC1090
+. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}" || exit 1
+export SPIKE_RUNTIME_DIR="$RUNTIME_DIR"
+runtime_context_load "${1:-}" || exit 1
+GENERATION="$RUNTIME_GENERATION"
+export SPIKE_RUNTIME_GENERATION="$GENERATION"
+PROBE_NAMESPACE=""
 
 case "$POLL_INTERVAL" in
 *[!0-9]*|0|"") POLL_INTERVAL=1 ;;
 esac
 
-is_true() {
-	case "$1" in
-	1|on|true|yes|enabled) return 0 ;;
-	esac
-	return 1
-}
-
 gateway_enabled() {
-	local enabled gateway capture
 	[ ! -f "$STOPPING_FILE" ] || return 1
-	enabled="$(uci -q get spike.main.enabled || echo 0)"
-	gateway="$(uci -q get spike.main.gateway_enabled || echo 0)"
-	capture="$(uci -q get spike.main.capture || echo none)"
-	is_true "$enabled" && is_true "$gateway" && {
-		[ "$capture" = tun ] || [ "$capture" = tproxy ]
-	}
+	runtime_context_gateway_enabled
 }
 
 runtime_ready() {
 	local response="$RUNTIME_DIR/gateway-ready.$$" status ok
+	PROBE_NAMESPACE=""
+	runtime_client_load "$GENERATION" || return 1
+	PROBE_NAMESPACE="$RUNTIME_NAMESPACE"
 	mkdir -p "$RUNTIME_DIR"
-	if SPIKE_API_TIMEOUT=2 "$SPIKE_API" GET /spike/ready >"$response" 2>/dev/null; then
+	if SPIKE_RUNTIME_NAMESPACE="$PROBE_NAMESPACE" SPIKE_API_TIMEOUT=2 "$SPIKE_API" GET /spike/ready >"$response" 2>/dev/null; then
 		status="$(jsonfilter -i "$response" -e '@.status' 2>/dev/null || true)"
 		ok="$(jsonfilter -i "$response" -e '@.ok' 2>/dev/null || true)"
 		rm -f "$response"
@@ -53,19 +50,49 @@ runtime_ready() {
 }
 
 clear_gateway() {
-	"$FIREWALL" clear >/dev/null 2>&1 || true
-	rm -f "$READY_FILE"
+	with_runtime_context_lock clear_gateway_locked "${1:-probe}"
 }
 
-mark_ready() {
-	local tmp="$READY_FILE.tmp.$$"
-	mkdir -p "$(dirname "$READY_FILE")"
-	printf 'ready\n' >"$tmp"
-	chmod 0600 "$tmp"
+probe_is_current() {
+	runtime_context_load "$GENERATION" || return 1
+	if runtime_client_load "$GENERATION"; then
+		[ "$RUNTIME_NAMESPACE" = "$PROBE_NAMESPACE" ]
+	else
+		[ -z "$PROBE_NAMESPACE" ]
+	fi
+}
+
+clear_gateway_locked() {
+	runtime_context_load "$GENERATION" || return 1
+	[ "$1" = force ] || probe_is_current || return 1
+	rm -f "$READY_FILE" || return 1
+	"$FIREWALL" clear >/dev/null 2>&1
+}
+
+mark_ready_locked() {
+	local tmp="$READY_FILE.pending"
+	[ -n "$PROBE_NAMESPACE" ] && probe_is_current && gateway_enabled || return 1
+	[ ! -L "$tmp" ] && { [ ! -e "$tmp" ] || [ -f "$tmp" ]; } || return 1
+	mkdir -p "$(dirname "$READY_FILE")" || return 1
+	(umask 077; printf '%s %s\n' "$GENERATION" "$PROBE_NAMESPACE" >"$tmp") || return 1
+	chmod 0600 "$tmp" || return 1
 	mv "$tmp" "$READY_FILE"
 }
 
+activate_gateway_locked() {
+	probe_is_current && gateway_enabled || return 1
+	rm -f "$READY_FILE" || return 1
+	"$FIREWALL" apply >>"$LOG_FILE" 2>&1 || return 1
+	mark_ready_locked
+}
+
 recover_capture() {
+	with_runtime_context_lock recover_capture_locked
+}
+
+recover_capture_locked() {
+	probe_is_current || return 1
+	gateway_enabled || return 1
 	[ -x "$PROG" ] || return 0
 	[ -f "$EFFECTIVE_PROFILE" ] || return 0
 	mkdir -p "$(dirname "$LOG_FILE")"
@@ -83,23 +110,29 @@ recover_capture() {
 }
 
 state=unknown
+active_namespace=""
 process_state=unknown
 shutdown=0
 trap 'shutdown=1' INT TERM
 
 while [ "$shutdown" -eq 0 ]; do
+	# A superseded guard must not remove the new generation's rules or readiness.
+	runtime_context_load "$GENERATION" || exit 1
 	if ! gateway_enabled; then
 		if [ "$state" != inactive ]; then
-			clear_gateway
-			state=inactive
+			if clear_gateway force; then
+				state=inactive
+			else
+				state=failed
+			fi
 		fi
 		process_state=unknown
 	elif runtime_ready; then
 		process_state=up
-		if [ "$state" != ready ]; then
-			if "$FIREWALL" apply >>"$LOG_FILE" 2>&1; then
-				mark_ready
+		if [ "$state" != ready ] || [ "$active_namespace" != "$PROBE_NAMESPACE" ]; then
+			if with_runtime_context_lock activate_gateway_locked; then
 				state=ready
+				active_namespace="$PROBE_NAMESPACE"
 				logger -t spike -p daemon.notice "gateway capture is ready"
 			else
 				clear_gateway
@@ -108,10 +141,16 @@ while [ "$shutdown" -eq 0 ]; do
 			fi
 		fi
 	else
-		if [ "$state" != waiting ]; then
-			clear_gateway
-			state=waiting
-			logger -t spike -p daemon.warning "gateway capture is not ready; external rules cleared"
+		if [ "$state" != waiting ] || [ "$active_namespace" != "$PROBE_NAMESPACE" ]; then
+			[ "$active_namespace" = "$PROBE_NAMESPACE" ] || process_state=unknown
+			if clear_gateway; then
+				state=waiting
+				logger -t spike -p daemon.warning "gateway capture is not ready; external rules cleared"
+			else
+				state=failed
+				logger -t spike -p daemon.warning "gateway clear failed or runtime changed; retrying"
+			fi
+			active_namespace="$PROBE_NAMESPACE"
 		fi
 		if pidof spike >/dev/null 2>&1; then
 			process_state=up

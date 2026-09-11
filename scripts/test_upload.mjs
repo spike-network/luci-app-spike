@@ -43,6 +43,8 @@ try {
 const fs = require('node:fs');
 fs.appendFileSync(process.env.UPLOAD_SSH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
 if (process.env.UPLOAD_FAIL_FLOCK && process.argv.at(-1).includes('command -v flock')) process.exit(1);
+if (process.env.UPLOAD_NO_FLOCK === '1' && process.argv.at(-1).includes('command -v flock')) process.exit(1);
+if (process.env.UPLOAD_NO_JSHN === '1' && process.argv.at(-1).includes('command -v jshn')) process.exit(1);
 `, 0o755);
   write(join(bin, 'rsync'), `#!${process.execPath}
 const assert = require('node:assert/strict');
@@ -61,6 +63,16 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
     SPIKE_HOST: 'mock-user@openwrt.example.test', SPIKE_PROXY: '', SPIKE_BIN: mockCore,
     UPLOAD_STAGE: stage, UPLOAD_SSH_LOG: sshLog, UPLOAD_TRANSFER_LOG: transferLog,
   };
+  assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, UPLOAD_NO_FLOCK: '1' }, stdio: 'pipe',
+  }), 'missing dependency must abort before copying runtime files');
+  assert(!existsSync(stage), 'missing flock must not leave a partial deployment');
+  rmSync(sshLog);
+  assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, UPLOAD_NO_JSHN: '1' }, stdio: 'pipe',
+  }), 'missing JSON writer must abort before copying runtime files');
+  assert(!existsSync(stage), 'missing jshn must not leave a partial deployment');
+  rmSync(sshLog);
   execFileSync('sh', [join(project, 'scripts/upload.sh')], { env, stdio: 'pipe' });
   assert(existsSync(join(stage, 'usr/libexec/spike-gateway-guard')), 'gateway guard missing from fresh upload');
   assert(existsSync(join(stage, 'www/luci-static/resources/tools/spike_tasks.js')), 'task helper missing from fresh upload');
@@ -119,9 +131,10 @@ fixture-install:
     assert(statSync(join(stage, match[1])).mode & 0o111, `${variable} is not executable`);
   }
   const ssh = readFileSync(sshLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(ssh.length, 3);
+  assert.equal(ssh.length, 4);
   assert(ssh[0].at(-1).includes('command -v flock'), 'dependency check must precede transfer');
-  const postUpload = ssh[2].at(-1);
+  assert(ssh[1].at(-1).includes('command -v jshn'), 'JSON dependency check must precede transfer');
+  const postUpload = ssh[3].at(-1);
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
   }

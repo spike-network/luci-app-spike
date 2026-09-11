@@ -52,7 +52,8 @@ assert 'source-fingerprint)' in apply
 assert 'profile_source_fingerprint >' not in apply
 assert apply.count('record_active_state "$candidate_fingerprint" || return') == 5
 assert 'Recording the active configuration failed' in apply
-assert 'hot_reload "$bearer" || return 1' in apply
+assert 'hot_reload || return 1' in apply
+assert 'read_api_bearer' not in apply
 assert 'if [ "$requested" = "restart" ]; then\n\t\trestart_active_runtime' in apply
 assert "Restarting the last applied runtime snapshot" in apply
 assert 'SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart' in apply

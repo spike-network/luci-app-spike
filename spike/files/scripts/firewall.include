@@ -5,16 +5,10 @@
 
 set -e
 
-CONF="spike"
 TABLE="inet spike_fw"
 DNS_HIJACK_PORT="5353"
-
-is_true() {
-	case "$1" in
-	1|on|true|yes|enabled) return 0 ;;
-	esac
-	return 1
-}
+# shellcheck disable=SC1090
+. "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}"
 
 clear_rules() {
 	nft delete table $TABLE 2>/dev/null || true
@@ -43,7 +37,7 @@ clear_fw4_zone() {
 	for section in spike_lan_to_tun spike_tun_to_lan spike_tun; do
 		uci -q delete "firewall.$section" || true
 	done
-	uci commit firewall
+	uci commit firewall || return 1
 	reload_firewall
 }
 
@@ -69,74 +63,74 @@ ensure_fw4_zone() {
 	}
 
 	if [ "$(uci -q get firewall.spike_tun)" != "zone" ]; then
-		uci set firewall.spike_tun=zone
+		uci set firewall.spike_tun=zone || return 1
 	fi
-	uci set firewall.spike_tun.name='spike'
-	uci set firewall.spike_tun.input='ACCEPT'
-	uci set firewall.spike_tun.output='ACCEPT'
-	uci set firewall.spike_tun.forward='ACCEPT'
+	uci set firewall.spike_tun.name='spike' || return 1
+	uci set firewall.spike_tun.input='ACCEPT' || return 1
+	uci set firewall.spike_tun.output='ACCEPT' || return 1
+	uci set firewall.spike_tun.forward='ACCEPT' || return 1
 	uci -q delete firewall.spike_tun.device || true
-	uci add_list firewall.spike_tun.device="$tun_name"
+	uci add_list firewall.spike_tun.device="$tun_name" || return 1
 
 	if [ "$(uci -q get firewall.spike_lan_to_tun)" != "forwarding" ]; then
-		uci set firewall.spike_lan_to_tun=forwarding
+		uci set firewall.spike_lan_to_tun=forwarding || return 1
 	fi
-	uci set firewall.spike_lan_to_tun.src='lan'
-	uci set firewall.spike_lan_to_tun.dest='spike'
+	uci set firewall.spike_lan_to_tun.src='lan' || return 1
+	uci set firewall.spike_lan_to_tun.dest='spike' || return 1
 
 	if [ "$(uci -q get firewall.spike_tun_to_lan)" != "forwarding" ]; then
-		uci set firewall.spike_tun_to_lan=forwarding
+		uci set firewall.spike_tun_to_lan=forwarding || return 1
 	fi
-	uci set firewall.spike_tun_to_lan.src='spike'
-	uci set firewall.spike_tun_to_lan.dest='lan'
+	uci set firewall.spike_tun_to_lan.src='spike' || return 1
+	uci set firewall.spike_tun_to_lan.dest='lan' || return 1
 
-	uci commit firewall
+	uci commit firewall || return 1
 	reload_firewall
 }
 
 apply_rules() {
-	local enabled capture gateway tun_name lan_if iface
-
-	enabled="$(uci -q get $CONF.main.enabled || echo 0)"
-	capture="$(uci -q get $CONF.main.capture || echo none)"
-	gateway="$(uci -q get $CONF.main.gateway_enabled || echo 0)"
-	tun_name="$(uci -q get $CONF.main.tun_name || echo spike0)"
-	lan_if="$(uci -q get $CONF.main.gateway_interface || echo br-lan)"
-
-	if ! is_true "$enabled" || ! is_true "$gateway" \
-		|| { [ "$capture" != "tun" ] && [ "$capture" != "tproxy" ]; }; then
-		clear_fw4_zone
+	local capture="$RUNTIME_CAPTURE" tun_name="$RUNTIME_TUN_NAME" iface
+	local lan_if="$RUNTIME_GATEWAY_INTERFACE"
+	if ! runtime_context_gateway_enabled \
+		|| [ -f "${SPIKE_STOPPING_FILE:-${SPIKE_RUNTIME_DIR:-/run/spike}/service-stopping}" ]; then
+		clear_fw4_zone || return 1
 		clear_rules
 		return 0
 	fi
 
 	if [ "$capture" = "tun" ]; then
-		ensure_fw4_zone "$tun_name"
+		ensure_fw4_zone "$tun_name" || return 1
 	else
-		clear_fw4_zone
+		clear_fw4_zone || return 1
 	fi
 
 	clear_rules
-	nft add table $TABLE
-	nft add chain $TABLE dstnat '{ type nat hook prerouting priority dstnat; policy accept; }'
+	nft add table $TABLE || return 1
+	nft add chain $TABLE dstnat '{ type nat hook prerouting priority dstnat; policy accept; }' || return 1
 	for iface in $lan_if; do
 		[ -n "$iface" ] || continue
 		if [ "$capture" = "tproxy" ]; then
-			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local udp dport 53 redirect to :"$DNS_HIJACK_PORT"
-			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local udp dport 53 redirect to :"$DNS_HIJACK_PORT" || return 1
+			nft add rule $TABLE dstnat iifname "$iface" fib daddr type local tcp dport 53 redirect to :"$DNS_HIJACK_PORT" || return 1
 		else
-			nft add rule $TABLE dstnat iifname "$iface" udp dport 53 redirect to :"$DNS_HIJACK_PORT"
-			nft add rule $TABLE dstnat iifname "$iface" tcp dport 53 redirect to :"$DNS_HIJACK_PORT"
+			nft add rule $TABLE dstnat iifname "$iface" udp dport 53 redirect to :"$DNS_HIJACK_PORT" || return 1
+			nft add rule $TABLE dstnat iifname "$iface" tcp dport 53 redirect to :"$DNS_HIJACK_PORT" || return 1
 		fi
 	done
 }
 
+firewall_action() {
+	if [ "$1" = apply ] || [ -n "${SPIKE_RUNTIME_GENERATION:-}" ]; then
+		runtime_context_load "${SPIKE_RUNTIME_GENERATION:-}" || return 1
+	fi
+	case "$1" in
+	apply) apply_rules ;;
+	clear) clear_fw4_zone && clear_rules ;;
+	esac
+}
+
 case "${1:-apply}" in
-apply) apply_rules ;;
-clear)
-	clear_fw4_zone
-	clear_rules
-	;;
+apply|clear) with_runtime_context_lock firewall_action "${1:-apply}" ;;
 *)
 	echo "usage: firewall.include [apply|clear]" >&2
 	exit 2

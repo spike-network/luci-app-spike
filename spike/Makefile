@@ -37,7 +37,7 @@ define Package/spike
   SUBMENU:=Web Servers/Proxies
   TITLE:=Linux headless runtime for Surge profiles
   URL:=https://github.com/spike-network/spike
-  DEPENDS:=@(aarch64||x86_64) +ca-bundle +coreutils-cksum +curl +flock +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
+  DEPENDS:=@(aarch64||x86_64) +ca-bundle +coreutils-cksum +curl +flock +jshn +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
   USERID:=spike=455:spike=455
 endef
 
@@ -86,6 +86,7 @@ define Package/spike/install
 	$(INSTALL_BIN) ./files/spike-api $(1)/usr/libexec/spike-api
 	$(INSTALL_BIN) ./files/spike-apply $(1)/usr/libexec/spike-apply
 	$(INSTALL_BIN) ./files/spike-gateway-guard $(1)/usr/libexec/spike-gateway-guard
+	$(INSTALL_BIN) ./files/spike-runtime-context $(1)/usr/libexec/spike-runtime-context
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/spike.init $(1)/etc/init.d/spike

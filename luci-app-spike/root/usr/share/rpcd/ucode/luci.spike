@@ -139,42 +139,13 @@ function is_running() {
 	return sock != null && sock.type == 'socket';
 }
 
-function api_password() {
-	const text = nonempty(readfile('/etc/spike/effective.conf'), '');
-	const lines = split(text, '\n');
-	let line;
-	let http_api = '';
-	let ext = '';
-	for (line in lines) {
-		const trimmed = trim(line);
-		const eq = found_at(trimmed, '=');
-		if (eq == null)
-			continue;
-		const key = lc(trim(substr(trimmed, 0, eq)));
-		if (key != 'http-api' && key != 'external-controller-access')
-			continue;
-		const value = trim(substr(trimmed, eq + 1));
-		const at = found_at(value, '@');
-		if (at == null)
-			continue;
-		const secret = substr(value, 0, at);
-		if (secret == '')
-			continue;
-		if (key == 'http-api')
-			http_api = secret;
-		else
-			ext = secret;
-	}
-	if (http_api != '')
-		return http_api;
-	return ext;
-}
-
-function ctl_auth() {
-	const secret = api_password();
-	if (secret == '')
-		return '';
-	return ' --bearer ' + quote(secret);
+function ctl_connection() {
+	const context = json(readfile('/run/spike/service-context.json') || '{}');
+	if (context?.version != 1 || type(context?.generation) != 'string' ||
+		!match(context.generation, /^[a-zA-Z0-9-]+$/))
+		die('managed runtime connection is unavailable');
+	return ' --client-config ' + quote(SOCKET + '.client.json') +
+		' --client-generation ' + quote(context.generation);
 }
 
 function call_api(method, path, body) {
@@ -184,7 +155,7 @@ function call_api(method, path, body) {
 		if (!match(path, /^\/spike(\/|$)/))
 			return { ok: false, error: 'path must be under /spike' };
 
-		let command = 'SPIKE_API_BEARER=' + quote(api_password()) + ' ' + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
+		let command = SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
 		if (body != null && body != '') {
 			const payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
 			command += ' ' + quote(payload);
@@ -203,7 +174,7 @@ function call_api(method, path, body) {
 
 function ctl_json(args) {
 	try {
-		const result = run(SPIKE_CTL + ' ' + args + ' --socket --json' + ctl_auth());
+		const result = run(SPIKE_CTL + ' ' + args + ' --json' + ctl_connection());
 		return parse_json_output(result.stdout, result.code);
 	}
 	catch (e) {

@@ -92,6 +92,7 @@ cp "$ROOT/spike/files/spike-ctl" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-api" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-apply" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-gateway-guard" "$STAGE/usr/libexec/"
+cp "$ROOT/spike/files/spike-runtime-context" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike.init" "$STAGE/etc/init.d/spike"
 cp "$ROOT/spike/files/scripts/firewall.include" "$STAGE/etc/spike/scripts/"
 cp "$ROOT/spike/files/scripts/update-subscription.sh" "$STAGE/etc/spike/scripts/"
@@ -109,12 +110,14 @@ cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$STAGE/usr/share
 cp "$ROOT/luci-app-spike/root/usr/share/ucitrack/luci-app-spike.json" "$STAGE/usr/share/ucitrack/"
 chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spike" "$STAGE/etc/spike/scripts/"*
 
-echo "uploading to $HOST via rsync and $transport (no remote compile)"
 ssh_ow 'command -v flock >/dev/null 2>&1 || { echo "error: install the OpenWrt flock package before uploading Spike" >&2; exit 1; }'
+ssh_ow 'command -v jshn >/dev/null 2>&1 && test -r /usr/share/libubox/jshn.sh || { echo "error: install the OpenWrt jshn package before uploading Spike" >&2; exit 1; }'
+
+echo "uploading to $HOST via rsync and $transport (no remote compile)"
 rsync_ow "$STAGE/" "$HOST:/"
 
-ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /etc/init.d/spike
-chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /etc/init.d/spike
+ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
+chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
 mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike/apply
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike
