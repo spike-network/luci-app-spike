@@ -144,6 +144,15 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 
 旧版页面 URL 保留为隐藏别名，会跳转到新的分组路径。
 
+策略页的当前延迟以 Core 返回的同名 `member_info` 为准，包括清空后的无记录状态；
+历史测速任务不能覆盖当前健康状态。查询失败保留最后一次成功状态，并在后续轮询重试。
+仅缺少对应成员元数据的旧版 API 使用任务结果作为展示回退。
+
+`node scripts/test_group_health_browser.mjs` 使用独立 Chromium context、离线 LuCI
+预览和合成 API 验证实际页面的历史隔离、进度刷新、失败恢复和选组联动，不连接设备。
+运行环境需已安装 Playwright 与 Chromium；若 Playwright 不在本仓库的模块搜索路径中，
+可用 `PLAYWRIGHT_MODULE` 指定其 `index.mjs` 的绝对路径。此测试不替代原生 rpcd/procd 验收。
+
 ### 配置生效模型
 
 LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 Profile、

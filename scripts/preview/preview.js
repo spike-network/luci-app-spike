@@ -54,7 +54,7 @@ const uci = {
     ({ enabled: "1", profile: "example.conf", capture: "tproxy" })[key],
 };
 const rpc = { declare: () => async () => ({ ok: true }) };
-const poll = { add: () => {}, remove: () => {} };
+const poll = window.SPIKE_PREVIEW_POLL || { add: () => {}, remove: () => {} };
 async function moduleAt(path, names, values) {
   const response = await fetch(resourceRoot + path);
   if (!response.ok) throw Error(path + ": " + response.status);
@@ -111,6 +111,7 @@ async function main() {
   spike.groups = async () => ({ groups });
   spike.groupTestTasks = async () => ({ tasks: [] });
   spike.connectionKill = async () => ({ ok: true });
+  Object.assign(spike, window.SPIKE_PREVIEW_API || {});
   const name = new URLSearchParams(location.search).get("view") || "status";
   if (!["status", "groups", "connections", "form"].includes(name))
     throw Error("Unknown fixture");
@@ -121,7 +122,7 @@ async function main() {
   );
   const data =
     name === "groups"
-      ? [{ groups }, { tasks: [] }]
+      ? await view.load()
       : name === "connections"
         ? {
             live: [connection],

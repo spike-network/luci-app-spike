@@ -127,6 +127,13 @@ function activeGroupTask(tasks, group) {
     .sort((left, right) => right.id - left.id)[0];
 }
 
+function isDirectGroupProbeResult(group, result) {
+  if (result.paths === undefined) return true;
+  return Array.isArray(result.paths) && result.paths.some(
+    (path) => Array.isArray(path) && path.length === 2 && path[0] === group && path[1] === result.member,
+  );
+}
+
 function latestTaskResults(tasks) {
   const results = new Map();
   (tasks || [])
@@ -134,6 +141,7 @@ function latestTaskResults(tasks) {
     .sort((a, b) => a.id - b.id)
     .forEach((task) => {
       (task.results || []).forEach((result) => {
+        if (!isDirectGroupProbeResult(task.group, result)) return;
         const key = task.group + "\0" + result.member;
         const previous = results.get(key);
         const previousAt = Number(previous?.tested_at_unix_ms || 0);
@@ -168,7 +176,7 @@ function memberTestPending(tasks, targets, group, member) {
       task.group === group &&
       !terminal(task.status) &&
       (!taskMember(task, targets) || taskMember(task, targets) === member) &&
-      !(task.results || []).some((result) => result.member === member),
+      !(task.results || []).some((result) => result.member === member && isDirectGroupProbeResult(group, result)),
   );
 }
 
@@ -180,13 +188,10 @@ function paintLatency(button, result, info, pending) {
     return;
   }
 
-  const resultAt = Number(result?.tested_at_unix_ms || 0);
-  const infoAt = Number(info?.last_test_at_unix_ms || 0);
-  const useResult = !!result && (!infoAt || !resultAt || resultAt >= infoAt);
+  // Current metadata is authoritative, including an absent health observation.
+  const useResult = !info && !!result;
   const outcome = useResult ? result?.ok : info?.last_test_ok;
-  const udpInfoAt = Number(info?.last_udp_test_at_unix_ms || 0);
-  const useResultUdp =
-    typeof result?.udp_ok === "boolean" && (!udpInfoAt || !resultAt || resultAt >= udpInfoAt);
+  const useResultUdp = !info && typeof result?.udp_ok === "boolean";
   const udpOk = useResultUdp ? result?.udp_ok : info?.last_udp_test_ok;
   const udpLatency = useResultUdp ? result?.udp_latency_ms : info?.last_udp_test_ms;
   const udpSummary =
@@ -234,6 +239,8 @@ return view.extend({
     this.taskNamespace = String(data[1]?.task_namespace || "");
     this.taskRefresh = null;
     this.taskMonitorFailed = false;
+    this.groupHealthRefreshNeeded = false;
+    this.groupReadSequence = 0;
     rememberTaskTargets(this.testTargets, this.tasks);
     this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, ["hide", "smart", "show"], "hide");
     this.expandMode = storageChoice(
@@ -534,13 +541,15 @@ return view.extend({
   },
 
   refreshGroups: function (groupName) {
+    const sequence = this.groupReadSequence = (this.groupReadSequence || 0) + 1;
     return spike.groups().then((result) => {
+      if (sequence !== this.groupReadSequence) return false;
       this.groups = result?.groups || [];
-      if (groupName) this.syncGroupSelection(groupName);
-      else if (groupName === "") {
+      if (groupName != null) {
         this.groups.forEach((group) => this.syncGroupSelection(group.name));
         this.syncTestState();
       } else this.renderGroups();
+      return true;
     });
   },
 
@@ -600,7 +609,9 @@ return view.extend({
       .groupTestTasks(100)
       .then((result) => {
         const namespace = String(result?.task_namespace || "");
-        if (namespace && this.taskNamespace && namespace !== this.taskNamespace) {
+        const previousTasks = this.tasks || [];
+        const namespaceChanged = namespace && this.taskNamespace && namespace !== this.taskNamespace;
+        if (namespaceChanged) {
           this.testTargets.clear();
           this.tasks = [];
         }
@@ -635,7 +646,17 @@ return view.extend({
         const settled = Array.from(previouslyActive).some(
           (id) => !this.tasks.some((task) => task.id === id && !terminal(task.status)),
         );
-        if (settled) return this.refreshGroups("");
+        const progressed = this.tasks.some((task) => {
+          const previous = previousTasks.find((candidate) =>
+            candidate.id === task.id && candidate.task_namespace === task.task_namespace);
+          return Number(task.completed || 0) > Number(previous?.completed || 0);
+        });
+        if (namespaceChanged || settled || progressed || this.groupHealthRefreshNeeded) {
+          this.groupHealthRefreshNeeded = true;
+          return this.refreshGroups("").then((applied) => {
+            if (applied) this.groupHealthRefreshNeeded = false;
+          });
+        }
         return null;
       })
       .catch((error) => {
@@ -786,6 +807,7 @@ return view.extend({
         const err = spike.errorText(task);
         if (err) return ui.addNotification(null, E("p", err), "danger");
         if (task?.id != null) {
+          if (Number(task.completed || 0) > 0) this.groupHealthRefreshNeeded = true;
           if (member) this.testTargets.set(String(task.id), member);
           this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
           this.syncTestState();

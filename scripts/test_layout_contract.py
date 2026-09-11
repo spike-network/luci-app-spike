@@ -76,7 +76,7 @@ assert '_("Resume automatic selection")' in groups
 assert '_("Keep on top")' in groups
 assert "if (resultsChanged) this.renderGroups()" not in groups
 assert "this.syncTestState()" in groups
-assert "this.syncGroupSelection(groupName)" in groups
+assert "this.groups.forEach((group) => this.syncGroupSelection(group.name))" in groups
 assert "return this.refreshGroups(group)" in groups
 assert 'class: "spike-group-current"' in groups
 assert 'class: "spike-group-selection-basis"' in groups

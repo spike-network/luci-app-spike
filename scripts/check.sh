@@ -26,6 +26,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_theme.mjs"
 	node "$ROOT/scripts/test_upload.mjs"
 	node "$ROOT/scripts/test_profile_transactions.mjs"
+	node "$ROOT/scripts/test_group_probe_paths.mjs"
 else
 	echo "skip Node.js theme tests (not installed)"
 fi
