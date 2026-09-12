@@ -10,7 +10,11 @@ done
 PORT="${RPC_TEST_PORT:-38187}"
 case "$PORT" in ''|*[!0-9]*) exit 1 ;; esac
 [ "$PORT" -gt 1024 ] && [ "$PORT" -lt 65536 ] || exit 1
-TMP="$(mktemp -d /tmp/spike-rpcd-acl.XXXXXX)"
+TMP_ROOT="${RPC_TEST_TMPDIR:-/tmp}"
+case "$TMP_ROOT" in /*) ;; *) echo 'RPC_TEST_TMPDIR must be an absolute path' >&2; exit 1 ;; esac
+[ -d "$TMP_ROOT" ] && [ -w "$TMP_ROOT" ] \
+	|| { echo 'RPC_TEST_TMPDIR must be an existing writable directory' >&2; exit 1; }
+TMP="$(mktemp -d "$TMP_ROOT/spike-rpcd-acl.XXXXXX")"
 UBUSD_PID= RPCD_PID= HTTP_PID=
 cleanup() {
 	for pid in "$HTTP_PID" "$RPCD_PID" "$UBUSD_PID"; do
@@ -45,14 +49,26 @@ done
 for applet in sh mkdir; do ln -s busybox "$JAIL/bin/$applet"; done
 mknod "$JAIL/dev/null" c 1 3
 mknod "$JAIL/dev/urandom" c 1 9
+mknod "$JAIL/dev/kmsg" c 1 11
 chmod 666 "$JAIL/dev/null" "$JAIL/dev/urandom"
+chmod 600 "$JAIL/dev/kmsg"
 ACL="${RPC_TEST_ACL:-$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json}"
 cp "$ACL" "$JAIL/usr/share/rpcd/acl.d/luci-app-spike.json"
 cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$JAIL/usr/share/rpcd/ucode/luci.spike"
 cat > "$JAIL/usr/share/rpcd/acl.d/fixture.json" <<'EOF'
 {
-  "unauthenticated": { "read": { "ubus": { "session": ["login"] } } },
-  "fixture-transport": { "read": { "ubus": { "uci": ["get"], "session": ["access"] } } }
+  "unauthenticated": {
+    "description": "Allow fixture login",
+    "read": { "ubus": { "session": ["login"] } }
+  },
+  "fixture-transport": {
+    "description": "Allow fixture transport calls",
+    "read": { "ubus": { "session": ["access"] } }
+  },
+  "fixture-admin-transport": {
+    "description": "Allow administrator fixture transport calls",
+    "read": { "ubus": { "uci": ["get"] } }
+  }
 }
 EOF
 HASH="$(uhttpd -m mock-pass)"
@@ -64,6 +80,9 @@ config login
 	list read 'fixture-transport'
 	list $([ "$user" = reader ] && echo read || echo write) 'luci-app-spike'
 EOF
+	if [ "$user" = writer ]; then
+		printf "\tlist read 'fixture-admin-transport'\n" >> "$JAIL/etc/config/rpcd"
+	fi
 done
 cat > "$JAIL/etc/config/spike" <<'EOF'
 config spike 'main'
@@ -72,6 +91,12 @@ config spike 'main'
 	option capture 'none'
 	option proxy_auth 'mock-user:mock-pass'
 	list general_override 'http-api = mock-secret@127.0.0.1:6170'
+EOF
+cat > "$JAIL/etc/passwd" <<'EOF'
+root:x:0:0:root:/root:/bin/sh
+EOF
+cat > "$JAIL/etc/group" <<'EOF'
+root:x:0:
 EOF
 printf '%s\n' '[General]' 'http-api = mock-secret@127.0.0.1:6170' > "$JAIL/etc/spike/profiles/mock.conf"
 cat > "$JAIL/usr/libexec/spike-api" <<'EOF'
@@ -92,23 +117,31 @@ printf '%s\n' "$TMP" > "$JAIL/www/fixture-owner"
 chroot "$JAIL" /sbin/ubusd -s /ubus.sock > "$TMP/ubusd.log" 2>&1 &
 UBUSD_PID=$!
 attempt=0
-while [ ! -S "$JAIL/ubus.sock" ]; do
-	kill -0 "$UBUSD_PID" 2>/dev/null && [ "$attempt" -lt 50 ] || { cat "$TMP/ubusd.log" >&2; exit 1; }
-	attempt=$((attempt + 1)); sleep 0.1
+until [ -S "$JAIL/ubus.sock" ] \
+	&& ubus -s "$JAIL/ubus.sock" list >/dev/null 2>&1; do
+	kill -0 "$UBUSD_PID" 2>/dev/null && [ "$attempt" -lt 10 ] || { cat "$TMP/ubusd.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 1
 done
 chroot "$JAIL" /sbin/rpcd -s /ubus.sock > "$TMP/rpcd.log" 2>&1 &
 RPCD_PID=$!
 attempt=0
 until ubus -s "$JAIL/ubus.sock" list luci.spike 2>/dev/null | grep -qx luci.spike; do
-	[ "$attempt" -lt 50 ] && kill -0 "$RPCD_PID" 2>/dev/null || { cat "$TMP/rpcd.log" >&2; exit 1; }
-	attempt=$((attempt + 1)); sleep 0.1
+	[ "$attempt" -lt 10 ] && kill -0 "$RPCD_PID" 2>/dev/null || { cat "$TMP/rpcd.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 1
+done
+attempt=0
+until ubus -s "$JAIL/ubus.sock" call session access \
+	'{"ubus_rpc_session":"00000000000000000000000000000000","scope":"ubus","object":"session","function":"login"}' \
+	2>/dev/null | grep -q '"access": true'; do
+	[ "$attempt" -lt 10 ] && kill -0 "$RPCD_PID" 2>/dev/null || { cat "$TMP/rpcd.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 1
 done
 chroot "$JAIL" /usr/sbin/uhttpd -f -h /www -p "127.0.0.1:$PORT" -U /ubus.sock -u /ubus > "$TMP/http.log" 2>&1 &
 HTTP_PID=$!
 attempt=0
 until [ "$(curl -fsS --max-time 1 "http://127.0.0.1:$PORT/fixture-owner" 2>/dev/null)" = "$TMP" ]; do
-	[ "$attempt" -lt 50 ] && kill -0 "$HTTP_PID" 2>/dev/null || { cat "$TMP/http.log" >&2; exit 1; }
-	attempt=$((attempt + 1)); sleep 0.1
+	[ "$attempt" -lt 10 ] && kill -0 "$HTTP_PID" 2>/dev/null || { cat "$TMP/http.log" >&2; exit 1; }
+	attempt=$((attempt + 1)); sleep 1
 done
 kill -0 "$HTTP_PID"
 ucode "$ROOT/scripts/test-rpcd-acl.uc" "$PORT" "$JAIL" "$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json"

@@ -435,7 +435,9 @@ ACL 获得了通配权限、文件读取或 UCI 访问，单个 ACL 无法撤销
 
 本地检查 `node scripts/test_acl.mjs` 核对完整 RPC 分类及概览读取路径。
 在**明确授权的 OpenWrt 测试主机**上，以 root 运行
-`sh scripts/test-rpcd-acl.sh`，才能验证真实 rpcd/uhttpd 的会话授权。
+`sh scripts/test-rpcd-acl.sh`，才能验证真实 rpcd/uhttpd 的会话授权。若目标的
+`/tmp` 以 `nodev` 挂载，可用 `RPC_TEST_TMPDIR=/root sh scripts/test-rpcd-acl.sh`
+在允许设备节点的文件系统中创建测试专用 chroot；脚本退出时会删除该目录。
 该测试使用临时 chroot、独立 ubus socket、合成配置与假控制命令，不改生产 ACL，
 也不调用 init 服务；HTTP 仅监听 loopback，默认端口 `38187` 可用 `RPC_TEST_PORT`
 覆盖，冲突时退出。退出时清理本次启动的进程和临时目录。
