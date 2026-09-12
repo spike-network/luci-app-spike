@@ -52,7 +52,13 @@ runtime_context_load() {
 }
 
 runtime_client_metadata() {
-	stat -c '%a:%u:%h' "$1"
+	local metadata
+	metadata="$(stat -c '%a:%u:%h' "$1" 2>/dev/null)" \
+		&& { printf '%s\n' "$metadata"; return; }
+	metadata="$(LC_ALL=C ls -ldn "$1")" || return 1
+	set -- $metadata
+	[ "$1" = '-rw-------' ] || return 1
+	printf '600:%s:%s\n' "$3" "$2"
 }
 
 runtime_client_load() {

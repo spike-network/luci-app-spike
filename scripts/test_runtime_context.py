@@ -392,6 +392,14 @@ gateway_guard_ready
             self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertNotIn("desired UCI", self.trace.read_text())
 
+    def test_client_metadata_falls_back_when_stat_is_unavailable(self):
+        self.script("stat", "exit 127\n")
+        result = self.run_shell('''
+. "$SPIKE_TEST_ROOT/spike/files/spike-runtime-context"
+runtime_client_load first process-one
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_incompatible_core_candidate_is_rejected_before_runtime_changes(self):
         source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
         (self.root / "apply-functions.sh").write_text(source)
