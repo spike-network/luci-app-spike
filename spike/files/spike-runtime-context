@@ -1,6 +1,15 @@
 #!/bin/sh
 # Private startup inputs shared by the service and its gateway consumers.
 
+flock_wait_fd() {
+	local fd="$1" remaining="${2:-10}"
+	while ! flock -n "$fd"; do
+		[ "$remaining" -gt 0 ] || return 1
+		remaining=$((remaining - 1))
+		sleep 1
+	done
+}
+
 runtime_context_path() {
 	printf '%s/service-context.json\n' "${SPIKE_RUNTIME_DIR:-/run/spike}"
 }
@@ -88,7 +97,7 @@ with_runtime_context_lock() (
 	fi
 	[ -f "$lock" ] && [ ! -L "$lock" ] || return 1
 	exec 4>>"$lock" || return 1
-	flock -w 10 4 || return 1
+	flock_wait_fd 4 10 || return 1
 	trap 'flock -u 4 2>/dev/null || true' EXIT
 	runtime_context_lock_matches "$lock" || return 1
 	export SPIKE_RUNTIME_LOCK_PATH="$lock"

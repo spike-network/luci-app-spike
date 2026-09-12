@@ -66,6 +66,15 @@ bool_true() {
 	return 1
 }
 
+flock_wait_fd() {
+	local fd="$1" remaining="${2:-10}"
+	while ! flock -n "$fd"; do
+		[ "$remaining" -gt 0 ] || return 1
+		remaining=$((remaining - 1))
+		sleep 1
+	done
+}
+
 configuration_uci() {
 	if [ -n "$CONFIGURATION_INPUT" ]; then
 		local descriptors=/proc/self/fd
@@ -801,7 +810,7 @@ with_profile_publication() (
 	fi
 	umask 077
 	exec 7>> "$directory/writer.lock" || return 1
-	flock -w 10 7 || { echo 'configuration publisher is busy' >&2; return 1; }
+	flock_wait_fd 7 10 || { echo 'configuration publisher is busy' >&2; return 1; }
 	trap 'flock -u 7' EXIT
 	PROFILE_PUBLICATION_DIRECTORY="$directory"
 	prepare_profile_publication() {
@@ -890,7 +899,7 @@ with_client_policy_writer() (
 	fi
 	umask 077
 	exec 9>> "$directory/.publisher.lock" || return 1
-	flock -w 10 9 || { echo 'client-policy publisher is busy' >&2; return 1; }
+	flock_wait_fd 9 10 || { echo 'client-policy publisher is busy' >&2; return 1; }
 	trap 'flock -u 9' EXIT
 	CLIENT_POLICY_LOCK_DIRECTORY="$directory"
 	if prepare_client_policy_store "$directory" "$version" && "$@"; then :; else result=1; fi

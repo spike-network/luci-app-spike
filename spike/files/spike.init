@@ -38,6 +38,15 @@ bool_true() {
 	return 1
 }
 
+flock_wait_fd() {
+	local fd="$1" remaining="${2:-10}"
+	while ! flock -n "$fd"; do
+		[ "$remaining" -gt 0 ] || return 1
+		remaining=$((remaining - 1))
+		sleep 1
+	done
+}
+
 log() {
 	logger -t spike "$*"
 	mkdir -p "$LOG_DIR"
@@ -391,7 +400,7 @@ prepare_startup_profile() (
 	[ ! -e "$stage" ] || { [ -d "$stage" ] && [ -f "$lock" ]; } || return 1
 	umask 077
 	exec 6>> "$lock" || return 1
-	flock -w 10 6 || return 1
+	flock_wait_fd 6 10 || return 1
 	trap 'rm -rf "$stage"; flock -u 6' EXIT
 	if rm -rf "$stage" && mkdir "$stage" \
 		&& prepare_run_profile "$1" "$2" "$3" "$stage/candidate.conf" >/dev/null \
