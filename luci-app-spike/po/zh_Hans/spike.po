@@ -1034,6 +1034,9 @@ msgstr "打开设置"
 msgid "Operation ID"
 msgstr "操作 ID"
 
+msgid "Operation failed"
+msgstr "操作失败"
+
 msgid "Operation in progress"
 msgstr "操作进行中"
 
@@ -1178,6 +1181,9 @@ msgstr "正在查询…"
 msgid "Readiness"
 msgstr "就绪状态"
 
+msgid "Readiness needs attention"
+msgstr "就绪状态需要关注"
+
 msgid "Ready"
 msgstr "就绪"
 
@@ -1190,9 +1196,6 @@ msgstr "仅最近连接"
 
 msgid "Recent operations"
 msgstr "近期操作"
-
-msgid "Recent warning"
-msgstr "最近警告"
 
 msgid "Recent warnings"
 msgstr "最近警告"
@@ -1546,6 +1549,9 @@ msgstr "Spike 正在接收流量。"
 msgid "Spike is enabled at boot but is not running."
 msgstr "Spike 已设为开机启动，但当前未运行。"
 
+msgid "Spike is running but not ready."
+msgstr "Spike 正在运行，但尚未就绪。"
+
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
 msgstr "必须先停止 Spike。仅删除恢复日志中记录且属于本实例的路由和 nftables 状态。"
 
@@ -1849,8 +1855,8 @@ msgstr "值"
 msgid "View activity"
 msgstr "查看活动"
 
-msgid "View events"
-msgstr "查看事件"
+msgid "View diagnostics"
+msgstr "查看诊断"
 
 msgid "Warning"
 msgstr "警告"
@@ -2122,6 +2128,9 @@ msgstr "未知规则"
 #~ msgid "Profile: %s"
 #~ msgstr "Profile：%s"
 
+#~ msgid "Recent warning"
+#~ msgstr "最近警告"
+
 #~ msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
 #~ msgstr "把 Surge Profile 当成 OpenWrt 代理来跑。UCI 只保存运维参数，路由仍来自 Profile。"
 
@@ -2187,6 +2196,9 @@ msgstr "未知规则"
 
 #~ msgid "Version"
 #~ msgstr "版本"
+
+#~ msgid "View events"
+#~ msgstr "查看事件"
 
 #~ msgid "failed"
 #~ msgstr "失败"

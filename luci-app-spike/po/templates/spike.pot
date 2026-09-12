@@ -1027,6 +1027,9 @@ msgstr ""
 msgid "Operation ID"
 msgstr ""
 
+msgid "Operation failed"
+msgstr ""
+
 msgid "Operation in progress"
 msgstr ""
 
@@ -1171,6 +1174,9 @@ msgstr ""
 msgid "Readiness"
 msgstr ""
 
+msgid "Readiness needs attention"
+msgstr ""
+
 msgid "Ready"
 msgstr ""
 
@@ -1182,9 +1188,6 @@ msgid "Recent only"
 msgstr ""
 
 msgid "Recent operations"
-msgstr ""
-
-msgid "Recent warning"
 msgstr ""
 
 msgid "Recent warnings"
@@ -1539,6 +1542,9 @@ msgstr ""
 msgid "Spike is enabled at boot but is not running."
 msgstr ""
 
+msgid "Spike is running but not ready."
+msgstr ""
+
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
 msgstr ""
 
@@ -1842,7 +1848,7 @@ msgstr ""
 msgid "View activity"
 msgstr ""
 
-msgid "View events"
+msgid "View diagnostics"
 msgstr ""
 
 msgid "Warning"

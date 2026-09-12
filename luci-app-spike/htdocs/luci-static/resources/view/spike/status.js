@@ -189,7 +189,7 @@ function problemEvents(events) {
     );
 }
 
-function attentionPanel(running, enabled, operation, configDiff, problems) {
+function attentionPanel(running, enabled, readiness, operation, configDiff) {
   const items = [];
   if (operation.result === "running") {
     items.push(
@@ -205,6 +205,24 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
       E("li", { class: "is-error" }, [
         E("strong", _("Service needs attention")),
         E("span", _("Spike is enabled at boot but is not running.")),
+      ]),
+    );
+  }
+  if (running && readiness && readiness.ok !== true) {
+    items.push(
+      E("li", { class: "is-error" }, [
+        E("strong", _("Readiness needs attention")),
+        E("span", _("Spike is running but not ready.")),
+        navLink("troubleshooting/diagnostics", _("View diagnostics")),
+      ]),
+    );
+  }
+  if (["failed", "error"].includes(String(operation.result || "").toLowerCase())) {
+    items.push(
+      E("li", { class: "is-error" }, [
+        E("strong", _("Operation failed")),
+        E("span", operation.message || operation.phase || _("Review the failed or incomplete step before applying.")),
+        navLink("troubleshooting/operations", _("View activity")),
       ]),
     );
   }
@@ -236,21 +254,6 @@ function attentionPanel(running, enabled, operation, configDiff, problems) {
           sourcePending ? "resources/profile" : "settings/config",
           sourcePending ? _("Review Profile") : _("Review settings"),
         ),
-      ]),
-    );
-  }
-  if (problems.length) {
-    const latest = problems[0];
-    items.push(
-      E("li", { class: latest.severity === "error" ? "is-error" : "is-warning" }, [
-        E("strong", latest.summary || latest.kind || _("Recent warning")),
-        E(
-          "span",
-          latest.occurred_at_unix_ms
-            ? new Date(latest.occurred_at_unix_ms).toLocaleString()
-            : latest.category || "",
-        ),
-        navLink("troubleshooting/events", _("View events")),
       ]),
     );
   }
@@ -339,6 +342,7 @@ return view.extend({
       spike.policies().catch(() => ({ policies: [] })),
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
       spike.configurationDiff().catch(() => null),
+      spike.ready().catch(() => null),
       spike.events(30).catch(() => ({ events: [] })),
     ]);
   },
@@ -352,7 +356,8 @@ return view.extend({
     const policies = data[6]?.policies || [];
     const operation = data[7] || { phase: "idle", result: "idle" };
     const configDiff = data[8];
-    const problems = problemEvents(data[9]?.events);
+    const readiness = data[9];
+    const problems = problemEvents(data[10]?.events);
     const transitioning = operation.result === "running";
     this.profileRecoveryPending = operation.profile_recovery_pending === true;
     this.configurationRecoveryPending = operation.configuration_recovery_pending === true;
@@ -389,7 +394,7 @@ return view.extend({
       ),
     );
 
-    const attention = attentionPanel(running, enabled, operation, configDiff, problems);
+    const attention = attentionPanel(running, enabled, readiness, operation, configDiff);
     if (attention) body.appendChild(attention);
 
     body.appendChild(

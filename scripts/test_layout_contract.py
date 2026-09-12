@@ -45,6 +45,12 @@ assert "cbi-section spike-filter-bar" in groups
 assert "spike-field-grow" in groups
 assert "spike-primary-controls" in status
 assert "if (attention) body.appendChild(attention)" in status
+assert "spike.ready().catch(() => null)" in status
+assert "function attentionPanel(running, enabled, readiness, operation, configDiff)" in status
+assert 'operation.result || ""' in status
+assert '"Operation failed"' in status
+assert '"Readiness needs attention"' in status
+assert 'const problems = problemEvents(data[10]?.events);' in status
 assert "spike-summary-grid" in status
 assert "refreshLiveStats" in status
 assert 'transitioning || !configDiff?.in_sync ? "is-warn" : "is-good"' in status
