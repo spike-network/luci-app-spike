@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const source = fs.readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/log.js', import.meta.url), 'utf8');
+const view = new Function('view', source)({ extend: (definition) => definition });
+view.handleFilter = () => {};
+view.apiLogNamespace = 'boot-a';
+view.apiLogSequence = 1000;
+view.fileLog = '';
+view.fileLogRaw = '';
+view.handleClearView();
+let response = { event_namespace: 'boot-a', sequence: 1000, entries: [{ sequence: 1000 }] };
+view.load = async () => [{ content: '' }, response];
+await view.handleRefresh();
+assert.equal(view.apiLog.length, 0);
+response = { event_namespace: 'boot-b', sequence: 1, entries: [{ sequence: 1 }] };
+await view.handleRefresh();
+assert.deepEqual(view.apiLog, [{ sequence: 1 }]);
+assert.equal(view.apiLogSequence, 1);
+view.handleClearView();
+await view.handleRefresh();
+assert.equal(view.apiLog.length, 0);
+response = { event_namespace: 'boot-c', sequence: 1, entries: [{ sequence: 1 }] };
+await view.handleRefresh();
+assert.equal(view.apiLog.length, 1);
+console.log('LAS cleared logs resume across lower and equal sequence process restarts');

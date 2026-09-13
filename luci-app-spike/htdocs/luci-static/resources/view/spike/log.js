@@ -146,6 +146,7 @@ return view.extend({
     this.fileLog = fileLog;
     this.apiLog = apiLog;
     this.apiLogSequence = apiSequence(apiResponse);
+    this.apiLogNamespace = apiResponse.event_namespace || "";
     this.viewCleared = false;
     const fileNode = E("textarea", {
       id: "spike-file-log",
@@ -450,6 +451,12 @@ return view.extend({
       const nextFileLog = data[0]?.content || "";
       const apiResponse = data[1] || {};
       const nextSequence = apiSequence(apiResponse);
+      const namespace = apiResponse.event_namespace || "";
+      if (namespace && namespace !== this.apiLogNamespace) {
+        this.apiLogNamespace = namespace;
+        this.apiLogSequence = 0;
+        this.apiLogFloor = 0;
+      }
       if (this.viewCleared) {
         const appended = appendFileLog(this.fileLogRaw, nextFileLog);
         this.fileLog = (this.fileLog + appended).slice(-FILE_LOG_LIMIT);
