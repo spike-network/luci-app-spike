@@ -22,6 +22,10 @@ msgid "%d d %d hr"
 msgstr "%d 天 %d 小时"
 
 #, javascript-format
+msgid "%d failed, %d / %d finished"
+msgstr "%d 项失败，已完成 %d / %d"
+
+#, javascript-format
 msgid "%d hr %d min"
 msgstr "%d 小时 %d 分钟"
 

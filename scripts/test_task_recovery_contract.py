@@ -15,6 +15,10 @@ assert "tools.spike_tasks as taskState" in providers
 assert "taskState.rememberProviderRefresh(task.id)" in providers
 assert "this.taskBox.hidden = tasks.length === 0" in providers
 assert "spike-providers-table" in providers
+assert "activeRefreshTask" in providers
+assert "refreshTaskProgressLabel" in providers
+assert "'disabled': refreshRunning ? '' : null" in providers
+assert "if (activeRefreshTask(this.tasks))" in providers
 assert "spike.groupTestTasks(100)" in operations
 assert "spike.providerRefreshTask(id)" in operations
 assert "Background tasks" in operations

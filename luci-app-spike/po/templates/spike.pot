@@ -15,6 +15,10 @@ msgid "%d d %d hr"
 msgstr ""
 
 #, javascript-format
+msgid "%d failed, %d / %d finished"
+msgstr ""
+
+#, javascript-format
 msgid "%d hr %d min"
 msgstr ""
 

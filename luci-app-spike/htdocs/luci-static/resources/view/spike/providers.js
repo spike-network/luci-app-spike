@@ -58,14 +58,28 @@ function localizedErrorSummary(error) {
 function taskSummary(task) {
 	const progress = providerView.taskProgress(task);
 	if (task.status === 'running')
-		return progress.total
-			? _('%d / %d finished').format(progress.completed, progress.total)
-			: _('Updating');
+		return refreshTaskProgressLabel(progress);
 	if (task.status === 'failed')
 		return progress.failed
 			? _('%d resources failed; active configuration unchanged.').format(progress.failed)
 			: _('Provider refresh failed; active configuration unchanged.');
 	return _('All resources updated.');
+}
+
+function refreshTaskProgressLabel(progress) {
+	if (!progress.total)
+		return _('Updating');
+	if (progress.failed)
+		return _('%d failed, %d / %d finished').format(
+			progress.failed,
+			progress.completed,
+			progress.total
+		);
+	return _('%d / %d finished').format(progress.completed, progress.total);
+}
+
+function activeRefreshTask(tasks) {
+	return (tasks || []).find((task) => task.status === 'running') || null;
 }
 
 return view.extend({
@@ -83,6 +97,10 @@ return view.extend({
 		this.activeTaskIds = new Set(
 			this.tasks.filter((task) => task.status === 'running').map((task) => task.id)
 		);
+		this.refreshAllButton = E('button', {
+			'class': 'btn cbi-button-action',
+			'click': ui.createHandlerFn(this, 'handleRefresh', '')
+		}, _('Update all'));
 		const body = E('div', { 'class': 'cbi-map' }, [
 			spike.pageHeader(
 				_('Remote resources'),
@@ -91,7 +109,7 @@ return view.extend({
 				[]
 			),
 			E('div', { 'class': 'spike-action-row' }, [
-				E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, 'handleRefresh', '') }, _('Update all')),
+				this.refreshAllButton,
 				E('button', { 'class': 'btn cbi-button-neutral', 'click': ui.createHandlerFn(this, 'reloadInventory') }, _('Refresh status'))
 			])
 		]);
@@ -102,12 +120,14 @@ return view.extend({
 		body.appendChild(this.providerBox);
 		this.renderTasks();
 		this.renderProviders();
+		this.updateRefreshControls();
 		poll.add(L.bind(this.pollTasks, this));
 		return body;
 	},
 
 	renderProviders: function () {
 		const providers = this.inventory?.providers || [];
+		const refreshRunning = activeRefreshTask(this.tasks) !== null;
 		const rows = providers.map((provider, index) => {
 			const task = providerView.taskForProvider(this.tasks, provider.id);
 			const activity = providerView.displayStatus(task, provider);
@@ -131,6 +151,7 @@ return view.extend({
 			]),
 			E('td', { 'class': 'td', 'data-title': _('Action') }, E('button', {
 				'class': 'btn cbi-button-action',
+				'disabled': refreshRunning ? '' : null,
 				'click': ui.createHandlerFn(this, 'handleRefresh', provider.id)
 			}, _('Update')))
 			]);
@@ -160,6 +181,17 @@ return view.extend({
 			E('h3', _('Refresh tasks')),
 			tasks.length ? table([ _('Task'), _('Target'), _('Status'), _('Result') ], rows) : ''
 		);
+		this.updateRefreshControls();
+	},
+
+	updateRefreshControls: function () {
+		if (!this.refreshAllButton)
+			return;
+		const task = activeRefreshTask(this.tasks);
+		this.refreshAllButton.disabled = task !== null;
+		this.refreshAllButton.textContent = task
+			? refreshTaskProgressLabel(providerView.taskProgress(task))
+			: _('Update all');
 	},
 
 	reloadInventory: function () {
@@ -201,6 +233,8 @@ return view.extend({
 	},
 
 	handleRefresh: function (id) {
+		if (activeRefreshTask(this.tasks))
+			return Promise.resolve();
 		return spike.providerRefreshStart(id).then((task) => {
 			const err = spike.errorText(task);
 			if (err)
