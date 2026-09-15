@@ -226,6 +226,26 @@
   color: var(--spike-danger);
 }
 
+.spike-provider-source {
+  max-width: 24rem;
+}
+
+.spike-provider-source-path,
+.spike-provider-error,
+.spike-provider-task-summary {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spike-provider-error {
+  margin-top: 0.2rem;
+  color: var(--spike-danger);
+  font-size: 0.78rem;
+}
+
 .spike-app .table {
   width: 100%;
   margin: 0;

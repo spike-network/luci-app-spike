@@ -4,6 +4,7 @@
 'require ui';
 'require tools.spike as spike';
 'require tools.spike_tasks as taskState';
+'require tools.spike_provider_refresh as providerView';
 
 function displayTime(value) {
 	const timestamp = Number(value);
@@ -37,6 +38,18 @@ function operationTable(operations) {
 }
 
 function backgroundTable(groupTasks, providerTasks) {
+	function providerTaskSummary(task) {
+		const progress = providerView.taskProgress(task);
+		if (task.status === 'running')
+			return progress.total
+				? _('%d / %d finished').format(progress.completed, progress.total)
+				: _('Updating');
+		if (task.status === 'failed')
+			return progress.failed
+				? _('%d resources failed; active configuration unchanged.').format(progress.failed)
+				: _('Provider refresh failed; active configuration unchanged.');
+		return _('All resources updated.');
+	}
 	const rows = [
 		...(groupTasks || []).map((task) => ({
 			id: task.id,
@@ -51,8 +64,8 @@ function backgroundTable(groupTasks, providerTasks) {
 			kind: _('Provider refresh'),
 			target: task.provider_id || _('All providers'),
 			status: task.status || '—',
-			detail: task.error || (task.provider_results || [])
-				.map((item) => '%s: %s'.format(item.provider_id, item.status)).join(', ') || '—',
+			detail: providerTaskSummary(task),
+			detailTitle: task.error || '',
 			page: 'providers'
 		}))
 	].sort((a, b) => {
@@ -77,7 +90,7 @@ function backgroundTable(groupTasks, providerTasks) {
 		E('td', { 'class': 'td', 'data-title': _('Type') }, task.kind),
 		E('td', { 'class': 'td', 'data-title': _('Target') }, task.target),
 		E('td', { 'class': 'td', 'data-title': _('Status') }, task.status),
-		E('td', { 'class': 'td', 'data-title': _('Detail') }, task.detail),
+		E('td', { 'class': 'td', 'data-title': _('Detail'), 'title': task.detailTitle || '' }, task.detail),
 		E('td', { 'class': 'td', 'data-title': _('Open') }, E('a', {
 			'href': L.url('admin/services/spike/' + (task.page === 'groups' ? 'groups' : 'resources/providers'))
 		}, _('Details')))

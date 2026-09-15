@@ -127,5 +127,10 @@ assert "table-layout: fixed" in css
 assert "min-width: 760px" not in css
 assert ".spike-preflight-grid" in css
 assert ".spike-events-table td::before" in css
+provider_error = css.split(".spike-provider-source-path,", 1)[1].split("}", 1)[0]
+assert ".spike-provider-error," in provider_error
+assert "overflow: hidden" in provider_error
+assert "text-overflow: ellipsis" in provider_error
+assert "white-space: nowrap" in provider_error
 
 print("ok  layout contract")

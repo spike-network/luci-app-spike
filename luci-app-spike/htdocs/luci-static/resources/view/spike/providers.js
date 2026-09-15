@@ -4,6 +4,7 @@
 'require poll';
 'require tools.spike as spike';
 'require tools.spike_tasks as taskState';
+'require tools.spike_provider_refresh as providerView';
 
 function table(headers, rows) {
 	return E('table', { 'class': 'table spike-data-table spike-providers-table' }, [
@@ -29,8 +30,42 @@ function stateLabel(state) {
 	if (state === 'stale') return _('Stale');
 	if (state === 'unmanaged') return _('Unmanaged');
 	if (state === 'refreshing') return _('Updating');
+	if (state === 'refresh_succeeded') return _('Fetched');
+	if (state === 'update_failed') return _('Update failed');
 	if (state === 'idle') return _('Idle');
 	return _('Unknown');
+}
+
+function statePill(state) {
+	const tone = state === 'update_failed'
+		? ' is-bad'
+		: state === 'refresh_succeeded'
+			? ' is-ok'
+			: '';
+	return E('span', { 'class': 'spike-status-pill' + tone }, stateLabel(state));
+}
+
+function localizedErrorSummary(error) {
+	const summary = providerView.summarizeError(error);
+	const timeout = summary.match(/^Download timed out(?: \((.+)\))?$/);
+	if (!timeout)
+		return summary;
+	return timeout[1]
+		? _('Download timed out (%s)').format(timeout[1])
+		: _('Download timed out');
+}
+
+function taskSummary(task) {
+	const progress = providerView.taskProgress(task);
+	if (task.status === 'running')
+		return progress.total
+			? _('%d / %d finished').format(progress.completed, progress.total)
+			: _('Updating');
+	if (task.status === 'failed')
+		return progress.failed
+			? _('%d resources failed; active configuration unchanged.').format(progress.failed)
+			: _('Provider refresh failed; active configuration unchanged.');
+	return _('All resources updated.');
 }
 
 return view.extend({
@@ -73,19 +108,33 @@ return view.extend({
 
 	renderProviders: function () {
 		const providers = this.inventory?.providers || [];
-		const rows = providers.map((provider, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
+		const rows = providers.map((provider, index) => {
+			const task = providerView.taskForProvider(this.tasks, provider.id);
+			const activity = providerView.displayStatus(task, provider);
+			const refreshError = providerView.refreshError(task, provider.id);
+			return E('tr', {
+				'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1),
+				'data-provider-id': provider.id
+			}, [
 			E('td', { 'class': 'td', 'data-title': _('ID') }, provider.id),
 			E('td', { 'class': 'td', 'data-title': _('Type') }, provider.type || '—'),
 			E('td', { 'class': 'td', 'data-title': _('Availability') }, stateLabel(providerAvailability(provider))),
 			E('td', { 'class': 'td', 'data-title': _('Freshness') }, stateLabel(providerFreshness(provider))),
-			E('td', { 'class': 'td', 'data-title': _('Activity') }, stateLabel(provider.refreshing || provider.status === 'refreshing' ? 'refreshing' : 'idle')),
+			E('td', { 'class': 'td', 'data-title': _('Activity') }, statePill(activity)),
 			E('td', { 'class': 'td', 'data-title': _('Last updated') }, provider.last_updated_unix ? new Date(provider.last_updated_unix * 1000).toLocaleString() : '—'),
-			E('td', { 'class': 'td', 'data-title': _('Source') }, provider.source || '—'),
+			E('td', { 'class': 'td spike-provider-source', 'data-title': _('Source') }, [
+				E('span', { 'class': 'spike-provider-source-path', 'title': provider.source || '' }, provider.source || '—'),
+				refreshError ? E('span', {
+					'class': 'spike-provider-error',
+					'title': refreshError
+				}, localizedErrorSummary(refreshError)) : ''
+			]),
 			E('td', { 'class': 'td', 'data-title': _('Action') }, E('button', {
 				'class': 'btn cbi-button-action',
 				'click': ui.createHandlerFn(this, 'handleRefresh', provider.id)
 			}, _('Update')))
-		]));
+			]);
+		});
 		this.providerBox.replaceChildren(
 			E('h3', _('Provider inventory')),
 			providers.length
@@ -100,13 +149,16 @@ return view.extend({
 			E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
 			E('td', { 'class': 'td', 'data-title': _('Target') }, task.provider_id || _('All providers')),
 			E('td', { 'class': 'td', 'data-title': _('Status') }, task.status || '—'),
-			E('td', { 'class': 'td', 'data-title': _('Results') }, (task.provider_results || []).map((item) => '%s: %s'.format(item.provider_id, item.status)).join(', ') || '—'),
-			E('td', { 'class': 'td', 'data-title': _('Error') }, task.error || '—')
+			E('td', {
+				'class': 'td spike-provider-task-summary',
+				'data-title': _('Result'),
+				'title': task.error || ''
+			}, taskSummary(task))
 		]));
 		this.taskBox.hidden = tasks.length === 0;
 		this.taskBox.replaceChildren(
 			E('h3', _('Refresh tasks')),
-			tasks.length ? table([ _('Task'), _('Target'), _('Status'), _('Results'), _('Error') ], rows) : ''
+			tasks.length ? table([ _('Task'), _('Target'), _('Status'), _('Result') ], rows) : ''
 		);
 	},
 
@@ -142,6 +194,7 @@ return view.extend({
 			this.taskIds = this.tasks.map((task) => task.id).slice(-20);
 			taskState.persistProviderRefreshIds(this.taskIds);
 			this.renderTasks();
+			this.renderProviders();
 			if (completed)
 				return this.reloadInventory();
 		});
@@ -158,6 +211,7 @@ return view.extend({
 			this.tasks = [ ...(this.tasks || []).filter((item) => item.id !== task.id), task ];
 			this.activeTaskIds.add(task.id);
 			this.renderTasks();
+			this.renderProviders();
 		});
 	},
 

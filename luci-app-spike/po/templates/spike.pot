@@ -3,6 +3,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 #, javascript-format
+msgid "%d / %d finished"
+msgstr ""
+
+#, javascript-format
 msgid "%d change(s) have not been applied."
 msgstr ""
 
@@ -28,6 +32,10 @@ msgstr ""
 
 #, javascript-format
 msgid "%d of %d entries"
+msgstr ""
+
+#, javascript-format
+msgid "%d resources failed; active configuration unchanged."
 msgstr ""
 
 #, javascript-format
@@ -100,6 +108,9 @@ msgid "All policies"
 msgstr ""
 
 msgid "All providers"
+msgstr ""
+
+msgid "All resources updated."
 msgstr ""
 
 msgid "All severities"
@@ -431,6 +442,13 @@ msgstr ""
 msgid "Download support bundle"
 msgstr ""
 
+msgid "Download timed out"
+msgstr ""
+
+#, javascript-format
+msgid "Download timed out (%s)"
+msgstr ""
+
 msgid "Draft check failed"
 msgstr ""
 
@@ -531,6 +549,9 @@ msgid "Failures"
 msgstr ""
 
 msgid "Fake IP"
+msgstr ""
+
+msgid "Fetched"
 msgstr ""
 
 msgid "Field"
@@ -1159,6 +1180,9 @@ msgstr ""
 msgid "Provider refresh"
 msgstr ""
 
+msgid "Provider refresh failed; active configuration unchanged."
+msgstr ""
+
 msgid "Providers"
 msgstr ""
 
@@ -1318,9 +1342,6 @@ msgid "Restore the retained configuration and previous running state? Active con
 msgstr ""
 
 msgid "Result"
-msgstr ""
-
-msgid "Results"
 msgstr ""
 
 msgid "Resume automatic"
@@ -1813,6 +1834,9 @@ msgid "Update"
 msgstr ""
 
 msgid "Update all"
+msgstr ""
+
+msgid "Update failed"
 msgstr ""
 
 msgid "Update now"

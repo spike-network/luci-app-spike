@@ -75,6 +75,7 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
   rmSync(sshLog);
   execFileSync('sh', [join(project, 'scripts/upload.sh')], { env, stdio: 'pipe' });
   assert(existsSync(join(stage, 'usr/libexec/spike-gateway-guard')), 'gateway guard missing from fresh upload');
+  assert(existsSync(join(stage, 'www/luci-static/resources/tools/spike_provider_refresh.js')), 'provider refresh helper missing from fresh upload');
   assert(existsSync(join(stage, 'www/luci-static/resources/tools/spike_tasks.js')), 'task helper missing from fresh upload');
 
   // Execute the actual package install recipe with host install tools. Empty

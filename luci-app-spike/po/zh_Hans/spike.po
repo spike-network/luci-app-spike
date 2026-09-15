@@ -10,6 +10,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #, javascript-format
+msgid "%d / %d finished"
+msgstr "已完成 %d / %d"
+
+#, javascript-format
 msgid "%d change(s) have not been applied."
 msgstr "%d 项更改尚未应用。"
 
@@ -36,6 +40,10 @@ msgstr "%d 分钟"
 #, javascript-format
 msgid "%d of %d entries"
 msgstr "%d / %d 条"
+
+#, javascript-format
+msgid "%d resources failed; active configuration unchanged."
+msgstr "%d 个资源更新失败；当前运行配置未改变。"
 
 #, javascript-format
 msgid "%d sec"
@@ -108,6 +116,9 @@ msgstr "全部策略"
 
 msgid "All providers"
 msgstr "全部资源"
+
+msgid "All resources updated."
+msgstr "全部资源已更新。"
 
 msgid "All severities"
 msgstr "全部严重性"
@@ -438,6 +449,13 @@ msgstr "下载路径"
 msgid "Download support bundle"
 msgstr "下载支持包"
 
+msgid "Download timed out"
+msgstr "下载超时"
+
+#, javascript-format
+msgid "Download timed out (%s)"
+msgstr "下载超时（%s）"
+
 msgid "Draft check failed"
 msgstr "草稿校验失败"
 
@@ -539,6 +557,9 @@ msgstr "失败"
 
 msgid "Fake IP"
 msgstr "Fake IP"
+
+msgid "Fetched"
+msgstr "已获取"
 
 msgid "Field"
 msgstr "字段"
@@ -1166,6 +1187,9 @@ msgstr "资源清单"
 msgid "Provider refresh"
 msgstr "资源刷新"
 
+msgid "Provider refresh failed; active configuration unchanged."
+msgstr "资源更新失败；当前运行配置未改变。"
+
 msgid "Providers"
 msgstr "资源"
 
@@ -1325,9 +1349,6 @@ msgid "Restore the retained configuration and previous running state? Active con
 msgstr "恢复保留的配置和此前的运行状态？现有连接可能会中断。已经提交的更改不会被撤销。"
 
 msgid "Result"
-msgstr "结果"
-
-msgid "Results"
 msgstr "结果"
 
 msgid "Resume automatic"
@@ -1822,6 +1843,9 @@ msgstr "更新"
 msgid "Update all"
 msgstr "全部更新"
 
+msgid "Update failed"
+msgstr "更新失败"
+
 msgid "Update now"
 msgstr "立即更新"
 
@@ -2130,6 +2154,9 @@ msgstr "未知规则"
 
 #~ msgid "Recent warning"
 #~ msgstr "最近警告"
+
+#~ msgid "Results"
+#~ msgstr "结果"
 
 #~ msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
 #~ msgstr "把 Surge Profile 当成 OpenWrt 代理来跑。UCI 只保存运维参数，路由仍来自 Profile。"
