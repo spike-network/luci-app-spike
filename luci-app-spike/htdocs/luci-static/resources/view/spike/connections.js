@@ -35,6 +35,27 @@ function clientKey(row) {
 	return String(row.client?.mac_address || row.client?.device_name || row.client?.lookup || '');
 }
 
+// Merges an incremental response (recent_ids set) into the previous recent list.
+// Returns null when a listed record is unknown, so the caller refetches in full.
+function mergeRecentConnections(previous, result) {
+	if (!Array.isArray(result?.recent_ids))
+		return result;
+	const known = new Map();
+	for (const row of [...(result.recent || []), ...(previous?.recent || [])])
+		if (!known.has(row.id))
+			known.set(row.id, row);
+	const recent = [];
+	for (const id of result.recent_ids) {
+		const row = known.get(id);
+		if (!row)
+			return null;
+		recent.push(row);
+	}
+	const merged = Object.assign({}, result, { recent });
+	delete merged.recent_ids;
+	return merged;
+}
+
 function renderTable(title, rows, killable) {
 	const table = E('table', { 'class': 'table spike-data-table spike-connections-table' });
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
@@ -206,11 +227,15 @@ return view.extend({
 	refreshConnections: function () {
 		if (this.refreshPromise)
 			return this.refreshPromise;
-		this.refreshPromise = spike.connections().then((result) => {
+		const fetch = (cursor) => spike.connections(cursor).then((result) => {
 			const err = spike.errorText(result);
 			if (err)
 				throw new Error(err);
-			this.connectionData = result || { live: [], recent: [] };
+			const merged = mergeRecentConnections(this.connectionData, result || { live: [], recent: [] });
+			return merged || (cursor ? fetch('') : { live: [], recent: [] });
+		});
+		this.refreshPromise = fetch(this.connectionData?.recent_cursor || '').then((result) => {
+			this.connectionData = result;
 			this.updateFilterOptions();
 			this.renderConnections();
 			this.refreshFailed = false;

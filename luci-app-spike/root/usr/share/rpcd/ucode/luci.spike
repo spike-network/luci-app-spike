@@ -690,7 +690,12 @@ const methods = {
 	},
 
 	connections: {
-		call: function () {
+		args: { recent_after: '' },
+		call: function (request) {
+			// A cursor returns only newly finished records plus the current recent ids.
+			const cursor = sprintf('%s', req_args(request).recent_after || '');
+			if (cursor != '' && match(cursor, /^[0-9a-f]{1,16}-[0-9]{1,20}$/))
+				return call_api('GET', '/spike/connections?recent_after=' + cursor);
 			return call_api('GET', '/spike/connections');
 		}
 	},
