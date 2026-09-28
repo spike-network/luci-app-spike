@@ -61,13 +61,8 @@ fi
 AUTH_HEADER=""
 if [ -n "${SPIKE_API_BEARER:-}" ]; then
 	case "$SPIKE_API_BEARER" in
-	*'
-'*) echo '{"ok":false,"error":"invalid authentication header"}' >&2; exit 2 ;;
+	*[[:cntrl:]]*) echo '{"ok":false,"error":"invalid authentication header"}' >&2; exit 2 ;;
 	esac
-	if printf '%s' "$SPIKE_API_BEARER" | LC_ALL=C grep -q '[[:cntrl:]]'; then
-		echo '{"ok":false,"error":"invalid authentication header"}' >&2
-		exit 2
-	fi
 	AUTH_HEADER="Authorization: Bearer $SPIKE_API_BEARER"
 fi
 if [ -n "$BODY" ]; then

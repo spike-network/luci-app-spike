@@ -381,7 +381,7 @@ run_operation reload
 
     def test_control_characters_in_credentials_are_rejected_before_curl(self):
         server = self.start_server()
-        for token in ("mock-secret\nX-Injected:yes", "mock-secret\rX", "mock-secret\tX"):
+        for token in ("mock-secret\nX-Injected:yes", "mock-secret\rX", "mock-secret\tX", "mock-secret\x01X", "mock-secret\x7fX"):
             self.write_client(bearer=token)
             self.assertNotEqual(self.api().returncode, 0)
         self.assertEqual(server.requests, [])
