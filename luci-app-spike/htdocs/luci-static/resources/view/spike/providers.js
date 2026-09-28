@@ -86,16 +86,23 @@ function activeRefreshTask(tasks) {
 
 return view.extend({
 	load: function () {
-		this.taskIds = taskState.providerRefreshIds();
+		this.taskRefs = taskState.providerRefreshTasks();
 		return Promise.all([
 			spike.providers().catch(() => ({ providers: [], refreshing: false })),
-			Promise.all(this.taskIds.map((id) => spike.providerRefreshTask(id).catch(() => null)))
+			Promise.all(this.taskRefs.map((ref) => spike.providerRefreshTask(ref.id).catch(() => undefined)))
 		]);
 	},
 
 	render: function (data) {
 		this.inventory = data[0] || { providers: [], refreshing: false };
-		this.tasks = (data[1] || []).map(providerView.taskSnapshot).filter(Boolean);
+		const refs = this.taskRefs || [];
+		const responses = data[1] || [];
+		const snapshots = refs.map((ref, index) => providerView.taskSnapshot(responses[index], ref.task_namespace));
+		this.tasks = snapshots.filter(Boolean);
+		// Keep references whose lookup failed in transit; drop lost or reused IDs.
+		this.taskRefs = taskState.persistProviderRefreshTasks(
+			refs.flatMap((ref, index) => responses[index] === undefined ? [ ref ] : (snapshots[index] ? [ snapshots[index] ] : []))
+		);
 		this.activeTaskIds = new Set(
 			this.tasks.filter((task) => task.status === 'running').map((task) => task.id)
 		);
@@ -207,17 +214,20 @@ return view.extend({
 		const activeIds = Array.from(this.activeTaskIds || []);
 		if (!activeIds.length)
 			return Promise.resolve();
+		const namespaces = new Map((this.tasks || []).map((task) => [ task.id, task.task_namespace ]));
 		return Promise.all(activeIds.map((id) =>
-			spike.providerRefreshTask(id).then(providerView.taskSnapshot, () => null)
+			spike.providerRefreshTask(id).then((task) => providerView.taskSnapshot(task, namespaces.get(id)), () => null)
 		)).then((tasks) => {
 			const updates = tasks.filter(Boolean);
 			const byId = new Map((this.tasks || []).map((task) => [ task.id, task ]));
+			const lostIds = new Set();
 			let completed = false;
 			activeIds.forEach((id, index) => {
 				if (tasks[index])
 					return;
 				this.activeTaskIds.delete(id);
 				byId.delete(id);
+				lostIds.add(id);
 			});
 			updates.forEach((task) => {
 				byId.set(task.id, task);
@@ -227,8 +237,10 @@ return view.extend({
 				}
 			});
 			this.tasks = Array.from(byId.values());
-			this.taskIds = this.tasks.map((task) => task.id).slice(-20);
-			taskState.persistProviderRefreshIds(this.taskIds);
+			this.taskRefs = taskState.persistProviderRefreshTasks([
+				...(this.taskRefs || []).filter((ref) => !lostIds.has(ref.id)),
+				...this.tasks
+			]);
 			this.renderTasks();
 			this.renderProviders();
 			if (completed)
@@ -245,7 +257,7 @@ return view.extend({
 				return ui.addNotification(null, E('p', err), 'danger');
 			if (!task?.id)
 				return;
-			this.taskIds = taskState.rememberProviderRefresh(task.id);
+			this.taskRefs = taskState.rememberProviderRefresh(task);
 			this.tasks = [ ...(this.tasks || []).filter((item) => item.id !== task.id), task ];
 			this.activeTaskIds.add(task.id);
 			this.renderTasks();

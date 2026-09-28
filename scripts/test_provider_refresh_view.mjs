@@ -52,5 +52,33 @@ assert.equal(providerView.taskSnapshot(task), task);
 assert.equal(providerView.taskSnapshot({ ok: false, error: 'provider refresh task not found' }), null);
 assert.equal(providerView.taskSnapshot({ id: 0, status: 'running' }), null);
 assert.equal(providerView.taskSnapshot(null), null);
+const namespaced = { id: 3, task_namespace: 'after-restart', status: 'running' };
+assert.equal(providerView.taskSnapshot(namespaced, 'before-restart'), null);
+assert.equal(providerView.taskSnapshot(namespaced, 'after-restart'), namespaced);
+assert.equal(providerView.taskSnapshot(namespaced, ''), namespaced);
+assert.equal(providerView.taskSnapshot({ id: 3, status: 'running' }, 'before-restart')?.id, 3);
+
+const storage = new Map();
+globalThis.window = {
+  localStorage: {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value)
+  }
+};
+const taskSource = await readFile(new URL(
+  '../luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js',
+  import.meta.url
+), 'utf8');
+const taskState = new Function('baseclass', taskSource)({ extend: (value) => value });
+storage.set('spike.luci.provider-refresh-task-ids', JSON.stringify([ 1, 0, 'x', { id: 2, task_namespace: 'a' }, 1 ]));
+assert.deepEqual(taskState.providerRefreshTasks(), [
+  { id: 2, task_namespace: 'a' },
+  { id: 1, task_namespace: '' }
+]);
+assert.deepEqual(taskState.rememberProviderRefresh({ id: 3, task_namespace: 'b', status: 'running' }).at(-1), {
+  id: 3,
+  task_namespace: 'b'
+});
+assert.equal(taskState.persistProviderRefreshTasks(Array.from({ length: 25 }, (_, index) => index + 1)).length, 20);
 
 console.log('provider refresh incremental view checks passed');

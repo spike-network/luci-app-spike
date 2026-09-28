@@ -99,9 +99,12 @@ function backgroundTable(groupTasks, providerTasks) {
 }
 
 function providerTasks() {
-	return Promise.all(taskState.providerRefreshIds().map((id) =>
-		spike.providerRefreshTask(id).catch(() => null)
-	)).then((tasks) => tasks.map(providerView.taskSnapshot).filter(Boolean));
+	const refs = taskState.providerRefreshTasks();
+	return Promise.all(refs.map((ref) =>
+		spike.providerRefreshTask(ref.id).catch(() => null)
+	)).then((tasks) => tasks
+		.map((task, index) => providerView.taskSnapshot(task, refs[index].task_namespace))
+		.filter(Boolean));
 }
 
 return view.extend({

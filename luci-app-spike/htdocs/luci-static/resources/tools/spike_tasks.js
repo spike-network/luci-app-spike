@@ -4,22 +4,41 @@
 const PROVIDER_REFRESH_IDS = 'spike.luci.provider-refresh-task-ids';
 const MAX_PROVIDER_TASKS = 20;
 
-function providerRefreshIds() {
+/* Task IDs restart with Core, so each reference keeps the namespace that
+ * issued it. Bare numeric IDs from older versions load with no namespace. */
+function providerRefreshRef(entry) {
+	const id = typeof entry === 'number' ? entry : entry?.id;
+	if (!Number.isSafeInteger(id) || id <= 0)
+		return null;
+	const namespace = typeof entry?.task_namespace === 'string' ? entry.task_namespace : '';
+	return { id, task_namespace: namespace };
+}
+
+function normalizeProviderRefreshTasks(entries) {
+	const byId = new Map();
+	(Array.isArray(entries) ? entries : []).forEach((entry) => {
+		const ref = providerRefreshRef(entry);
+		if (!ref)
+			return;
+		byId.delete(ref.id);
+		byId.set(ref.id, ref);
+	});
+	return Array.from(byId.values()).slice(-MAX_PROVIDER_TASKS);
+}
+
+function providerRefreshTasks() {
 	try {
-		const ids = JSON.parse(window.localStorage.getItem(PROVIDER_REFRESH_IDS) || '[]');
-		return Array.isArray(ids)
-			? ids.filter((id) => Number.isSafeInteger(id) && id > 0).slice(-MAX_PROVIDER_TASKS)
-			: [];
+		return normalizeProviderRefreshTasks(
+			JSON.parse(window.localStorage.getItem(PROVIDER_REFRESH_IDS) || '[]')
+		);
 	}
 	catch (err) {
 		return [];
 	}
 }
 
-function persistProviderRefreshIds(ids) {
-	const normalized = Array.from(new Set(ids || []))
-		.filter((id) => Number.isSafeInteger(id) && id > 0)
-		.slice(-MAX_PROVIDER_TASKS);
+function persistProviderRefreshTasks(entries) {
+	const normalized = normalizeProviderRefreshTasks(entries);
 	try {
 		window.localStorage.setItem(PROVIDER_REFRESH_IDS, JSON.stringify(normalized));
 	}
@@ -30,9 +49,9 @@ function persistProviderRefreshIds(ids) {
 }
 
 return baseclass.extend({
-	providerRefreshIds,
-	persistProviderRefreshIds,
-	rememberProviderRefresh: function (id) {
-		return persistProviderRefreshIds([ ...providerRefreshIds(), id ]);
+	providerRefreshTasks,
+	persistProviderRefreshTasks,
+	rememberProviderRefresh: function (task) {
+		return persistProviderRefreshTasks([ ...providerRefreshTasks(), task ]);
 	}
 });

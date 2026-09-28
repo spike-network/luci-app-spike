@@ -1,10 +1,13 @@
 'use strict';
 
-// Core answers unknown IDs (for example after a restart) with {ok:false}.
-function taskSnapshot(task) {
-	return task && task.ok !== false && Number.isSafeInteger(task.id) && task.id > 0
-		? task
-		: null;
+// Core answers unknown IDs (for example after a restart) with {ok:false},
+// and a restarted Core may reuse an ID under a new task namespace.
+function taskSnapshot(task, namespace) {
+	if (!task || task.ok === false || !Number.isSafeInteger(task.id) || task.id <= 0)
+		return null;
+	if (namespace && task.task_namespace && task.task_namespace !== namespace)
+		return null;
+	return task;
 }
 
 function taskResult(task, providerId) {
