@@ -25,24 +25,41 @@ runtime_context_lock_matches() {
 	[ ! -L "$1" ] && [ "$1" -ef /proc/self/fd/4 ]
 }
 
+# Read scalar fields with one jsonfilter process: runtime_json_read DOCUMENT
+# NAME=@.path... Missing fields become empty; values are never exported.
+runtime_json_read() {
+	local document="$1" field names="" count="$#"
+	shift
+	count=$((count - 1))
+	for field in "$@"; do
+		names="$names ${field%%=*}"
+		unset "_spike_json_${field%%=*}"
+		set -- "$@" -e "_spike_json_$field"
+	done
+	shift "$count"
+	eval "$(jsonfilter -s "$document" "$@" 2>/dev/null)"
+	for field in $names; do
+		eval "$field=\"\${_spike_json_$field-}\""
+		unset "_spike_json_$field"
+	done
+}
+
 runtime_context_load() {
-	local expected="${1:-}" file document size
-	file="${2:-$(runtime_context_path)}" || return 1
+	local expected="${1:-}" file document size version
+	file="${2:-${SPIKE_RUNTIME_DIR:-/run/spike}/service-context.json}"
 	[ ! -L "$file" ] && [ -f "$file" ] || return 1
 	document="$(head -c 65537 "$file")" || return 1
 	size="$(printf '%s' "$document" | wc -c)" || return 1
 	[ "$size" -le 65536 ] || return 1
-	[ "$(jsonfilter -s "$document" -e '@.version')" = 1 ] || return 1
-	RUNTIME_GENERATION="$(jsonfilter -s "$document" -e '@.generation')" || return 1
+	runtime_json_read "$document" version=@.version RUNTIME_GENERATION=@.generation \
+		RUNTIME_ENABLED=@.enabled RUNTIME_GATEWAY_ENABLED=@.gateway_enabled \
+		RUNTIME_CAPTURE=@.capture RUNTIME_TUN_NAME=@.tun_name \
+		RUNTIME_GATEWAY_INTERFACE=@.gateway_interface
+	[ "$version" = 1 ] || return 1
 	case "$RUNTIME_GENERATION" in
 	""|*[!a-zA-Z0-9-]*) return 1 ;;
 	esac
 	[ -z "$expected" ] || [ "$RUNTIME_GENERATION" = "$expected" ] || return 1
-	RUNTIME_ENABLED="$(jsonfilter -s "$document" -e '@.enabled')" || return 1
-	RUNTIME_GATEWAY_ENABLED="$(jsonfilter -s "$document" -e '@.gateway_enabled')" || return 1
-	RUNTIME_CAPTURE="$(jsonfilter -s "$document" -e '@.capture')" || return 1
-	RUNTIME_TUN_NAME="$(jsonfilter -s "$document" -e '@.tun_name')" || return 1
-	RUNTIME_GATEWAY_INTERFACE="$(jsonfilter -s "$document" -e '@.gateway_interface')" || return 1
 	case "$RUNTIME_ENABLED:$RUNTIME_GATEWAY_ENABLED" in
 	0:0|0:1|1:0|1:1) ;;
 	*) return 1 ;;
@@ -63,6 +80,7 @@ runtime_client_metadata() {
 
 runtime_client_load() {
 	local directory="${SPIKE_RUNTIME_DIR:-/run/spike}" file document size owner expected_namespace="${2:-}"
+	local format schema_version startup_generation bearer
 	RUNTIME_NAMESPACE="" RUNTIME_SOCKET="" RUNTIME_BEARER=""
 	runtime_context_load "${1:-}" || return 1
 	file="$directory/control.sock.client.json"
@@ -72,16 +90,17 @@ runtime_client_load() {
 	document="$(head -c 65537 "$file")" || return 1
 	size="$(printf '%s' "$document" | wc -c)" || return 1
 	[ "$size" -le 65536 ] || return 1
-	[ "$(jsonfilter -s "$document" -e '@.format')" = spike-local-control-client ] || return 1
-	[ "$(jsonfilter -s "$document" -e '@.schema_version')" = 1 ] || return 1
-	[ "$(jsonfilter -s "$document" -e '@.startup_generation')" = "$RUNTIME_GENERATION" ] || return 1
-	RUNTIME_SOCKET="$(jsonfilter -s "$document" -e '@.socket')" || return 1
+	runtime_json_read "$document" format=@.format schema_version=@.schema_version \
+		startup_generation=@.startup_generation RUNTIME_SOCKET=@.socket \
+		RUNTIME_NAMESPACE=@.event_namespace bearer=@.bearer
+	[ "$format" = spike-local-control-client ] || return 1
+	[ "$schema_version" = 1 ] || return 1
+	[ "$startup_generation" = "$RUNTIME_GENERATION" ] || return 1
 	[ "$RUNTIME_SOCKET" = "$directory/control.sock" ] || return 1
-	RUNTIME_NAMESPACE="$(jsonfilter -s "$document" -e '@.event_namespace')" || return 1
 	case "$RUNTIME_NAMESPACE" in ""|*[!a-zA-Z0-9_.-]*) return 1 ;; esac
 	[ "${#RUNTIME_NAMESPACE}" -le 128 ] || return 1
 	[ -z "$expected_namespace" ] || [ "$RUNTIME_NAMESPACE" = "$expected_namespace" ] || return 1
-	RUNTIME_BEARER="$(jsonfilter -s "$document" -e '@.bearer' 2>/dev/null || true)"
+	RUNTIME_BEARER="$bearer"
 }
 
 with_runtime_context_lock() (

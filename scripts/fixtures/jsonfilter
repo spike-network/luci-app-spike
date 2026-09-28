@@ -9,8 +9,22 @@ parser = argparse.ArgumentParser()
 inputs = parser.add_mutually_exclusive_group()
 inputs.add_argument("-i")
 inputs.add_argument("-s")
-parser.add_argument("-e", required=True)
+parser.add_argument("-e", required=True, action="append")
 args = parser.parse_args()
+
+
+def scalar(data, expression):
+    field = re.fullmatch(r"@((?:\.[a-z_][a-z0-9_]*)+)", expression)
+    if not field:
+        raise ValueError("unsupported fixture query")
+    value = data
+    for component in field[1].split('.')[1:]:
+        value = value[component]
+    if not isinstance(value, (str, int, float)):
+        raise ValueError("unsupported fixture value")
+    return value
+
+
 try:
     if args.i:
         with open(args.i, encoding="utf-8") as source:
@@ -19,17 +33,25 @@ try:
         data = json.loads(args.s)
     else:
         data = json.load(sys.stdin)
-    field = re.fullmatch(r"@((?:\.[a-z_][a-z0-9_]*)+)", args.e)
-    if not field:
-        raise ValueError("unsupported fixture query")
-    value = data
-    for component in field[1].split('.')[1:]:
-        value = value[component]
-    if isinstance(value, bool):
-        print("true" if value else "false")
-    elif isinstance(value, (str, int, float)):
-        print(value)
-    else:
-        raise ValueError("unsupported fixture value")
-except (KeyError, TypeError, ValueError, OSError):
+except (TypeError, ValueError, OSError):
     sys.exit(1)
+
+status = 0
+for expression in args.e:
+    # Like jsonfilter, NAME=expr prints a shell export statement for eval.
+    name, _, query = expression.partition("=") if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", expression) else ("", "", expression)
+    try:
+        value = scalar(data, query)
+    except (KeyError, TypeError, ValueError):
+        status = 1
+        continue
+    if name:
+        if isinstance(value, str):
+            print("export %s='%s'; " % (name, value.replace("'", "'\\''")), end="")
+        else:
+            print("export %s=%s; " % (name, json.dumps(value)), end="")
+    elif isinstance(value, bool):
+        print("true" if value else "false")
+    else:
+        print(value)
+sys.exit(status)

@@ -400,6 +400,29 @@ runtime_client_load first process-one
 ''')
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_client_fields_are_read_literally_and_stay_unexported(self):
+        self.client()
+        client = self.runtime / "control.sock.client.json"
+        document = json.loads(client.read_text())
+        bearer = "a'b\"$(touch injected) `touch injected`"
+        document["bearer"] = bearer
+        client.write_text(json.dumps(document))
+        script = '''
+. "$SPIKE_TEST_ROOT/spike/files/spike-runtime-context"
+runtime_client_load first process-one || exit 1
+printf '%s\\n%s\\n' "$RUNTIME_NAMESPACE" "$RUNTIME_BEARER"
+env | grep -E '^(_spike_json_|RUNTIME_)' && exit 2
+exit 0
+'''
+        for shell in [name for name in ("sh", "dash") if shutil.which(name)]:
+            result = subprocess.run(
+                [shell, "-c", script], env=self.env, cwd=self.root,
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, f"{shell}: {result.stderr}{result.stdout}")
+            self.assertEqual(result.stdout.splitlines(), ["process-one", bearer], shell)
+            self.assertFalse((self.root / "injected").exists(), shell)
+
     def test_incompatible_core_candidate_is_rejected_before_runtime_changes(self):
         source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
         (self.root / "apply-functions.sh").write_text(source)
