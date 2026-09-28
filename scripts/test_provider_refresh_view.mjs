@@ -48,4 +48,9 @@ const newerSkipped = {
 };
 assert.equal(providerView.taskForProvider([olderFailure, newerSkipped], 'failed'), olderFailure);
 
+assert.equal(providerView.taskSnapshot(task), task);
+assert.equal(providerView.taskSnapshot({ ok: false, error: 'provider refresh task not found' }), null);
+assert.equal(providerView.taskSnapshot({ id: 0, status: 'running' }), null);
+assert.equal(providerView.taskSnapshot(null), null);
+
 console.log('provider refresh incremental view checks passed');

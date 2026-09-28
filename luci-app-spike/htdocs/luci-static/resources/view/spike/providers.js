@@ -63,7 +63,9 @@ function taskSummary(task) {
 		return progress.failed
 			? _('%d resources failed; active configuration unchanged.').format(progress.failed)
 			: _('Provider refresh failed; active configuration unchanged.');
-	return _('All resources updated.');
+	if (task.status === 'succeeded')
+		return _('All resources updated.');
+	return task.status || '—';
 }
 
 function refreshTaskProgressLabel(progress) {
@@ -93,7 +95,7 @@ return view.extend({
 
 	render: function (data) {
 		this.inventory = data[0] || { providers: [], refreshing: false };
-		this.tasks = (data[1] || []).filter(Boolean);
+		this.tasks = (data[1] || []).map(providerView.taskSnapshot).filter(Boolean);
 		this.activeTaskIds = new Set(
 			this.tasks.filter((task) => task.status === 'running').map((task) => task.id)
 		);
@@ -205,7 +207,9 @@ return view.extend({
 		const activeIds = Array.from(this.activeTaskIds || []);
 		if (!activeIds.length)
 			return Promise.resolve();
-		return Promise.all(activeIds.map((id) => spike.providerRefreshTask(id).catch(() => null))).then((tasks) => {
+		return Promise.all(activeIds.map((id) =>
+			spike.providerRefreshTask(id).then(providerView.taskSnapshot, () => null)
+		)).then((tasks) => {
 			const updates = tasks.filter(Boolean);
 			const byId = new Map((this.tasks || []).map((task) => [ task.id, task ]));
 			let completed = false;

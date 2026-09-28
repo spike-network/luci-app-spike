@@ -101,7 +101,7 @@ function backgroundTable(groupTasks, providerTasks) {
 function providerTasks() {
 	return Promise.all(taskState.providerRefreshIds().map((id) =>
 		spike.providerRefreshTask(id).catch(() => null)
-	)).then((tasks) => tasks.filter(Boolean));
+	)).then((tasks) => tasks.map(providerView.taskSnapshot).filter(Boolean));
 }
 
 return view.extend({

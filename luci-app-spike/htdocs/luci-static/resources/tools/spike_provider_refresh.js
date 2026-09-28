@@ -1,5 +1,12 @@
 'use strict';
 
+// Core answers unknown IDs (for example after a restart) with {ok:false}.
+function taskSnapshot(task) {
+	return task && task.ok !== false && Number.isSafeInteger(task.id) && task.id > 0
+		? task
+		: null;
+}
+
 function taskResult(task, providerId) {
 	return (task?.provider_results || []).find((item) => item.provider_id === providerId) || null;
 }
@@ -66,6 +73,7 @@ function truncate(value, maximumLength) {
 }
 
 return {
+	taskSnapshot,
 	taskProgress,
 	taskForProvider,
 	displayStatus,
