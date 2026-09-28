@@ -6,23 +6,23 @@ const rpc = read("luci-app-spike/root/usr/share/rpcd/ucode/luci.spike");
 const start = rpc.indexOf("\tapply_status: {");
 const end = rpc.indexOf("\n\tapply_history:", start);
 assert.ok(start >= 0 && end > start);
-const getStatus = new Function("run", "quote", "req_args", "parse_json_output", "SPIKE_APPLY",
+const getStatus = new Function("run", "path_exists", "quote", "req_args", "parse_json_output", "SPIKE_APPLY",
   "return ({" + rpc.slice(start, end) + "}).apply_status.call({});");
 for (const pending of [false, true]) {
   const commands = [];
+  const checked = [];
   const status = getStatus((command) => {
     commands.push(command);
-    if (command.includes("/configuration-recovery'")) {
-      assert.equal(command, "test -e '/var/lib/spike/control/configuration-recovery' || test -L '/var/lib/spike/control/configuration-recovery'");
-      return { code: pending ? 0 : 1 };
-    }
-    // Other recovery journals, when supported, are independently absent.
-    if (command.startsWith("test -e ")) return { code: 1 };
     assert.equal(command, "/usr/libexec/spike-apply status");
     return { code: 0, stdout: '{"phase":"idle","result":"idle"}' };
+  }, (path) => {
+    checked.push(path);
+    // Other recovery journals, when supported, are independently absent.
+    return path === "/var/lib/spike/control/configuration-recovery" ? pending : false;
   }, (value) => "'" + value + "'", () => ({}), JSON.parse, "/usr/libexec/spike-apply");
   assert.equal(status.configuration_recovery_pending, pending);
-  assert.equal(commands.filter((command) => command.includes("/configuration-recovery'")).length, 1);
+  assert.equal(checked.filter((path) => path === "/var/lib/spike/control/configuration-recovery").length, 1);
+  assert.equal(commands.length, 1);
 }
 
 const source = read("luci-app-spike/htdocs/luci-static/resources/view/spike/status.js");

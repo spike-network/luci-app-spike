@@ -1,6 +1,6 @@
 'use strict';
 
-import { popen, readfile, writefile, lsdir, stat, unlink, basename } from 'fs';
+import { popen, readfile, writefile, lsdir, stat, lstat, unlink, basename } from 'fs';
 import { cursor } from 'uci';
 
 const PROFILE_DIR = '/etc/spike/profiles';
@@ -132,11 +132,16 @@ function subscription_record(section) {
 }
 
 function is_running() {
-	const proc = run('pidof spike');
-	if (proc.code == 0 && trim(proc.stdout) != '')
-		return true;
 	const sock = stat(SOCKET);
-	return sock != null && sock.type == 'socket';
+	if (sock != null && sock.type == 'socket')
+		return true;
+	const proc = run('pidof spike');
+	return proc.code == 0 && trim(proc.stdout) != '';
+}
+
+// True for any directory entry, including a dangling symlink.
+function path_exists(path) {
+	return lstat(path) != null;
 }
 
 function ctl_connection() {
@@ -459,10 +464,8 @@ const methods = {
 				command += ' ' + quote(sprintf('%s', id));
 			const result = run(command);
 			const parsed = parse_json_output(result.stdout, result.code);
-			const recovery = quote('/var/lib/spike/control/profile-recovery');
-			parsed.profile_recovery_pending = run('test -e ' + recovery + ' || test -L ' + recovery).code == 0;
-			const configuration_recovery = quote('/var/lib/spike/control/configuration-recovery');
-			parsed.configuration_recovery_pending = run('test -e ' + configuration_recovery + ' || test -L ' + configuration_recovery).code == 0;
+			parsed.profile_recovery_pending = path_exists('/var/lib/spike/control/profile-recovery');
+			parsed.configuration_recovery_pending = path_exists('/var/lib/spike/control/configuration-recovery');
 			if (result.code != 0)
 				parsed.exit_code = result.code;
 			return parsed;
@@ -529,7 +532,7 @@ const methods = {
 			const rollback_path = '/var/lib/spike/control/core/spike.rollback';
 			const rollback = stat(rollback_path) ? run(rollback_path + ' --version') : null;
 			const recovery_path = '/var/lib/spike/control/core/recovery';
-			const recovery_pending = run('test -e ' + quote(recovery_path) + ' || test -L ' + quote(recovery_path)).code == 0;
+			const recovery_pending = path_exists(recovery_path);
 			const machine = run('uname -m');
 			const uci = cursor();
 			uci.load('spike');

@@ -8,7 +8,7 @@ const end = rpc.indexOf("\n\tcore_install:", start);
 assert.ok(start >= 0 && end > start);
 // Execute the actual JS-compatible RPC handler, not a second implementation.
 // Ucode compilation and real rpcd remain separate target-platform gates.
-const getStatus = new Function("run", "stat", "cursor", "call_api", "int", "trim", "match", "SPIKE_BIN", "quote",
+const getStatus = new Function("run", "path_exists", "stat", "cursor", "call_api", "int", "trim", "match", "SPIKE_BIN", "quote",
   "return ({" + rpc.slice(start, end) + "}).core_status.call();");
 for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
   const recovery = recoveryType !== "absent";
@@ -17,11 +17,11 @@ for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
     const result = getStatus(
       (command) => {
         calls.push(command);
-        if (command.startsWith("test -e ")) {
-          assert.equal(command, "test -e '/var/lib/spike/control/core/recovery' || test -L '/var/lib/spike/control/core/recovery'");
-          return { code: recovery ? 0 : 1, stdout: "" };
-        }
         return { code: 0, stdout: command === "uname -m" ? "x86_64\n" : "mock-core\n" };
+      },
+      (path) => {
+        assert.equal(path, "/var/lib/spike/control/core/recovery");
+        return recovery;
       },
       (path) => path.endsWith("/recovery") ? (recoveryType === "directory" ? { type: "directory" } : null)
         : (rollback ? { type: "file" } : null),
@@ -32,7 +32,7 @@ for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
     assert.equal(result.recovery_pending, recovery);
     assert.equal(result.rollback_available, recovery || rollback);
     assert.equal(result.rollback, rollback ? "mock-core" : "");
-    assert.ok(calls.every((command) => !command.includes("/recovery") || command.startsWith("test -e ")), "status must not execute recovery artifacts");
+    assert.ok(calls.every((command) => !command.includes("/recovery")), "status must not execute recovery artifacts");
   }
 }
 
