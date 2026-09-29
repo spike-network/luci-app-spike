@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
 import json
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'scripts/fixtures/control-api-v1.json'
+CORE_FIXTURE = (
+    Path(os.environ.get('SPIKE_CORE_DIR', ROOT.parent / 'spike-core'))
+    / 'tests/fixtures/control-api-v1.json'
+)
 CLI = ROOT / 'spike/files/spike-api'
 CONNECTIONS = ROOT / 'luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js'
 RPC = ROOT / 'luci-app-spike/root/usr/share/rpcd/ucode/luci.spike'
 
 
 def main():
+    if CORE_FIXTURE.exists():
+        assert FIXTURE.read_bytes() == CORE_FIXTURE.read_bytes(), (
+            f'{FIXTURE} drifted from {CORE_FIXTURE}'
+        )
+    else:
+        print('skip Control API fixture drift check (set SPIKE_CORE_DIR)')
     contract = json.loads(FIXTURE.read_text())
     assert contract['schema_version'] == 1
     assert contract['api_version'] == 1
