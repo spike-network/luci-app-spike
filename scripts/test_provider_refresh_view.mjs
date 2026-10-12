@@ -5,7 +5,18 @@ const source = await readFile(new URL(
   '../luci-app-spike/htdocs/luci-static/resources/tools/spike_provider_refresh.js',
   import.meta.url
 ), 'utf8');
-const providerView = new Function(source)();
+class BaseClass {
+  static extend(methods) {
+    class Module extends this {}
+    Object.assign(Module.prototype, methods);
+    return Module;
+  }
+}
+assert.match(source, /'require baseclass';/);
+const ProviderView = new Function('baseclass', source)(BaseClass);
+assert.equal(typeof ProviderView, 'function', 'LuCI modules must export a constructor');
+assert.ok(ProviderView.prototype instanceof BaseClass, 'LuCI modules must extend baseclass');
+const providerView = new ProviderView();
 
 for (const path of [
   '../luci-app-spike/htdocs/luci-static/resources/view/spike/providers.js',
@@ -69,7 +80,8 @@ const taskSource = await readFile(new URL(
   '../luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js',
   import.meta.url
 ), 'utf8');
-const taskState = new Function('baseclass', taskSource)({ extend: (value) => value });
+const TaskState = new Function('baseclass', taskSource)(BaseClass);
+const taskState = new TaskState();
 storage.set('spike.luci.provider-refresh-task-ids', JSON.stringify([ 1, 0, 'x', { id: 2, task_namespace: 'a' }, 1 ]));
 assert.deepEqual(taskState.providerRefreshTasks(), [
   { id: 2, task_namespace: 'a' },

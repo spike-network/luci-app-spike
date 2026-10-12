@@ -1,4 +1,5 @@
 'use strict';
+'require baseclass';
 
 // Core answers unknown IDs (for example after a restart) with {ok:false},
 // and a restarted Core may reuse an ID under a new task namespace.
@@ -75,11 +76,11 @@ function truncate(value, maximumLength) {
 		: text.slice(0, Math.max(1, maximumLength - 1)).trimEnd() + '…';
 }
 
-return {
+return baseclass.extend({
 	taskSnapshot,
 	taskProgress,
 	taskForProvider,
 	displayStatus,
 	refreshError,
 	summarizeError
-};
+});
