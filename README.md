@@ -94,6 +94,7 @@ OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 b
 1. `SPIKE_LOCAL_BIN=/abs/path/to/spike make package/spike/compile`
 2. `spike/files/bin/spike`（不入库，本机放置）
 3. GitHub Release：`spike-v0.1.0-beta.1-<arch>-unknown-linux-musl.tar.gz`
+   （下载后按 `spike/Makefile` 中的 `SPIKE_SHA256_<target>` 校验 SHA-256，摘要取自该 Release 的 `RELEASE-MANIFEST.json`；未填写摘要时拒绝使用归档，临时构建可传 `SPIKE_SHA256=<digest>`）
 
 从本机 Spike 仓库打包 musl 静态文件：
 

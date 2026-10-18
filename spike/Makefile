@@ -21,10 +21,18 @@ endif
 # GitHub Release. Set SPIKE_LOCAL_BIN or place spike/files/bin/spike.
 SPIKE_LOCAL_FILE:=$(if $(SPIKE_LOCAL_BIN),$(SPIKE_LOCAL_BIN),$(wildcard $(CURDIR)/files/bin/spike))
 
+# Release archives are verified like any other download. When bumping
+# SPIKE_VERSION, copy the digests from the release's RELEASE-MANIFEST.json;
+# SPIKE_SHA256=<digest> overrides them for a one-off build. An archive
+# without a digest is refused.
+SPIKE_SHA256_x86_64-unknown-linux-musl:=
+SPIKE_SHA256_aarch64-unknown-linux-musl:=
+SPIKE_SHA256?=$(SPIKE_SHA256_$(SPIKE_RUST_TARGET))
+
 ifeq ($(SPIKE_LOCAL_FILE),)
   PKG_SOURCE:=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
   PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(SPIKE_VERSION)
-  PKG_HASH:=skip
+  PKG_HASH:=$(SPIKE_SHA256)
 endif
 
 PKG_BUILD_PARALLEL:=1
@@ -59,6 +67,11 @@ define Build/Prepare
 	elif [ -f "$(CURDIR)/files/bin/spike" ]; then \
 		$(CP) "$(CURDIR)/files/bin/spike" $(PKG_BUILD_DIR)/spike; \
 	elif [ -f "$(DL_DIR)/$(PKG_SOURCE)" ]; then \
+		if ! printf '%s' "$(PKG_HASH)" | grep -Eqx '[0-9a-f]{64}' || \
+			[ "$$($(MKHASH) sha256 "$(DL_DIR)/$(PKG_SOURCE)")" != "$(PKG_HASH)" ]; then \
+			echo "error: $(PKG_SOURCE) has no matching SHA-256 digest; set SPIKE_SHA256_$(SPIKE_RUST_TARGET) in spike/Makefile." >&2; \
+			exit 1; \
+		fi; \
 		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" spike-v$(PKG_VERSION)-$(SPIKE_RUST_TARGET)/spike 2>/dev/null \
 			|| $(TAR) -C $(PKG_BUILD_DIR) -xzf "$(DL_DIR)/$(PKG_SOURCE)"; \
 		if [ ! -f "$(PKG_BUILD_DIR)/spike" ]; then \
