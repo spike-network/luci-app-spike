@@ -380,6 +380,20 @@ function configuration_diff_snapshot(applied_dir) {
 	};
 }
 
+// Provider URLs can carry subscription tokens in their userinfo, path or
+// query, and the providers inventory is readable without write access. Keep
+// the scheme and host so a source stays recognizable, as Core logs do.
+function redact_provider_source(source) {
+	if (type(source) != 'string')
+		return source;
+	const url = match(source, /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^\/?#]*)([^?#]*)(\?[^#]*)?/);
+	if (!url)
+		return source;
+	const host = match(url[2], /([^@]*)$/)[1];
+	const path = (url[3] == '' || url[3] == '/') ? url[3] : '/REDACTED';
+	return url[1] + host + path + (url[4] ? '?REDACTED' : '');
+}
+
 const methods = {
 	version: {
 		call: function () {
@@ -768,7 +782,12 @@ const methods = {
 
 	providers: {
 		call: function () {
-			return call_api('GET', '/spike/providers');
+			const inventory = call_api('GET', '/spike/providers');
+			if (type(inventory) == 'object' && type(inventory.providers) == 'array')
+				for (let i = 0; i < length(inventory.providers); i++)
+					if (type(inventory.providers[i]) == 'object')
+						inventory.providers[i].source = redact_provider_source(inventory.providers[i].source);
+			return inventory;
 		}
 	},
 

@@ -89,3 +89,40 @@ assert.deepEqual(forwarded, [], "invalid task IDs must not reach the API");
 assert.deepEqual(task({ id: "42" }), { ok: true });
 assert.deepEqual(forwarded, [{ method: "GET", path: "/spike/group-tests/42" }]);
 console.log("Settings projection and task-path handler regressions passed");
+
+const redactStart = source.indexOf("function redact_provider_source(");
+const redactEnd = source.indexOf("\nconst methods", redactStart);
+assert.ok(redactStart >= 0 && redactEnd > redactStart);
+const ucodeType = (value) => Array.isArray(value) ? "array" : value === null ? null : typeof value;
+const ucodeMatch = (value, pattern) => value.match(pattern);
+const redact = new Function("type", "match", source.slice(redactStart, redactEnd) + "\nreturn redact_provider_source;")(
+  ucodeType, ucodeMatch,
+);
+const providers = handler("providers", {
+  type: ucodeType,
+  length: (value) => value.length,
+  redact_provider_source: redact,
+  call_api: (method, path) => {
+    assert.deepEqual([method, path], ["GET", "/spike/providers"]);
+    return {
+      refreshing: false,
+      providers: [
+        { id: "remote", source: "https://mock-user:mock-pass@example.test/sub/mock-secret?token=mock-secret#frag" },
+        { id: "query", source: "http://example.test:8080?token=mock-secret" },
+        { id: "root", source: "https://example.test/" },
+        { id: "local", source: "rules/local.list" },
+        { id: "unset" },
+      ],
+    };
+  },
+});
+const inventory = providers();
+assert.deepEqual(inventory.providers.map(({ source }) => source), [
+  "https://example.test/REDACTED?REDACTED",
+  "http://example.test:8080?REDACTED",
+  "https://example.test/",
+  "rules/local.list",
+  undefined,
+]);
+assert.ok(!JSON.stringify(inventory).includes("mock-"), "read-only provider inventory must not expose credentials");
+console.log("Read-only provider inventory redaction passed");
