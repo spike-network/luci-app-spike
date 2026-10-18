@@ -72,7 +72,7 @@ define Build/Prepare
 			echo "error: $(PKG_SOURCE) has no matching SHA-256 digest; set SPIKE_SHA256_$(SPIKE_RUST_TARGET) in spike/Makefile." >&2; \
 			exit 1; \
 		fi; \
-		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" spike-v$(PKG_VERSION)-$(SPIKE_RUST_TARGET)/spike 2>/dev/null \
+		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET)/spike 2>/dev/null \
 			|| $(TAR) -C $(PKG_BUILD_DIR) -xzf "$(DL_DIR)/$(PKG_SOURCE)"; \
 		if [ ! -f "$(PKG_BUILD_DIR)/spike" ]; then \
 			found=$$(find $(PKG_BUILD_DIR) -type f -name spike | head -n1); \
