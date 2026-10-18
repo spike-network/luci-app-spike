@@ -562,8 +562,11 @@ start_service() {
 		procd_append_param command --wifi-access=true
 		append_if_set "$wifi_http_port" --wifi-http-port "$wifi_http_port"
 	fi
-	# proxy_auth is never written to the service log.
-	append_if_set "$proxy_auth" --proxy-auth "$proxy_auth"
+	# proxy_auth is never written to the service log, and travels in the
+	# environment: /proc/<pid>/cmdline is world-readable, environ is not.
+	if [ -n "$proxy_auth" ]; then
+		procd_set_param env SPIKE_PROXY_AUTH="$proxy_auth"
+	fi
 	append_if_set "$log_format" --log-format "$log_format"
 	append_if_set "$log_level" --log-level "$log_level"
 	# LuCI owns configuration activation through the transactional spike-apply
