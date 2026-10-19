@@ -69,6 +69,13 @@ rsync_ow() {
 	rsync -rlt --omit-dir-times -e "$SSH_WRAP" "$@"
 }
 
+# Stock OpenWrt has no rsync. Busybox tar then unpacks regular files only, so
+# existing directories keep their modes, and -o leaves the files owned by root.
+tar_ow() {
+	(cd "$STAGE" && find . -type f | COPYFILE_DISABLE=1 tar -cf - -T -) |
+		ssh_ow 'tar -xof - -C /'
+}
+
 STAGE="$(mktemp -d)"
 cleanup() { rm -rf "$STAGE" "$SSH_WRAP"; }
 trap cleanup EXIT
@@ -114,8 +121,13 @@ chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spik
 ssh_ow 'command -v flock >/dev/null 2>&1 || { echo "error: install the OpenWrt flock package before uploading Spike" >&2; exit 1; }'
 ssh_ow 'command -v jshn >/dev/null 2>&1 && test -r /usr/share/libubox/jshn.sh || { echo "error: install the OpenWrt jshn package before uploading Spike" >&2; exit 1; }'
 
-echo "uploading to $HOST via rsync and $transport (no remote compile)"
-rsync_ow "$STAGE/" "$HOST:/"
+if command -v rsync >/dev/null 2>&1 && ssh_ow 'command -v rsync >/dev/null 2>&1'; then
+	echo "uploading to $HOST via rsync and $transport (no remote compile)"
+	rsync_ow "$STAGE/" "$HOST:/"
+else
+	echo "uploading to $HOST via tar and $transport (no remote compile)"
+	tar_ow
+fi
 
 ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
 chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike

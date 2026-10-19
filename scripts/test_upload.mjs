@@ -45,6 +45,11 @@ fs.appendFileSync(process.env.UPLOAD_SSH_LOG, JSON.stringify(process.argv.slice(
 if (process.env.UPLOAD_FAIL_FLOCK && process.argv.at(-1).includes('command -v flock')) process.exit(1);
 if (process.env.UPLOAD_NO_FLOCK === '1' && process.argv.at(-1).includes('command -v flock')) process.exit(1);
 if (process.env.UPLOAD_NO_JSHN === '1' && process.argv.at(-1).includes('command -v jshn')) process.exit(1);
+if (process.env.UPLOAD_NO_RSYNC === '1' && process.argv.at(-1).includes('command -v rsync')) process.exit(1);
+if (process.argv.at(-1) === 'tar -xof - -C /') {
+  fs.mkdirSync(process.env.UPLOAD_STAGE);
+  require('node:child_process').execFileSync('tar', ['-xof', '-', '-C', process.env.UPLOAD_STAGE], { stdio: 'inherit' });
+}
 `, 0o755);
   write(join(bin, 'rsync'), `#!${process.execPath}
 const assert = require('node:assert/strict');
@@ -132,10 +137,11 @@ fixture-install:
     assert(statSync(join(stage, match[1])).mode & 0o111, `${variable} is not executable`);
   }
   const ssh = readFileSync(sshLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(ssh.length, 4);
+  assert.equal(ssh.length, 5);
   assert(ssh[0].at(-1).includes('command -v flock'), 'dependency check must precede transfer');
   assert(ssh[1].at(-1).includes('command -v jshn'), 'JSON dependency check must precede transfer');
-  const postUpload = ssh[3].at(-1);
+  assert(ssh[2].at(-1).includes('command -v rsync'), 'rsync probe must precede transfer');
+  const postUpload = ssh.at(-1).at(-1);
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
   }
@@ -151,6 +157,20 @@ fixture-install:
   });
   assert.notEqual(refused.status, 0, 'missing flock must reject deployment');
   assert(!existsSync(refusedTransfer), 'missing flock must fail before rsync');
+
+  // Stock OpenWrt has no rsync; the same files then arrive through tar.
+  const tarStage = join(temp, 'tar-stage');
+  const tarTransfer = join(temp, 'tar-transfer.json');
+  execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, UPLOAD_NO_RSYNC: '1', UPLOAD_STAGE: tarStage, UPLOAD_TRANSFER_LOG: tarTransfer },
+    stdio: 'pipe',
+  });
+  assert(!existsSync(tarTransfer), 'a router without rsync must not be sent rsync');
+  assert.deepEqual(files(tarStage), files(stage), 'tar and rsync uploads differ');
+  for (const path of files(stage)) {
+    assert.deepEqual(readFileSync(join(tarStage, path)), readFileSync(join(stage, path)), path);
+    assert.equal(statSync(join(tarStage, path)).mode & 0o777, statSync(join(stage, path)).mode & 0o777, path);
+  }
   console.log(`upload staging: ${expected.length} package assets, imports, commands, modes and cleanup passed`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
