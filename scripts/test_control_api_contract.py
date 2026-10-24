@@ -26,6 +26,8 @@ def main():
     assert contract['api_version'] == 1
     assert contract['minimum_supported_api_version'] == 1
     assert contract['ok'] is True
+    assert contract['features']['provider_refresh_independent'] == 1
+    assert contract['features']['provider_refresh_tasks'] == 3
     required = {
         'connection_decision_trace',
         'group_test_tasks',
@@ -39,6 +41,10 @@ def main():
     assert 'Spike-Control-Api-Version:1' in CLI.read_text()
     assert 'row.decision_trace' in CONNECTIONS.read_text()
     rpc = RPC.read_text()
+    assert "args: { id: '', ids: [] }" in rpc
+    assert "body.ids = request.args.ids" in rpc
+    tools = (ROOT / 'luci-app-spike/htdocs/luci-static/resources/tools/spike.js').read_text()
+    assert "callProviderRefreshStart('', id)" in tools
     assert "group select ' + quote(group) + ' ' + quote(member) + ' --keep-active'" in rpc
     assert "group auto ' + quote(group) + ' --keep-active'" in rpc
 

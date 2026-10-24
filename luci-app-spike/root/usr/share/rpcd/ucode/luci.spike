@@ -802,11 +802,13 @@ const methods = {
 	},
 
 	provider_refresh_start: {
-		args: { id: '' },
+		args: { id: '', ids: [] },
 		call: function (request) {
 			const body = {};
 			if (req_args(request).id)
 				body.id = request.args.id;
+			if (length(req_args(request).ids || []))
+				body.ids = request.args.ids;
 			return call_api('POST', '/spike/provider-refreshes', body);
 		}
 	},

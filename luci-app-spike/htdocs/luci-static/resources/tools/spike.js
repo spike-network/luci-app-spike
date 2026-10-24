@@ -52,7 +52,7 @@ const callOutboundSet = declareSpike('outbound_set', ['mode', 'policy']);
 const callPolicies = declareSpike('policies');
 const callProviders = declareSpike('providers');
 const callProviderRefresh = declareSpike('provider_refresh', ['id']);
-const callProviderRefreshStart = declareSpike('provider_refresh_start', ['id']);
+const callProviderRefreshStart = declareSpike('provider_refresh_start', ['id', 'ids']);
 const callProviderRefreshTask = declareSpike('provider_refresh_task', ['id']);
 const callModules = declareSpike('modules');
 const callModuleInstall = declareSpike('module_install', ['name', 'url']);
@@ -263,7 +263,11 @@ return baseclass.extend({
 	policies: function () { return callPolicies(); },
 	providers: function () { return callProviders(); },
 	providerRefresh: function (id) { return callProviderRefresh(id || ''); },
-	providerRefreshStart: function (id) { return callProviderRefreshStart(id || ''); },
+	providerRefreshStart: function (id) {
+		if (Array.isArray(id) && id.length === 0)
+			return Promise.reject(new Error(_('Select at least one resource.')));
+		return Array.isArray(id) ? callProviderRefreshStart('', id) : callProviderRefreshStart(id || '', []);
+	},
 	providerRefreshTask: function (id) { return callProviderRefreshTask(String(id)); },
 	modules: function () { return callModules(); },
 	moduleInstall: function (name, url) { return callModuleInstall(name, url); },

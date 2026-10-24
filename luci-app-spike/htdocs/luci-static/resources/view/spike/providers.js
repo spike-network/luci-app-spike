@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require ui';
-'require poll';
 'require tools.spike as spike';
 'require tools.spike_tasks as taskState';
 'require tools.spike_provider_refresh as providerView';
@@ -29,8 +28,9 @@ function stateLabel(state) {
 	if (state === 'fresh') return _('Fresh');
 	if (state === 'stale') return _('Stale');
 	if (state === 'unmanaged') return _('Unmanaged');
-	if (state === 'refreshing') return _('Updating');
-	if (state === 'refresh_succeeded') return _('Fetched');
+	if (state === 'refreshing') return _('Updating…');
+	if (state === 'queued') return _('Waiting…');
+	if (state === 'refresh_succeeded') return _('Updated');
 	if (state === 'update_failed') return _('Update failed');
 	if (state === 'idle') return _('Idle');
 	return _('Unknown');
@@ -61,8 +61,8 @@ function taskSummary(task) {
 		return refreshTaskProgressLabel(progress);
 	if (task.status === 'failed')
 		return progress.failed
-			? _('%d resources failed; active configuration unchanged.').format(progress.failed)
-			: _('Provider refresh failed; active configuration unchanged.');
+			? _('%d resources failed.').format(progress.failed)
+			: _('Provider refresh failed.');
 	if (task.status === 'succeeded')
 		return _('All resources updated.');
 	return task.status || '—';
@@ -80,10 +80,6 @@ function refreshTaskProgressLabel(progress) {
 	return _('%d / %d finished').format(progress.completed, progress.total);
 }
 
-function activeRefreshTask(tasks) {
-	return (tasks || []).find((task) => task.status === 'running') || null;
-}
-
 return view.extend({
 	load: function () {
 		this.taskRefs = taskState.providerRefreshTasks();
@@ -95,6 +91,8 @@ return view.extend({
 
 	render: function (data) {
 		this.inventory = data[0] || { providers: [], refreshing: false };
+		this.observations = providerView.observeActivations(new Map(), this.inventory.providers || []);
+		this.pendingRequests = 0;
 		const refs = this.taskRefs || [];
 		const responses = data[1] || [];
 		const snapshots = refs.map((ref, index) => providerView.taskSnapshot(responses[index], ref.task_namespace));
@@ -130,17 +128,18 @@ return view.extend({
 		this.renderTasks();
 		this.renderProviders();
 		this.updateRefreshControls();
-		poll.add(L.bind(this.pollTasks, this));
+		this.scheduleRefreshPoll();
 		return body;
 	},
 
 	renderProviders: function () {
+		clearTimeout(this.flashTimer);
+		const until = Math.min(...Array.from(this.observations?.values() || []).map((row) => row.updatedUntil).filter((time) => time > Date.now()));
+		if (Number.isFinite(until)) this.flashTimer = setTimeout(() => this.renderProviders(), until - Date.now() + 5);
 		const providers = this.inventory?.providers || [];
-		const refreshRunning = activeRefreshTask(this.tasks) !== null;
 		const rows = providers.map((provider, index) => {
-			const task = providerView.taskForProvider(this.tasks, provider.id);
-			const activity = providerView.displayStatus(task, provider);
-			const refreshError = providerView.refreshError(task, provider.id);
+			const activity = providerView.displayStatus(provider, this.observations?.get(provider.id));
+			const refreshError = providerView.refreshError(provider);
 			return E('tr', {
 				'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1),
 				'data-provider-id': provider.id
@@ -160,7 +159,7 @@ return view.extend({
 			]),
 			E('td', { 'class': 'td', 'data-title': _('Action') }, E('button', {
 				'class': 'btn cbi-button-action',
-				'disabled': refreshRunning ? '' : null,
+				'disabled': providerView.refreshState(provider) !== 'idle' ? '' : null,
 				'click': ui.createHandlerFn(this, 'handleRefresh', provider.id)
 			}, _('Update')))
 			]);
@@ -196,34 +195,50 @@ return view.extend({
 	updateRefreshControls: function () {
 		if (!this.refreshAllButton)
 			return;
-		const task = activeRefreshTask(this.tasks);
-		this.refreshAllButton.disabled = task !== null;
-		this.refreshAllButton.textContent = task
-			? refreshTaskProgressLabel(providerView.taskProgress(task))
-			: _('Update all');
+		this.refreshAllButton.disabled = !(this.inventory?.providers || []).some((provider) => providerView.refreshState(provider) === 'idle');
+		this.refreshAllButton.textContent = _('Update all');
 	},
 
 	reloadInventory: function () {
+		const read = this.inventoryReadSequence = (this.inventoryReadSequence || 0) + 1;
 		return spike.providers().then((inventory) => {
+			if (read !== this.inventoryReadSequence) return;
 			this.inventory = inventory;
+			this.observations = providerView.observeActivations(this.observations || new Map(), inventory.providers || []);
 			this.renderProviders();
+			this.updateRefreshControls();
+			this.scheduleRefreshPoll();
 		});
 	},
 
+	scheduleRefreshPoll: function () {
+		if (this.refreshTimer || !(this.pendingRequests || this.activeTaskIds?.size || (this.inventory?.providers || []).some((provider) => providerView.refreshState(provider) !== 'idle')))
+			return;
+		this.refreshTimer = setTimeout(() => {
+			this.refreshTimer = null;
+			this.pollTasks().catch(() => {}).finally(() => this.scheduleRefreshPoll());
+		}, 350);
+	},
+
 	pollTasks: function () {
+		if (this.pollRequest) return this.pollRequest;
+		this.pollRequest = this.readTasks().finally(() => { this.pollRequest = null; });
+		return this.pollRequest;
+	},
+
+	readTasks: function () {
 		const activeIds = Array.from(this.activeTaskIds || []);
 		if (!activeIds.length)
-			return Promise.resolve();
+			return this.reloadInventory();
 		const namespaces = new Map((this.tasks || []).map((task) => [ task.id, task.task_namespace ]));
 		return Promise.all(activeIds.map((id) =>
-			spike.providerRefreshTask(id).then((task) => providerView.taskSnapshot(task, namespaces.get(id)), () => null)
+			spike.providerRefreshTask(id).then((task) => providerView.taskSnapshot(task, namespaces.get(id)), () => undefined)
 		)).then((tasks) => {
 			const updates = tasks.filter(Boolean);
 			const byId = new Map((this.tasks || []).map((task) => [ task.id, task ]));
 			const lostIds = new Set();
-			let completed = false;
 			activeIds.forEach((id, index) => {
-				if (tasks[index])
+				if (tasks[index] || tasks[index] === undefined)
 					return;
 				this.activeTaskIds.delete(id);
 				byId.delete(id);
@@ -233,7 +248,6 @@ return view.extend({
 				byId.set(task.id, task);
 				if (task.status !== 'running') {
 					this.activeTaskIds.delete(task.id);
-					completed = true;
 				}
 			});
 			this.tasks = Array.from(byId.values());
@@ -243,14 +257,13 @@ return view.extend({
 			]);
 			this.renderTasks();
 			this.renderProviders();
-			if (completed)
-				return this.reloadInventory();
+			return this.reloadInventory();
 		});
 	},
 
 	handleRefresh: function (id) {
-		if (activeRefreshTask(this.tasks))
-			return Promise.resolve();
+		this.pendingRequests++;
+		this.scheduleRefreshPoll();
 		return spike.providerRefreshStart(id).then((task) => {
 			const err = spike.errorText(task);
 			if (err)
@@ -262,6 +275,10 @@ return view.extend({
 			this.activeTaskIds.add(task.id);
 			this.renderTasks();
 			this.renderProviders();
+			return this.reloadInventory();
+		}).finally(() => {
+			this.pendingRequests--;
+			this.scheduleRefreshPoll();
 		});
 	},
 

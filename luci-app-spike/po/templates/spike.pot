@@ -39,7 +39,7 @@ msgid "%d of %d entries"
 msgstr ""
 
 #, javascript-format
-msgid "%d resources failed; active configuration unchanged."
+msgid "%d resources failed."
 msgstr ""
 
 #, javascript-format
@@ -553,9 +553,6 @@ msgid "Failures"
 msgstr ""
 
 msgid "Fake IP"
-msgstr ""
-
-msgid "Fetched"
 msgstr ""
 
 msgid "Field"
@@ -1184,7 +1181,7 @@ msgstr ""
 msgid "Provider refresh"
 msgstr ""
 
-msgid "Provider refresh failed; active configuration unchanged."
+msgid "Provider refresh failed."
 msgstr ""
 
 msgid "Providers"
@@ -1502,6 +1499,9 @@ msgid "Seconds to wait for a new process before restoring the last known-good co
 msgstr ""
 
 msgid "Select"
+msgstr ""
+
+msgid "Select at least one resource."
 msgstr ""
 
 msgid "Select global policy"
@@ -1852,6 +1852,9 @@ msgstr ""
 msgid "Updating"
 msgstr ""
 
+msgid "Updating…"
+msgstr ""
+
 msgid "Upload"
 msgstr ""
 
@@ -1877,6 +1880,9 @@ msgid "View activity"
 msgstr ""
 
 msgid "View diagnostics"
+msgstr ""
+
+msgid "Waiting…"
 msgstr ""
 
 msgid "Warning"

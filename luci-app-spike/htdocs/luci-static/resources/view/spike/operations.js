@@ -46,8 +46,8 @@ function backgroundTable(groupTasks, providerTasks) {
 				: _('Updating');
 		if (task.status === 'failed')
 			return progress.failed
-				? _('%d resources failed; active configuration unchanged.').format(progress.failed)
-				: _('Provider refresh failed; active configuration unchanged.');
+				? _('%d resources failed.').format(progress.failed)
+				: _('Provider refresh failed.');
 		return _('All resources updated.');
 	}
 	const rows = [

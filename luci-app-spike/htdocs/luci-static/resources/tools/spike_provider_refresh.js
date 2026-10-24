@@ -20,41 +20,42 @@ function taskProgress(task) {
 		? (task.provider_results || []).filter((item) => item.provider_id === task.provider_id)
 		: (task?.provider_results || []);
 	return {
-		completed: results.filter((item) => item.status !== 'pending').length,
+		completed: results.filter((item) => !['pending', 'running'].includes(item.status)).length,
 		failed: results.filter((item) => item.status === 'failed').length,
 		total: results.length
 	};
 }
 
-function taskForProvider(tasks, providerId) {
-	return (tasks || [])
-		.slice()
-		.sort((a, b) => Number(b.id) - Number(a.id))
-		.find((task) => {
-			if (task.provider_id && task.provider_id !== providerId)
-				return false;
-			const result = taskResult(task, providerId);
-			return result && (result.status !== 'skipped' || task.status === 'running');
-		}) || null;
+function refreshState(provider) {
+	return ['idle', 'queued', 'downloading', 'activating'].includes(provider?.refresh_state)
+		? provider.refresh_state : provider?.refreshing || provider?.status === 'refreshing' ? 'downloading' : 'idle';
 }
 
-function displayStatus(task, provider) {
-	if (task?.provider_id && task.provider_id !== provider.id)
-		task = null;
-	const result = taskResult(task, provider.id);
-	if (result && task.status !== 'succeeded') {
-		if (result.status === 'failed') return 'update_failed';
-		if (result.status === 'succeeded') return 'refresh_succeeded';
-		if (result.status === 'pending' && task.status === 'running') return 'refreshing';
+function observeActivations(previous, providers, now) {
+	const next = new Map();
+	now = now == null ? Date.now() : now;
+	for (const provider of providers) {
+		const candidate = previous.get(provider.id);
+		const old = candidate?.source === provider.source ? candidate : null;
+		const state = refreshState(provider);
+		const activation = provider.last_successful_activation_unix_ms ?? provider.last_updated_unix;
+		const updatedUntil = old && old.state !== 'idle' && state === 'idle' && !provider.last_refresh_error && activation != null && activation > (old.activation ?? -Infinity)
+			? now + 3000 : old?.updatedUntil || 0;
+		next.set(provider.id, { state, activation, updatedUntil, source: provider.source });
 	}
-	return provider.refreshing || provider.status === 'refreshing' ? 'refreshing' : 'idle';
+	return next;
 }
 
-function refreshError(task, providerId) {
-	if (task?.provider_id && task.provider_id !== providerId)
-		return '';
-	const result = taskResult(task, providerId);
-	return result?.status === 'failed' ? String(result.error || 'Provider refresh failed') : '';
+function displayStatus(provider, observation, now) {
+	const state = refreshState(provider);
+	if (state === 'queued') return 'queued';
+	if (state !== 'idle') return 'refreshing';
+	if (provider.last_refresh_error) return 'update_failed';
+	return observation?.updatedUntil > (now == null ? Date.now() : now) ? 'refresh_succeeded' : 'idle';
+}
+
+function refreshError(provider) {
+	return String(provider.last_refresh_error || '');
 }
 
 function summarizeError(error, maximumLength) {
@@ -79,7 +80,8 @@ function truncate(value, maximumLength) {
 return baseclass.extend({
 	taskSnapshot,
 	taskProgress,
-	taskForProvider,
+	refreshState,
+	observeActivations,
 	displayStatus,
 	refreshError,
 	summarizeError
