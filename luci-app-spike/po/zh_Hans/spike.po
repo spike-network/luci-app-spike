@@ -1763,8 +1763,14 @@ msgstr "重新启用前必须再次安装该模块来源。"
 msgid "The operation response does not match this request."
 msgstr "操作响应与本次请求不匹配。"
 
+msgid "The refresh task is no longer retained. Its result is unconfirmed."
+msgstr "更新任务已不再保留，其结果尚未确认。"
+
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"
+
+msgid "The runtime changed. The original refresh result is unconfirmed."
+msgstr "运行实例已更换，原更新任务的结果尚未确认。"
 
 msgid "The stable channel only accepts stable versions."
 msgstr "稳定版渠道仅接受稳定版本。"
@@ -1825,6 +1831,9 @@ msgstr "无法查询模块更新，请重试状态查询。"
 
 msgid "Unable to compare subscription versions"
 msgstr "无法比较订阅版本"
+
+msgid "Unable to query the refresh task. Retry checks its status without starting another update."
+msgstr "无法查询更新任务。重试只查询状态，不会发起新的更新。"
 
 msgid "Unable to queue Profile creation"
 msgstr "无法排队创建 Profile"

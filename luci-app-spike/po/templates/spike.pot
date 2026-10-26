@@ -1756,7 +1756,13 @@ msgstr ""
 msgid "The operation response does not match this request."
 msgstr ""
 
+msgid "The refresh task is no longer retained. Its result is unconfirmed."
+msgstr ""
+
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
+msgstr ""
+
+msgid "The runtime changed. The original refresh result is unconfirmed."
 msgstr ""
 
 msgid "The stable channel only accepts stable versions."
@@ -1817,6 +1823,9 @@ msgid "Unable to check module updates. Retry the status query."
 msgstr ""
 
 msgid "Unable to compare subscription versions"
+msgstr ""
+
+msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr ""
 
 msgid "Unable to queue Profile creation"

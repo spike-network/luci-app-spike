@@ -831,7 +831,7 @@ const methods = {
 			const id = sprintf('%s', req_args(request).id || '');
 			if (!match(id, /^[0-9]+$/))
 				return { ok: false, error: 'invalid provider refresh task id' };
-			return call_api('GET', '/spike/provider-refreshes/' + id);
+			return call_api('GET', '/spike/provider-refreshes/' + id, null, true);
 		}
 	},
 

@@ -15,3 +15,9 @@
   inventory never proves completion of a lost legacy request. Polling stops
   after three failed queries or when the page disconnects. RPC read/write ACLs
   remain separate; no mutation payload or resource URL is persisted.
+- UI06: Provider task observation distinguishes transport/invalid responses,
+  evicted tasks and changed namespaces. The page keeps the original reference
+  and last known task, explicitly marks the result as unconfirmed, and offers a
+  status-only retry. Failed queries stop after three attempts; missing/changed
+  tasks stop immediately. No retry replays a resource update or treats a reused
+  numeric ID as the original task.

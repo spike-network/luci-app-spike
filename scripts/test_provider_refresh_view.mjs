@@ -60,6 +60,13 @@ assert.equal(providerView.taskSnapshot(namespaced, 'before-restart'), null);
 assert.equal(providerView.taskSnapshot(namespaced, 'after-restart'), namespaced);
 assert.equal(providerView.taskSnapshot(namespaced, ''), namespaced);
 assert.equal(providerView.taskSnapshot({ id: 3, status: 'running' }, 'before-restart')?.id, 3);
+const ref = { id: 3, task_namespace: 'mock-core' };
+assert.deepEqual(providerView.taskObservation(undefined, ref), { issue: 'query' });
+assert.deepEqual(providerView.taskObservation({ ok: false, code: 'provider_refresh_task_not_found' }, ref), { issue: 'missing' });
+assert.deepEqual(providerView.taskObservation({ http_status: 404 }, ref), { issue: 'missing' });
+assert.deepEqual(providerView.taskObservation({ id: 3, task_namespace: 'mock-new-core', status: 'succeeded' }, ref), { issue: 'changed' });
+assert.deepEqual(providerView.taskObservation({ id: 3, status: 'succeeded' }, ref), { issue: 'query' });
+assert.deepEqual(providerView.taskObservation({ id: 4, task_namespace: 'mock-core', status: 'succeeded' }, ref), { issue: 'query' });
 
 const storage = new Map();
 globalThis.window = {
@@ -165,6 +172,54 @@ try {
   finishTask({ id: 99, task_namespace: 'mock-core', status: 'failed', revision: 7, provider_results: [{ provider_id: 'new', status: 'failed', joined: true, error: 'mock failure' }] });
   await firstPoll;
   assert.equal(page.tasks.find(task => task.id === 99).revision, 7);
+
+  // An initial read failure is visible and observed even with no running inventory.
+  const recovering = new Page();
+  const saved = [{ id: 42, task_namespace: 'mock-core' }];
+  recovering.taskRefs = saved;
+  const idle = { providers: [{ id: 'mock-resource', refresh_state: 'idle' }] };
+  core.providers = async () => idle;
+  recovering.render([idle, [undefined]]);
+  assert.equal(recovering.taskBox.hidden, false);
+  assert.match(JSON.stringify(recovering.taskBox), /Result unconfirmed/);
+  assert.match(JSON.stringify(recovering.taskBox), /Unable to query/);
+  assert.deepEqual(recovering.observationIds(), [42]);
+  assert.equal(recovering.taskRefs[0].id, 42);
+  core.providerRefreshTask = async () => { throw new Error('mock-secret should not be displayed'); };
+  await recovering.pollTasks();
+  await recovering.pollTasks();
+  assert.deepEqual(recovering.observationIds(), [], 'three failures stop automatic task queries');
+  assert.equal(recovering.taskRefs[0].id, 42, 'failure never discards the task reference');
+  assert.doesNotMatch(JSON.stringify(recovering.taskBox), /mock-secret/);
+  const startsBeforeRetry = starts.length;
+  core.providerRefreshTask = async () => ({ id: 42, task_namespace: 'mock-core', status: 'succeeded', provider_results: [] });
+  await recovering.retryTask(42);
+  assert.equal(recovering.tasks[0].status, 'succeeded');
+  assert.equal(recovering.taskIssues.size, 0);
+  assert.equal(starts.length, startsBeforeRetry, 'status retry never starts another update');
+
+  for (const [response, message] of [
+    [{ ok: false, code: 'provider_refresh_task_not_found' }, /no longer retained/],
+    [{ id: 42, task_namespace: 'mock-restarted', status: 'succeeded' }, /runtime changed/],
+  ]) {
+    core.providerRefreshTask = async () => response;
+    await recovering.retryTask(42);
+    assert.match(JSON.stringify(recovering.taskBox), message);
+    assert.match(JSON.stringify(recovering.taskBox), /Result unconfirmed/);
+    assert.deepEqual(recovering.observationIds(), []);
+    assert.equal(recovering.taskRefs[0].task_namespace, 'mock-core');
+  }
+
+  let finishOldLookup;
+  core.providerRefreshTask = () => new Promise(resolve => { finishOldLookup = resolve; });
+  const oldLookup = recovering.retryTask(42);
+  core.providerRefreshStart = async () => ({ id: 42, task_namespace: 'mock-new-core', status: 'running', provider_results: [] });
+  await recovering.handleRefresh('mock-resource');
+  finishOldLookup({ id: 42, task_namespace: 'mock-core', status: 'succeeded', provider_results: [] });
+  await oldLookup;
+  assert.equal(recovering.tasks[0].task_namespace, 'mock-new-core');
+  assert.equal(recovering.tasks[0].status, 'running', 'a late old-namespace receipt cannot settle a new task with the same ID');
+  assert.equal(recovering.taskIssues.size, 0);
 } finally {
   globalThis.setTimeout = originalTimeout;
   globalThis.clearTimeout = originalClear;

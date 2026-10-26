@@ -11,6 +11,19 @@ function taskSnapshot(task, namespace) {
 	return task;
 }
 
+function taskObservation(task, ref) {
+	if (task?.code === 'provider_refresh_task_not_found' || task?.http_status === 404)
+		return { issue: 'missing' };
+	if (!task || task.ok === false || task.error && !task.id)
+		return { issue: 'query' };
+	if (ref.task_namespace && task.task_namespace && task.task_namespace !== ref.task_namespace)
+		return { issue: 'changed' };
+	if (task.id !== ref.id || (ref.task_namespace && !task.task_namespace) ||
+		!['running', 'succeeded', 'failed'].includes(task.status))
+		return { issue: 'query' };
+	return { task };
+}
+
 function taskResult(task, providerId) {
 	return (task?.provider_results || []).find((item) => item.provider_id === providerId) || null;
 }
@@ -79,6 +92,7 @@ function truncate(value, maximumLength) {
 
 return baseclass.extend({
 	taskSnapshot,
+	taskObservation,
 	taskProgress,
 	refreshState,
 	observeActivations,

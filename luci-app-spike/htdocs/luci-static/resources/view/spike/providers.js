@@ -80,6 +80,12 @@ function refreshTaskProgressLabel(progress) {
 	return _('%d / %d finished').format(progress.completed, progress.total);
 }
 
+function taskIssueLabel(issue) {
+	if (issue === 'missing') return _('The refresh task is no longer retained. Its result is unconfirmed.');
+	if (issue === 'changed') return _('The runtime changed. The original refresh result is unconfirmed.');
+	return _('Unable to query the refresh task. Retry checks its status without starting another update.');
+}
+
 return view.extend({
 	load: function () {
 		this.taskRefs = taskState.providerRefreshTasks();
@@ -96,11 +102,14 @@ return view.extend({
 		this.pendingRequests = 0;
 		const refs = this.taskRefs || [];
 		const responses = data[1] || [];
-		const snapshots = refs.map((ref, index) => providerView.taskSnapshot(responses[index], ref.task_namespace));
-		this.tasks = snapshots.filter(Boolean);
-		// Keep references whose lookup failed in transit; drop lost or reused IDs.
+		const snapshots = refs.map((ref, index) => providerView.taskObservation(responses[index], ref));
+		this.taskIssues = new Map(refs.flatMap((ref, index) => snapshots[index].issue ? [[ref.id, snapshots[index].issue]] : []));
+		this.queryFailures = new Map(refs.filter((ref) => this.taskIssues.has(ref.id)).map((ref) => [ref.id, 1]));
+		this.retryIds = new Set();
+		this.inventoryFailures = this.inventoryError ? 1 : 0;
+		this.tasks = snapshots.flatMap((snapshot) => snapshot.task ? [snapshot.task] : []);
 		this.taskRefs = taskState.persistProviderRefreshTasks(
-			refs.flatMap((ref, index) => responses[index] === undefined ? [ ref ] : (snapshots[index] ? [ snapshots[index] ] : []))
+			[...refs, ...this.tasks]
 		);
 		this.activeTaskIds = new Set(
 			this.tasks.filter((task) => task.status === 'running').map((task) => task.id)
@@ -122,6 +131,7 @@ return view.extend({
 			])
 		]);
 		spike.decorate(body);
+		this.root = body;
 		this.taskBox = E('div', { 'class': 'cbi-section' });
 		this.providerBox = E('div', { 'class': 'cbi-section' });
 		body.appendChild(this.taskBox);
@@ -176,15 +186,20 @@ return view.extend({
 
 	renderTasks: function () {
 		const tasks = (this.tasks || []).slice().sort((a, b) => b.id - a.id);
+		for (const ref of this.taskRefs || [])
+			if (this.taskIssues?.has(ref.id) && !tasks.some((task) => task.id === ref.id)) tasks.push({ id: ref.id });
 		const rows = tasks.map((task, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
 			E('td', { 'class': 'td', 'data-title': _('Target') }, task.provider_id || _('All providers')),
-			E('td', { 'class': 'td', 'data-title': _('Status') }, task.status || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Status') }, this.taskIssues?.has(task.id) ? _('Result unconfirmed') : task.status || '—'),
 			E('td', {
 				'class': 'td spike-provider-task-summary',
 				'data-title': _('Result'),
 				'title': task.error || ''
-			}, taskSummary(task))
+			}, this.taskIssues?.has(task.id) ? [
+				E('span', { role: 'alert' }, taskIssueLabel(this.taskIssues.get(task.id))),
+				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'retryTask', task.id) }, _('Retry status query'))
+			] : taskSummary(task))
 		]));
 		this.taskBox.hidden = tasks.length === 0;
 		this.taskBox.replaceChildren(
@@ -201,13 +216,15 @@ return view.extend({
 		this.refreshAllButton.textContent = _('Update all');
 	},
 
-	reloadInventory: function () {
+	reloadInventory: function (automatic) {
+		if (automatic !== true) this.inventoryFailures = 0;
 		const read = this.inventoryReadSequence = (this.inventoryReadSequence || 0) + 1;
 		return spike.providers().then((inventory) => {
 			if (read !== this.inventoryReadSequence) return;
 			if (!Array.isArray(inventory?.providers) || inventory?.error) throw new Error('Invalid provider inventory');
 			this.inventory = inventory;
 			this.inventoryError = false;
+			this.inventoryFailures = 0;
 			this.observations = providerView.observeActivations(this.observations || new Map(), inventory.providers || []);
 			this.renderProviders();
 			this.updateRefreshControls();
@@ -215,17 +232,34 @@ return view.extend({
 		}).catch(() => {
 			if (read !== this.inventoryReadSequence) return;
 			this.inventoryError = true;
+			this.inventoryFailures = (this.inventoryFailures || 0) + 1;
 			this.renderProviders();
 		});
 	},
 
 	scheduleRefreshPoll: function () {
-		if (this.refreshTimer || !(this.pendingRequests || this.activeTaskIds?.size || (this.inventory?.providers || []).some((provider) => providerView.refreshState(provider) !== 'idle')))
+		if (this.refreshTimer || !(this.pendingRequests || this.observationIds().length ||
+			(this.inventoryFailures < 3 && (this.inventory?.providers || []).some((provider) => providerView.refreshState(provider) !== 'idle'))))
 			return;
 		this.refreshTimer = setTimeout(() => {
 			this.refreshTimer = null;
-			this.pollTasks().catch(() => {}).finally(() => this.scheduleRefreshPoll());
+			if (this.root?.isConnected === false) return;
+			this.pollTasks().finally(() => this.scheduleRefreshPoll());
 		}, 350);
+	},
+
+	observationIds: function () {
+		return Array.from(new Set([
+			...(this.activeTaskIds || []), ...(this.retryIds || []),
+			...Array.from(this.taskIssues || []).filter(([, issue]) => issue === 'query').map(([id]) => id)
+		])).filter((id) => this.retryIds?.has(id) ||
+			(!['changed', 'missing'].includes(this.taskIssues?.get(id)) && (this.queryFailures?.get(id) || 0) < 3));
+	},
+
+	retryTask: function (id) {
+		this.retryIds.add(id);
+		this.queryFailures.set(id, 0);
+		return this.pollTasks().finally(() => this.scheduleRefreshPoll());
 	},
 
 	pollTasks: function () {
@@ -235,22 +269,30 @@ return view.extend({
 	},
 
 	readTasks: function () {
-		const activeIds = Array.from(this.activeTaskIds || []);
+		const activeIds = this.observationIds();
 		if (!activeIds.length)
-			return this.reloadInventory();
-		const namespaces = new Map((this.tasks || []).map((task) => [ task.id, task.task_namespace ]));
+			return this.reloadInventory(true);
+		const refs = new Map([...(this.taskRefs || []), ...(this.tasks || [])].map((task) => [ task.id, task ]));
+		this.taskIssues ||= new Map();
+		this.queryFailures ||= new Map();
+		this.retryIds ||= new Set();
 		return Promise.all(activeIds.map((id) =>
-			spike.providerRefreshTask(id).then((task) => providerView.taskSnapshot(task, namespaces.get(id)), () => undefined)
+			spike.providerRefreshTask(id).then((task) => providerView.taskObservation(task, refs.get(id) || { id }), () => ({ issue: 'query' }))
 		)).then((tasks) => {
-			const updates = tasks.filter(Boolean);
+			const updates = [];
 			const byId = new Map((this.tasks || []).map((task) => [ task.id, task ]));
-			const lostIds = new Set();
+			const currentRefs = new Map([...(this.taskRefs || []), ...(this.tasks || [])].map((task) => [task.id, task]));
 			activeIds.forEach((id, index) => {
-				if (tasks[index] || tasks[index] === undefined)
-					return;
-				this.activeTaskIds.delete(id);
-				byId.delete(id);
-				lostIds.add(id);
+				if (currentRefs.get(id)?.task_namespace !== refs.get(id)?.task_namespace) return;
+				this.retryIds.delete(id);
+				if (tasks[index].issue) {
+					this.taskIssues.set(id, tasks[index].issue);
+					this.queryFailures.set(id, (this.queryFailures.get(id) || 0) + 1);
+				} else {
+					this.taskIssues.delete(id);
+					this.queryFailures.delete(id);
+					updates.push(tasks[index].task);
+				}
 			});
 			updates.forEach((task) => {
 				byId.set(task.id, task);
@@ -260,12 +302,12 @@ return view.extend({
 			});
 			this.tasks = Array.from(byId.values());
 			this.taskRefs = taskState.persistProviderRefreshTasks([
-				...(this.taskRefs || []).filter((ref) => !lostIds.has(ref.id)),
+				...(this.taskRefs || []),
 				...this.tasks
 			]);
 			this.renderTasks();
 			this.renderProviders();
-			return this.reloadInventory();
+			return this.reloadInventory(true);
 		});
 	},
 
@@ -280,11 +322,15 @@ return view.extend({
 				return;
 			this.taskRefs = taskState.rememberProviderRefresh(task);
 			this.tasks = [ ...(this.tasks || []).filter((item) => item.id !== task.id), task ];
-			this.activeTaskIds.add(task.id);
+			this.taskIssues.delete(task.id);
+			this.queryFailures.delete(task.id);
+			this.retryIds.delete(task.id);
+			if (task.status === 'running') this.activeTaskIds.add(task.id);
+			else this.activeTaskIds.delete(task.id);
 			this.renderTasks();
 			this.renderProviders();
-			return this.reloadInventory();
-		}).finally(() => {
+			return this.reloadInventory(true);
+		}).catch(() => ui.addNotification(null, E('p', _('Request failed')), 'danger')).finally(() => {
 			this.pendingRequests--;
 			this.scheduleRefreshPoll();
 		});
