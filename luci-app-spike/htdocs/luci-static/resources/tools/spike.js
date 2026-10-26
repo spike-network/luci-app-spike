@@ -55,6 +55,8 @@ const callProviderRefresh = declareSpike('provider_refresh', ['id']);
 const callProviderRefreshStart = declareSpike('provider_refresh_start', ['id', 'ids']);
 const callProviderRefreshTask = declareSpike('provider_refresh_task', ['id']);
 const callModules = declareSpike('modules');
+const callModuleUpdateTasks = declareSpike('module_update_tasks');
+const callModuleUpdateStart = declareSpike('module_update_start', ['id', 'task_namespace', 'changes']);
 const callModuleInstall = declareSpike('module_install', ['name', 'url']);
 const callModuleToggle = declareSpike('module_toggle', ['name', 'enabled']);
 const callModuleUninstall = declareSpike('module_uninstall', ['name']);
@@ -270,6 +272,8 @@ return baseclass.extend({
 	},
 	providerRefreshTask: function (id) { return callProviderRefreshTask(String(id)); },
 	modules: function () { return callModules(); },
+	moduleUpdateTasks: function () { return callModuleUpdateTasks(); },
+	moduleUpdateStart: function (request) { return callModuleUpdateStart(request.id, request.task_namespace, request.changes); },
 	moduleInstall: function (name, url) { return callModuleInstall(name, url); },
 	moduleToggle: function (name, enabled) { return callModuleToggle(name, !!enabled); },
 	moduleUninstall: function (name) { return callModuleUninstall(name); },

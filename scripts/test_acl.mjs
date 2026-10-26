@@ -90,6 +90,25 @@ assert.deepEqual(task({ id: "42" }), { ok: true });
 assert.deepEqual(forwarded, [{ method: "GET", path: "/spike/group-tests/42" }]);
 console.log("Settings projection and task-path handler regressions passed");
 
+const moduleCalls = [];
+const startModule = handler('module_update_start', {
+  req_args: request => request,
+  type: value => Array.isArray(value) ? 'array' : typeof value,
+  match: (value, pattern) => value.match(pattern),
+  call_api: (...args) => { moduleCalls.push(args); return { ok: true }; },
+});
+for (const id of ['', '../modules', 'mock?query', 'x'.repeat(65)])
+  assert.equal(startModule({ id, task_namespace: 'mock-runtime', changes: {} }).http_status, 400);
+assert.equal(startModule({ id: 'mock-id', task_namespace: '', changes: {} }).http_status, 400);
+assert.equal(startModule({ id: 'mock-id', task_namespace: 'mock-runtime', changes: [] }).http_status, 400);
+assert.deepEqual(moduleCalls, []);
+assert.deepEqual(startModule({ id: 'mock-id', task_namespace: 'mock-runtime', changes: { 'mock-module': true } }), { ok: true });
+assert.deepEqual(moduleCalls, [['POST', '/spike/module-updates', {
+  id: 'mock-id', task_namespace: 'mock-runtime', changes: { 'mock-module': true },
+}, true]]);
+assert.ok(readonly.has('module_update_tasks') && write.has('module_update_start'));
+console.log('Module task IDs, namespace admission and read/write ACL classification passed');
+
 const redactStart = source.indexOf("function redact_provider_source(");
 const redactEnd = source.indexOf("\nconst methods", redactStart);
 assert.ok(redactStart >= 0 && redactEnd > redactStart);

@@ -6,3 +6,12 @@
 - UI07: DNS cache, module/provider inventories and lifecycle status/history show
   read failures separately from empty/idle states. Read-only refresh actions allow
   recovery; a failed refresh preserves previously loaded inventory rows.
+- UI03: Module mutations persist only operation ID, task namespace and phase
+  before submission, then observe Core-owned tasks across page reloads. Lost
+  receipts and changed runtimes retain an unconfirmed result and lock mutations;
+  retry only reads status. Forgetting observation requires confirmation and a
+  fresh successful query with no active task. Older Core versions use the
+  synchronous endpoint only after an explicit HTTP 404 capability response;
+  inventory never proves completion of a lost legacy request. Polling stops
+  after three failed queries or when the page disconnects. RPC read/write ACLs
+  remain separate; no mutation payload or resource URL is persisted.

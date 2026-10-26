@@ -64,6 +64,9 @@ msgstr "%s 个活动连接"
 msgid "A bounded operational timeline classified by the Core. Runtime logs remain on the Log page."
 msgstr "由 Core 分类的有界运行事件时间线。运行日志仍在日志页面查看。"
 
+msgid "A module update is already in progress."
+msgstr "已有模块更新正在进行。"
+
 msgid "A redacted support bundle was downloaded."
 msgstr "已下载脱敏支持包。"
 
@@ -265,6 +268,9 @@ msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅�
 msgid "Compatible"
 msgstr "兼容"
 
+msgid "Completed"
+msgstr "已完成"
+
 msgid "Configuration"
 msgstr "配置"
 
@@ -285,6 +291,9 @@ msgstr "配置默认值"
 
 msgid "Configured scripts"
 msgstr "已配置脚本"
+
+msgid "Confirm"
+msgstr "确认"
 
 msgid "Connection"
 msgstr "连接"
@@ -591,6 +600,12 @@ msgstr "清空 DNS 缓存"
 
 msgid "Flush cache"
 msgstr "清空缓存"
+
+msgid "Forget module update observation"
+msgstr "解除模块更新观察"
+
+msgid "Forget observation…"
+msgstr "解除观察…"
 
 msgid "Fresh"
 msgstr "新鲜"
@@ -899,6 +914,21 @@ msgstr "模式"
 
 msgid "Modified"
 msgstr "已修改"
+
+msgid "Module task storage is unavailable. No new update was submitted."
+msgstr "无法保存模块任务信息，未提交新的更新。"
+
+msgid "Module update"
+msgstr "模块更新"
+
+msgid "Module update failed. Inspect the current module and runtime state."
+msgstr "模块更新失败，请检查当前模块和运行状态。"
+
+msgid "Module update result is unconfirmed. Check again before submitting changes."
+msgstr "模块更新结果尚未确认，请重新检查后再提交更改。"
+
+msgid "Module update was not accepted."
+msgstr "模块更新请求未被接受。"
 
 msgid "Modules"
 msgstr "模块"
@@ -1346,11 +1376,17 @@ msgstr "恢复保留的配置和此前的运行状态？现有连接可能会中
 msgid "Result"
 msgstr "结果"
 
+msgid "Result unconfirmed"
+msgstr "结果未确认"
+
 msgid "Resume automatic"
 msgstr "恢复自动"
 
 msgid "Resume automatic selection"
 msgstr "恢复自动选择"
+
+msgid "Retry status query"
+msgstr "重试状态查询"
 
 msgid "Retrying in order"
 msgstr "按顺序重试"
@@ -1634,6 +1670,9 @@ msgstr "严格兼容"
 msgid "Submitting Spike configuration operation…"
 msgstr "正在提交 Spike 配置操作…"
 
+msgid "Submitting…"
+msgstr "正在提交…"
+
 msgid "Subscription changes"
 msgstr "订阅变更"
 
@@ -1745,6 +1784,9 @@ msgstr "此选项只控制开机行为。请在概览页启动或停止当前服
 msgid "This does not clear the bounded Control API log."
 msgstr "此操作不会清除有容量限制的 Control API 日志。"
 
+msgid "This only forgets the unconfirmed result. It does not cancel or roll back a module update. Inspect the module and runtime state before continuing."
+msgstr "此操作仅解除对未确认结果的观察，不会取消或回滚模块更新。继续前请检查模块和运行状态。"
+
 msgid "This option is managed by a dedicated field."
 msgstr "此选项由专用字段管理。"
 
@@ -1777,6 +1819,9 @@ msgstr "类型"
 
 msgid "URL"
 msgstr "URL"
+
+msgid "Unable to check module updates. Retry the status query."
+msgstr "无法查询模块更新，请重试状态查询。"
 
 msgid "Unable to compare subscription versions"
 msgstr "无法比较订阅版本"

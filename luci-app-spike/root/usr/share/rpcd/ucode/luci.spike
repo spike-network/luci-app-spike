@@ -153,21 +153,33 @@ function ctl_connection() {
 		' --client-generation ' + quote(context.generation);
 }
 
-function call_api(method, path, body) {
+function call_api(method, path, body, include_status) {
 	try {
 		if (!match(method, /^(GET|POST|PUT|DELETE)$/))
 			return { ok: false, error: 'unsupported method' };
 		if (!match(path, /^\/spike(\/|$)/))
 			return { ok: false, error: 'path must be under /spike' };
 
-		let command = SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
+		let command = (include_status ? 'SPIKE_API_INCLUDE_STATUS=1 ' : '') + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
 		if (body != null && body != '') {
 			const payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
 			command += ' ' + quote(payload);
 		}
 
 		const result = run(command);
-		const parsed = parse_json_output(result.stdout, result.code);
+		let output = result.stdout;
+		let status = null;
+		if (include_status) {
+			const lines = split(output, '\n');
+			const last = pop(lines);
+			if (match(last || '', /^[0-9]{3}$/)) {
+				status = int(last);
+				output = join('\n', lines);
+			}
+		}
+		const parsed = parse_json_output(output, result.code);
+		if (include_status)
+			parsed.http_status = status;
 		if (result.code != 0 && parsed.error)
 			parsed.exit_code = result.code;
 		return parsed;
@@ -826,6 +838,24 @@ const methods = {
 	modules: {
 		call: function () {
 			return call_api('GET', '/spike/modules');
+		}
+	},
+
+	module_update_tasks: {
+		call: function () {
+			return call_api('GET', '/spike/module-updates', null, true);
+		}
+	},
+
+	module_update_start: {
+		args: { id: '', task_namespace: '', changes: {} },
+		call: function (request) {
+			const args = req_args(request);
+			if (!match(args.id || '', /^[A-Za-z0-9-]{1,64}$/) || !args.task_namespace || type(args.changes) != 'object')
+				return { ok: false, http_status: 400, error: 'invalid module task request' };
+			return call_api('POST', '/spike/module-updates', {
+				id: args.id, task_namespace: args.task_namespace, changes: args.changes
+			}, true);
 		}
 	},
 

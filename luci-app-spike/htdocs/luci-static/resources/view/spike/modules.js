@@ -2,15 +2,29 @@
 "require view";
 "require ui";
 "require tools.spike as spike";
+"require tools.spike_module_updates as moduleUpdates";
 
 return view.extend({
   load: function () {
-    return spike.modules().catch(() => ({ error: _("Request failed") }));
+    this.updates = moduleUpdates.create(spike, {
+      getItem: (key) => window.localStorage.getItem(key),
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+      removeItem: (key) => window.localStorage.removeItem(key),
+    });
+    return Promise.all([
+      spike.modules().catch(() => ({ error: _("Request failed") })),
+      this.updates.check(),
+    ]).then(([inventory]) => inventory);
   },
 
   render: function (data) {
     this.modules = data?.modules || [];
     this.listError = !Array.isArray(data?.modules) || !!data?.error;
+    this.installButton = E(
+      "button",
+      { class: "btn cbi-button-positive", click: ui.createHandlerFn(this, "handleInstall") },
+      _("Install"),
+    );
     const body = E("div", { class: "cbi-map" }, [
       spike.pageHeader(
         _("Profile overlays"),
@@ -30,19 +44,137 @@ return view.extend({
             type: "url",
             placeholder: "https://modules.example.test/example.sgmodule",
           }),
-          E(
-            "button",
-            { class: "btn cbi-button-positive", click: ui.createHandlerFn(this, "handleInstall") },
-            _("Install"),
-          ),
+          this.installButton,
         ]),
       ]),
     ]);
+    this.root = body;
     spike.decorate(body);
+    this.taskBox = E("div", { class: "cbi-section", role: "status" });
     this.listBox = E("div", { class: "cbi-section" });
+    body.appendChild(this.taskBox);
     body.appendChild(this.listBox);
+    this.renderTask();
     this.renderModules();
+    this.schedulePoll();
     return body;
+  },
+
+  locked: function () {
+    return this.submitting || this.listError || this.updates.state().locked;
+  },
+
+  renderTask: function () {
+    const state = this.updates.state();
+    const labels = {
+      submitting: _("Submitting…"),
+      running: _("Updating…"),
+      unknown: _("Result unconfirmed"),
+      succeeded: _("Completed"),
+      failed: _("Failed"),
+    };
+    this.taskBox.replaceChildren(
+      E("h3", _("Module update")),
+      state.id ? E("p", _("Task") + ": " + state.id) : "",
+      this.submitting || state.phase
+        ? E("p", labels[this.submitting ? "submitting" : state.phase])
+        : "",
+      state.error ? E("p", { class: "alert-message warning", role: "alert" }, state.error) : "",
+      E(
+        "button",
+        { class: "btn", click: ui.createHandlerFn(this, "observeTask") },
+        _("Retry status query"),
+      ),
+      state.canDismiss
+        ? E(
+            "button",
+            { class: "btn", click: ui.createHandlerFn(this, "handleDismiss") },
+            _("Forget observation…"),
+          )
+        : "",
+    );
+    this.installButton.disabled = this.locked();
+  },
+
+  schedulePoll: function () {
+    clearTimeout(this.taskTimer);
+    const state = this.updates.state();
+    if (
+      (state.phase !== "running" &&
+        state.phase !== "submitting" &&
+        !(state.phase === "unknown" && !state.canDismiss)) ||
+      this.queryFailures >= 3
+    )
+      return;
+    this.taskTimer = setTimeout(() => {
+      if (this.root.isConnected === false) return;
+      this.observeTask(false);
+    }, 1000);
+  },
+
+  observeTask: function (manual) {
+    if (manual !== false) this.queryFailures = 0;
+    return this.updates.check().then(async (state) => {
+      this.queryFailures = state.error ? (this.queryFailures || 0) + 1 : 0;
+      const completion = ["succeeded", "failed"].includes(state.phase)
+        ? state.id + ":" + state.phase
+        : null;
+      if (completion && completion !== this.completion) {
+        this.completion = completion;
+        await this.reloadModules();
+      }
+      this.renderTask();
+      this.renderModules();
+      this.schedulePoll();
+    });
+  },
+
+  submit: function (changes, legacy) {
+    if (this.locked()) return this.observeTask();
+    this.submitting = true;
+    const pending = this.updates.start(changes, legacy);
+    this.renderTask();
+    this.renderModules();
+    return pending
+      .finally(() => {
+        this.submitting = false;
+      })
+      .then(() => this.observeTask());
+  },
+
+  handleDismiss: function () {
+    return ui.showModal(_("Forget module update observation"), [
+      E(
+        "p",
+        _(
+          "This only forgets the unconfirmed result. It does not cancel or roll back a module update. Inspect the module and runtime state before continuing.",
+        ),
+      ),
+      E("div", { class: "right" }, [
+        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
+        E(
+          "button",
+          {
+            class: "btn cbi-button-negative",
+            click: ui.createHandlerFn(this, async function () {
+              ui.hideModal();
+              try {
+                await this.updates.dismissUnknown();
+              } catch {
+                ui.addNotification(
+                  null,
+                  E("p", _("Unable to check module updates. Retry the status query.")),
+                  "danger",
+                );
+              }
+              this.renderTask();
+              this.renderModules();
+            }),
+          },
+          _("Confirm"),
+        ),
+      ]),
+    ]);
   },
 
   renderModules: function () {
@@ -57,6 +189,7 @@ return view.extend({
             "button",
             {
               class: "btn cbi-button-action",
+              disabled: this.locked() ? "" : null,
               click: ui.createHandlerFn(this, "handleToggle", module.name, !module.enabled),
             },
             module.enabled ? _("Disable") : _("Enable"),
@@ -66,6 +199,7 @@ return view.extend({
             "button",
             {
               class: "btn cbi-button-negative",
+              disabled: this.locked() ? "" : null,
               click: ui.createHandlerFn(this, "handleUninstall", module.name),
             },
             _("Uninstall"),
@@ -75,8 +209,20 @@ return view.extend({
     );
     this.listBox.replaceChildren(
       E("h3", _("Installed modules")),
-      E("button", { class: "btn", click: ui.createHandlerFn(this, "reloadModules") }, _("Refresh status")),
-      this.listError ? E("p", { class: "alert-message warning", role: "alert" }, _("Request failed")) : "",
+      E(
+        "button",
+        {
+          class: "btn",
+          click: ui.createHandlerFn(this, async function () {
+            await this.reloadModules();
+            return this.observeTask();
+          }),
+        },
+        _("Refresh status"),
+      ),
+      this.listError
+        ? E("p", { class: "alert-message warning", role: "alert" }, _("Request failed"))
+        : "",
       rows.length
         ? E("table", { class: "table spike-data-table" }, [
             E("tr", { class: "tr table-titles" }, [
@@ -88,22 +234,28 @@ return view.extend({
             ]),
             ...rows,
           ])
-        : this.listError ? "" : E("p", _("No installed modules.")),
+        : this.listError
+          ? ""
+          : E("p", _("No installed modules.")),
     );
   },
 
   reloadModules: function () {
-    return spike.modules().then((next) => {
-      if (!Array.isArray(next?.modules) || next?.error) throw new Error("Invalid module inventory");
-      this.modules = next.modules;
-      this.listError = false;
-    }).catch(() => { this.listError = true; }).finally(() => this.renderModules());
-  },
-
-  refresh: function (result) {
-    const err = spike.errorText(result);
-    if (err) return ui.addNotification(null, E("p", err), "danger");
-    return this.reloadModules();
+    return spike
+      .modules()
+      .then((next) => {
+        if (!Array.isArray(next?.modules) || next?.error)
+          throw new Error("Invalid module inventory");
+        this.modules = next.modules;
+        this.listError = false;
+      })
+      .catch(() => {
+        this.listError = true;
+      })
+      .finally(() => {
+        this.renderTask();
+        this.renderModules();
+      });
   },
 
   handleInstall: function () {
@@ -111,11 +263,11 @@ return view.extend({
     const url = document.getElementById("module-url").value.trim();
     if (!name || !url)
       return ui.addNotification(null, E("p", _("Name and URL are required.")), "danger");
-    return spike.moduleInstall(name, url).then(L.bind(this.refresh, this));
+    return this.submit({ name, url }, () => spike.moduleInstall(name, url));
   },
 
   handleToggle: function (name, enabled) {
-    return spike.moduleToggle(name, enabled).then(L.bind(this.refresh, this));
+    return this.submit({ [name]: enabled }, () => spike.moduleToggle(name, enabled));
   },
 
   handleUninstall: function (name) {
@@ -125,13 +277,17 @@ return view.extend({
       E("div", { class: "right" }, [
         E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
         " ",
-        E("button", {
-          class: "btn cbi-button-negative",
-          click: ui.createHandlerFn(this, function () {
-            ui.hideModal();
-            return spike.moduleUninstall(name).then(L.bind(this.refresh, this));
-          }),
-        }, _("Uninstall")),
+        E(
+          "button",
+          {
+            class: "btn cbi-button-negative",
+            click: ui.createHandlerFn(this, function () {
+              ui.hideModal();
+              return this.submit({ uninstall: name }, () => spike.moduleUninstall(name));
+            }),
+          },
+          _("Uninstall"),
+        ),
       ]),
     ]);
   },

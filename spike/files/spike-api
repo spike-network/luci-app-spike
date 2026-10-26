@@ -78,6 +78,9 @@ EOF
 }
 
 run_curl() {
+	if [ "${SPIKE_API_INCLUDE_STATUS:-0}" = 1 ]; then
+		set -- --write-out '\n%{http_code}' "$@"
+	fi
 	if [ -n "$BODY" ]; then
 		printf '%s' "$BODY" | curl_request "$@"
 	else

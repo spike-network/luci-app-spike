@@ -41,7 +41,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/spike/reload" and getattr(self.server, "fail_reload_once", False):
             self.server.fail_reload_once = False
             code = 503
+        if self.path == "/spike/mock-missing":
+            code = 404
         response = json.dumps({"ok": code == 200, "body": body}).encode()
+        if getattr(self.server, "empty_reply", False):
+            response = b""
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(response)))
@@ -111,6 +115,19 @@ os.execv(os.environ['CURL_BINARY'], [os.environ['CURL_BINARY'], *sys.argv[1:]])
         self.client_config.update(fields)
         self.client_file.write_text(json.dumps(self.client_config))
         self.client_file.chmod(0o600)
+
+    def test_optional_http_status_is_explicit_and_preserves_non_success_responses(self):
+        server = self.start_server()
+        ordinary = self.api()
+        self.assertEqual(json.loads(ordinary.stdout), {"ok": True, "body": ""})
+        marked = self.api(SPIKE_API_INCLUDE_STATUS="1")
+        payload, status = marked.stdout.rsplit("\n", 1)
+        self.assertEqual(status, "200")
+        self.assertEqual(json.loads(payload), {"ok": True, "body": ""})
+        server.empty_reply = True
+        missing = self.api(path="/spike/mock-missing", SPIKE_API_INCLUDE_STATUS="1")
+        self.assertEqual(missing.returncode, 0)
+        self.assertEqual(missing.stdout, "\n404")
 
     def start_server(self):
         server = UnixServer(str(self.socket), Handler)
