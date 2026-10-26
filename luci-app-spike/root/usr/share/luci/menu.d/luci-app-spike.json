@@ -176,6 +176,11 @@
 		"order": 80,
 		"action": { "type": "view", "path": "spike/throughput" }
 	},
+	"admin/services/spike/troubleshooting/policy_probe": {
+		"title": "Policy Probe",
+		"order": 85,
+		"action": { "type": "view", "path": "spike/policy_probe" }
+	},
 	"admin/services/spike/connections": {
 		"action": {
 			"type": "alias",

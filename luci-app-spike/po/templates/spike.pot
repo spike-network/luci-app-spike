@@ -372,6 +372,9 @@ msgstr ""
 msgid "Current Core"
 msgstr ""
 
+msgid "Custom URL policy probe"
+msgstr ""
+
 msgid "Cycle substitute"
 msgstr ""
 
@@ -541,6 +544,9 @@ msgid "Enter a canonical semantic version."
 msgstr ""
 
 msgid "Enter a file name."
+msgstr ""
+
+msgid "Enter an absolute HTTP or HTTPS probe URL."
 msgstr ""
 
 msgid "Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary."
@@ -1097,6 +1103,9 @@ msgstr ""
 msgid "No recoverable background tasks."
 msgstr ""
 
+msgid "No result"
+msgstr ""
+
 msgid "No session pool metrics are available."
 msgstr ""
 
@@ -1122,6 +1131,9 @@ msgid "Not required"
 msgstr ""
 
 msgid "Not run"
+msgstr ""
+
+msgid "OK"
 msgstr ""
 
 msgid "Observability"
@@ -1277,10 +1289,16 @@ msgstr ""
 msgid "Policy"
 msgstr ""
 
+msgid "Policy Probe"
+msgstr ""
+
 msgid "Policy chain"
 msgstr ""
 
 msgid "Policy control"
+msgstr ""
+
+msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
 msgstr ""
 
 msgid "Policy source"
@@ -1308,6 +1326,18 @@ msgid "Preview reload"
 msgstr ""
 
 msgid "Previewing…"
+msgstr ""
+
+msgid "Probe 1–16 known policies without changing the profile test URL."
+msgstr ""
+
+msgid "Probe URL"
+msgstr ""
+
+msgid "Probe selected policies"
+msgstr ""
+
+msgid "Probing policies…"
 msgstr ""
 
 msgid "Process"
@@ -1484,6 +1514,9 @@ msgid "Reload classification: %s"
 msgstr ""
 
 msgid "Reload panel list"
+msgstr ""
+
+msgid "Reload policy list"
 msgstr ""
 
 msgid "Reload recent tests"
@@ -1715,6 +1748,9 @@ msgid "Select"
 msgstr ""
 
 msgid "Select at least one resource."
+msgstr ""
+
+msgid "Select between 1 and 16 known policies."
 msgstr ""
 
 msgid "Select global policy"
@@ -2042,6 +2078,9 @@ msgid "Unable to export the selected records."
 msgstr ""
 
 msgid "Unable to load panels. Retry the status query."
+msgstr ""
+
+msgid "Unable to load probe policies. Reload the policy list to retry."
 msgstr ""
 
 msgid "Unable to load throughput policies. Reopen the page to retry."

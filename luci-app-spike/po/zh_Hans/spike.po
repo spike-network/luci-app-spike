@@ -379,6 +379,9 @@ msgstr "当前值"
 msgid "Current Core"
 msgstr "当前 Core"
 
+msgid "Custom URL policy probe"
+msgstr "自定义 URL 策略探测"
+
 msgid "Cycle substitute"
 msgstr "循环替代项"
 
@@ -549,6 +552,9 @@ msgstr "请输入规范的语义版本。"
 
 msgid "Enter a file name."
 msgstr "请输入文件名。"
+
+msgid "Enter an absolute HTTP or HTTPS probe URL."
+msgstr "请输入完整的 HTTP 或 HTTPS 探测 URL。"
 
 msgid "Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary."
 msgstr "输入所配置发布渠道允许的精确版本。事务会验证发布清单，并保留一个用于回滚的二进制文件。"
@@ -1104,6 +1110,9 @@ msgstr "没有最近的吞吐测试"
 msgid "No recoverable background tasks."
 msgstr "没有可恢复的后台任务。"
 
+msgid "No result"
+msgstr "没有结果"
+
 msgid "No session pool metrics are available."
 msgstr "暂无会话池指标。"
 
@@ -1130,6 +1139,9 @@ msgstr "无需恢复"
 
 msgid "Not run"
 msgstr "未运行"
+
+msgid "OK"
+msgstr "成功"
 
 msgid "Observability"
 msgstr "可观测性"
@@ -1284,11 +1296,17 @@ msgstr "策略"
 msgid "Policy"
 msgstr "策略"
 
+msgid "Policy Probe"
+msgstr "策略探测"
+
 msgid "Policy chain"
 msgstr "策略链"
 
 msgid "Policy control"
 msgstr "策略控制"
+
+msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
+msgstr "策略探测失败，请检查 URL、所选策略与运行时后重试。"
 
 msgid "Policy source"
 msgstr "策略来源"
@@ -1316,6 +1334,18 @@ msgstr "预览重载"
 
 msgid "Previewing…"
 msgstr "正在预览…"
+
+msgid "Probe 1–16 known policies without changing the profile test URL."
+msgstr "探测 1–16 个已知策略，不修改配置中的测速 URL。"
+
+msgid "Probe URL"
+msgstr "探测 URL"
+
+msgid "Probe selected policies"
+msgstr "探测所选策略"
+
+msgid "Probing policies…"
+msgstr "正在探测策略…"
 
 msgid "Process"
 msgstr "进程"
@@ -1492,6 +1522,9 @@ msgstr "重载分类：%s"
 
 msgid "Reload panel list"
 msgstr "重新读取面板列表"
+
+msgid "Reload policy list"
+msgstr "重新读取策略列表"
 
 msgid "Reload recent tests"
 msgstr "重新读取最近任务"
@@ -1723,6 +1756,9 @@ msgstr "选择"
 
 msgid "Select at least one resource."
 msgstr "请至少选择一项资源。"
+
+msgid "Select between 1 and 16 known policies."
+msgstr "请选择 1 至 16 个已知策略。"
 
 msgid "Select global policy"
 msgstr "选择全局策略"
@@ -2050,6 +2086,9 @@ msgstr "无法导出选定的记录。"
 
 msgid "Unable to load panels. Retry the status query."
 msgstr "无法读取面板，请重试状态查询。"
+
+msgid "Unable to load probe policies. Reload the policy list to retry."
+msgstr "无法读取探测策略，请重新读取策略列表后重试。"
 
 msgid "Unable to load throughput policies. Reopen the page to retry."
 msgstr "无法读取吞吐测试策略，请重新打开页面后重试。"

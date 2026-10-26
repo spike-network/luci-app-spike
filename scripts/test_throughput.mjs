@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../luci-app-spike/' + path, import.meta.url), 'utf8');
 const source = read('root/usr/share/rpcd/ucode/luci.spike');
-const requestCode = source.slice(source.indexOf('function throughput_request('), source.indexOf('\nfunction sleep_sec('));
+const requestCode = source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction sleep_sec('));
 const task = values => ({ id: 1, revision: 1, direction: 'download', policy: 'Mock Policy', status: 'running', cancel_requested: false,
   created_at_unix_ms: 1000, byte_limit: 10000, bytes: 100, bytes_per_second: 50, ...values });
 let namespace = 'mock-runtime', tasks = [], hold, release, failing = false, lost = false;
@@ -17,14 +17,14 @@ const callApi = (method, path, body, includeStatus, expected) => {
   if (method === 'DELETE') { effects.push('cancel'); tasks[0] = { ...tasks[0], status: 'cancelled' }; return { ...tasks[0], http_status: 200 }; }
   return failing ? { ok: false, http_status: 503, error: 'mock-secret' } : { ...tasks[0], http_status: 200 };
 };
-const runtime = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn {throughput_request,throughput_task_id};')(
+const runtime = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn {observed_api_request,throughput_task_id};')(
   callApi, value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
 const handlers = {};
 for (const name of ['throughput_tasks', 'throughput_start', 'throughput_task', 'throughput_cancel']) {
   const block = source.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0];
-  handlers[name] = new Function('req_args', 'throughput_request', 'throughput_task_id', 'type', 'match', 'length',
+  handlers[name] = new Function('req_args', 'observed_api_request', 'throughput_task_id', 'type', 'match', 'length',
     'return ({' + block + '}).' + name + '.call;')(
-    request => request.args, runtime.throughput_request, runtime.throughput_task_id,
+    request => request.args, runtime.observed_api_request, runtime.throughput_task_id,
     value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), value => value.length);
 }
 const bridge = new Function('baseclass', 'rpc', read('htdocs/luci-static/resources/tools/spike.js'))(

@@ -73,6 +73,8 @@ const callThroughputTasks = declareSpike('throughput_tasks');
 const callThroughputStart = declareSpike('throughput_start', ['direction', 'policy', 'namespace']);
 const callThroughputTask = declareSpike('throughput_task', ['id', 'namespace']);
 const callThroughputCancel = declareSpike('throughput_cancel', ['id', 'namespace']);
+const callPolicyProbeContext = declareSpike('policy_probe_context');
+const callPolicyProbe = declareSpike('policy_probe', ['policy_names', 'url', 'namespace']);
 const callScriptEvaluate = declareSpike('script_evaluate', ['mode', 'name', 'script_text', 'mock_type']);
 const callRuleMatch = declareSpike('rule_match', [
 	'host', 'port', 'protocol', 'source_ip', 'in_port', 'destination_ip'
@@ -295,6 +297,8 @@ return baseclass.extend({
 	throughputStart: function (direction, policy, namespace) { return callThroughputStart(direction, policy, namespace); },
 	throughputTask: function (id, namespace) { return callThroughputTask(String(id), namespace); },
 	throughputCancel: function (id, namespace) { return callThroughputCancel(String(id), namespace); },
+	policyProbeContext: function () { return callPolicyProbeContext(); },
+	policyProbe: function (names, url, namespace) { return callPolicyProbe(names, url, namespace); },
 	panelRefresh: function (name, namespace) { return callPanelRefresh(encodeURIComponent(name).replace(/\./g, '%2E'), namespace); },
 	scriptEvaluate: function (mode, name, scriptText, mockType) {
 		return callScriptEvaluate(mode, name || '', scriptText || '', mockType || 'generic');
