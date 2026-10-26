@@ -1,5 +1,11 @@
 # UI audit fixes
 
+- UI13: all current Core automatic kinds, including load-balance and subnet,
+  allow pinning members and restoring automatic selection. Unknown future kinds
+  remain inactive. The original proposed restriction for mac was incorrect:
+  Core supports manual selection for every current group kind, and native
+  clients already follow that behavior.
+
 - UI04: Activity links to Overview for lifecycle controls. Overview remains the
   single UI owner of transition admission and profile/configuration recovery;
   Activity retains operation history and background task observation.

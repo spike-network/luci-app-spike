@@ -49,12 +49,12 @@ function selectedMember(group) {
 }
 
 function automaticGroup(kind) {
-  return ["url-test", "fallback", "smart"].includes(String(kind || "").toLowerCase());
+  return ["url-test", "fallback", "load-balance", "smart", "subnet"].includes(String(kind || "").toLowerCase());
 }
 
 function groupMemberAction(group, member) {
   const kind = String(group?.kind || "").toLowerCase();
-  if (!["select", "other", "url-test", "fallback", "smart"].includes(kind)) return "none";
+  if (!["select", "other", "url-test", "fallback", "load-balance", "smart", "subnet"].includes(kind)) return "none";
   if (automaticGroup(kind) && group?.override_member === member) return "auto";
   if (!automaticGroup(kind) && group?.selected === member) return "none";
   return "select";

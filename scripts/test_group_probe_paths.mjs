@@ -7,10 +7,18 @@ assert.equal(source.split(marker).length, 2);
 const api = {};
 const notices = [];
 const page = new Function("view", "spike", "_", "ui", "E", source.replace(marker,
-  marker + "__test: { latestTaskResults, memberTestPending, isDirectGroupProbeResult, paintLatency },"))(
+  marker + "__test: { latestTaskResults, memberTestPending, isDirectGroupProbeResult, paintLatency, groupMemberAction },"))(
   { extend: (page) => page }, api, (text) => text,
   { addNotification: (...args) => notices.push(args) }, (...args) => args);
 const { latestTaskResults, memberTestPending, isDirectGroupProbeResult, paintLatency } = page.__test;
+for (const kind of ["url-test", "fallback", "load-balance", "smart", "subnet"]) {
+  const action = page.__test.groupMemberAction;
+  assert.equal(action({ kind, selected: "Mock A" }, "Mock A"), "select", kind);
+  assert.equal(action({ kind, selected: "Mock A", override_member: "Mock A" }, "Mock A"), "auto", kind);
+  assert.equal(action({ kind, selected: "Mock A", override_member: "Mock A" }, "Mock B"), "select", kind);
+}
+assert.equal(page.__test.groupMemberAction({ kind: "other", selected: "Mock A" }, "Mock B"), "select");
+assert.equal(page.__test.groupMemberAction({ kind: "mock-future", selected: "Mock A" }, "Mock B"), "none");
 const direct = { member: "Leaf", paths: [["Outer", "Leaf"]], ok: true, latency_ms: 12, tested_at_unix_ms: 1 };
 const nested = { member: "Leaf", paths: [["Outer", "Inner", "Leaf"]], ok: true, latency_ms: 90, tested_at_unix_ms: 2 };
 const task = { id: 1, group: "Outer", status: "running", results: [direct, nested] };
