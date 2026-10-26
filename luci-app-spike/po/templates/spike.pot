@@ -699,6 +699,9 @@ msgstr ""
 msgid "Hide"
 msgstr ""
 
+msgid "Host"
+msgstr ""
+
 msgid "Host prerequisites"
 msgstr ""
 
@@ -760,6 +763,9 @@ msgid "Installed"
 msgstr ""
 
 msgid "Installed modules"
+msgstr ""
+
+msgid "Invalid route context. Check the input fields."
 msgstr ""
 
 msgid "Inventory reference only; routing matches the source IP/CIDR."
@@ -1211,7 +1217,13 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
+msgid "Process cgroup"
+msgstr ""
+
 msgid "Process lookup"
+msgstr ""
+
+msgid "Process path"
 msgstr ""
 
 msgid "Profile creation failed"
@@ -1379,6 +1391,9 @@ msgstr ""
 
 #, javascript-format
 msgid "Replace the installed Core with the single rollback version %s?"
+msgstr ""
+
+msgid "Request URL"
 msgstr ""
 
 msgid "Request failed"
@@ -1958,6 +1973,9 @@ msgid "Use Profile setting"
 msgstr ""
 
 msgid "Use key=value syntax."
+msgstr ""
+
+msgid "User-Agent"
 msgstr ""
 
 msgid "Validate profile before start"

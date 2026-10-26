@@ -73,7 +73,7 @@ const callRuleMatch = declareSpike('rule_match', [
 ]);
 const callRouteExplain = declareSpike('route_explain', [
 	'host', 'port', 'protocol', 'source_ip', 'source_port', 'in_port',
-	'destination_ip', 'process_name', 'process_path', 'process_cgroup'
+	'destination_ip', 'process_name', 'process_path', 'process_cgroup', 'url', 'user_agent'
 ]);
 const callLogs = declareSpike('logs', ['limit']);
 const callEvents = declareSpike('events', ['limit', 'category', 'severity']);
@@ -293,10 +293,10 @@ return baseclass.extend({
 	routeExplain: function (context) {
 		const value = context || {};
 		return callRouteExplain(
-			value.host || '', String(value.port || 443), value.protocol || 'TCP',
-			value.source_ip || '', String(value.source_port || ''), String(value.in_port || ''),
+			value.host || '', String(value.port ?? 443), value.protocol || 'TCP',
+			value.source_ip || '', String(value.source_port ?? ''), String(value.in_port ?? ''),
 			value.destination_ip || '', value.process_name || '', value.process_path || '',
-			value.process_cgroup || ''
+			value.process_cgroup || '', value.url || '', value.user_agent || ''
 		);
 	},
 	logs: function (limit) { return callLogs(String(limit || 80)); },

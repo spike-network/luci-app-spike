@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+String.prototype.format ??= function (...values) {
+  let index=0;return this.replace(/%[sd]/g,()=>String(values[index++]));
+};
+
+const root = new URL('../luci-app-spike/', import.meta.url);
+const rpcSource = readFileSync(new URL('root/usr/share/rpcd/ucode/luci.spike',root),'utf8');
+const start = rpcSource.indexOf('\troute_explain: {');
+const end = rpcSource.indexOf('\n\tlogs: {',start);
+const block = rpcSource.slice(start,end).replace(/for \(let key in \[([\s\S]*?)\]\)/g,'for (const key of [$1])');
+const requests = [];
+const rpc = new Function('req_args','sprintf','int','length','match','call_api',`return ({${block}}).route_explain;`)(
+  request=>request.args,(_format,value)=>String(value),value=>Number.parseInt(value,10),value=>value.length,
+  (value,pattern)=>value.match(pattern),(method,path,body)=>{requests.push({method,path,body});return {ok:true};});
+let bridge;
+const apiSource=readFileSync(new URL('htdocs/luci-static/resources/tools/spike.js',root),'utf8');
+const api = new Function('baseclass','rpc',apiSource)({extend:value=>value},{declare:spec=>(...values)=>{
+  assert.equal(spec.method,'route_explain');
+  bridge=Object.fromEntries(spec.params.map((key,index)=>[key,values[index]]));
+  return Promise.resolve(rpc.call({args:bridge}));
+}});
+const values={'diag-host':'example.test','diag-port':'443','diag-proto':'TCP',
+  'diag-src':'192.0.2.1','diag-src-port':'5300','diag-in-port':'19001','diag-dest-ip':'2001:db8::2',
+  'diag-process':'mock-service','diag-process-path':'/mock-bin/mock-service','diag-process-cgroup':'/mock-group',
+  'diag-url':'https://example.test/mock','diag-user-agent':'mock-agent'};
+const out={replaceChildren(...children){this.children=children;}};
+function E(tag,attrs,children){
+  if(children===undefined&&(typeof attrs!=='object'||Array.isArray(attrs))){children=attrs;attrs={};}
+  return {tag,attrs,children:Array.isArray(children)?children:children==null?[]:[children],appendChild(child){this.children.push(child);}};
+}
+const pageSource=readFileSync(new URL('htdocs/luci-static/resources/view/spike/diagnostics.js',root),'utf8');
+const page = new Function('view','spike','document','E','_',pageSource)({extend:value=>value},api,
+  {getElementById:id=>id==='diag-explain-out'?out:{value:values[id]||''}},E,value=>value);
+await page.handleExplain();
+assert.deepEqual(requests[0],{method:'POST',path:'/spike/rules/explain',body:{host:'example.test',port:443,protocol:'TCP',
+  source_ip:'192.0.2.1',source_port:5300,in_port:19001,destination_ip:'2001:db8::2',process_name:'mock-service',
+  process_path:'/mock-bin/mock-service',process_cgroup:'/mock-group',url:'https://example.test/mock',user_agent:'mock-agent'}});
+await api.routeExplain({host:'example.test',port:443,protocol:'UDP'});
+assert.deepEqual(requests[1].body,{host:'example.test',port:443,protocol:'UDP'});
+for(const [key,value] of [['source_port','0'],['source_port',0],['in_port','65536'],['port',0],['source_port','mock-secret'],['user_agent','mock-secret\nmock-value']]){
+  const result=await api.routeExplain({host:'example.test',port:443,[key]:value});
+  assert.equal(result.ok,false);assert.doesNotMatch(result.error,/mock-secret/);assert.equal(requests.length,2);
+}
+values['diag-src-port']='0';await page.handleExplain();
+assert.match(JSON.stringify(out),/Invalid route context\. Check the input fields\./);
+assert.equal(requests.length,2);
+assert.ok(bridge,'the actual view, JS bridge and RPC method all ran');
+console.log('Route view → RPC bridge → Core payload retains all context fields, omits blanks and rejects invalid metadata without replay');

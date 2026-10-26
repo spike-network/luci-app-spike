@@ -167,7 +167,7 @@ return view.extend({
       E("div", { class: "cbi-section spike-tool-card" }, [
         E("h3", _("Explain route")),
         E("div", { class: "spike-tool-row" }, [
-          E("input", { id: "diag-host", class: "spike-control-wide", placeholder: "example.com" }),
+          E("input", { id: "diag-host", class: "spike-control-wide", placeholder: "example.test", "aria-label": _("Host") }),
           E("input", { id: "diag-port", class: "spike-control-narrow", value: "443" }),
           E("select", { id: "diag-proto", class: "spike-control-narrow" }, [
             E("option", { value: "TCP" }, "TCP"),
@@ -213,6 +213,12 @@ return view.extend({
               class: "spike-control-medium",
               placeholder: _("process name"),
             }),
+            ...[
+              ["diag-url", _("Request URL")], ["diag-user-agent", _("User-Agent")],
+              ["diag-process-path", _("Process path")], ["diag-process-cgroup", _("Process cgroup")],
+            ].map(([id, title]) => E("input", {
+              id, class: "spike-control-wide", placeholder: title, "aria-label": title,
+            })),
           ]),
         ]),
         E("div", { id: "diag-explain-out" }),
@@ -302,6 +308,10 @@ return view.extend({
     const inPort = document.getElementById("diag-in-port").value.trim();
     const destIp = document.getElementById("diag-dest-ip").value.trim();
     const processName = document.getElementById("diag-process").value.trim();
+    const url = document.getElementById("diag-url").value.trim();
+    const userAgent = document.getElementById("diag-user-agent").value.trim();
+    const processPath = document.getElementById("diag-process-path").value.trim();
+    const processCgroup = document.getElementById("diag-process-cgroup").value.trim();
     const out = document.getElementById("diag-explain-out");
     out.replaceChildren(E("p", _("Querying…")));
     return spike
@@ -314,9 +324,11 @@ return view.extend({
         in_port: inPort,
         destination_ip: destIp,
         process_name: processName,
+        url, user_agent: userAgent, process_path: processPath, process_cgroup: processCgroup,
       })
       .then((result) => {
-        out.replaceChildren(renderRoute(result));
+        out.replaceChildren(result?.ok === false && /^invalid route (context|host|port)/.test(result.error || "")
+          ? E("p", _("Invalid route context. Check the input fields.")) : renderRoute(result));
       });
   },
 

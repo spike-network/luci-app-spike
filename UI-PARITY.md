@@ -1,5 +1,10 @@
 # UI audit fixes
 
+- UI15: the route form and read-only RPC bridge carry URL, User-Agent and
+  process path/cgroup in addition to source/destination metadata. Optional blanks
+  are omitted by the RPC; invalid optional ports now fail visibly instead of
+  being silently dropped. Bounded string validation never echoes invalid values.
+
 - UI18: connection details show ordered group decisions, process
   name/PID/path/container/lookup, individual phase durations and absolute event
   times with microsecond offsets. Missing phase/event observations are marked

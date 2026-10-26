@@ -706,6 +706,9 @@ msgstr "隐藏组"
 msgid "Hide"
 msgstr "隐藏"
 
+msgid "Host"
+msgstr "主机"
+
 msgid "Host prerequisites"
 msgstr "主机前置条件"
 
@@ -768,6 +771,9 @@ msgstr "已安装"
 
 msgid "Installed modules"
 msgstr "已安装模块"
+
+msgid "Invalid route context. Check the input fields."
+msgstr "路由上下文无效，请检查填写的字段。"
 
 msgid "Inventory reference only; routing matches the source IP/CIDR."
 msgstr "仅用于设备清单关联；路由按源 IP/CIDR 匹配。"
@@ -1218,8 +1224,14 @@ msgstr "正在预览…"
 msgid "Process"
 msgstr "进程"
 
+msgid "Process cgroup"
+msgstr "进程控制组"
+
 msgid "Process lookup"
 msgstr "进程查询"
+
+msgid "Process path"
+msgstr "进程路径"
 
 msgid "Profile creation failed"
 msgstr "Profile 创建失败"
@@ -1387,6 +1399,9 @@ msgstr "用上一次下载的版本替换 %s 并应用吗？"
 #, javascript-format
 msgid "Replace the installed Core with the single rollback version %s?"
 msgstr "用唯一保留的回退版本 %s 替换已安装的 Core 吗？"
+
+msgid "Request URL"
+msgstr "请求 URL"
 
 msgid "Request failed"
 msgstr "请求失败"
@@ -1967,6 +1982,9 @@ msgstr "使用 Profile 设置"
 msgid "Use key=value syntax."
 msgstr "请使用 key=value 语法。"
 
+msgid "User-Agent"
+msgstr "用户代理"
+
 msgid "Validate profile before start"
 msgstr "启动前校验配置"
 
@@ -2164,9 +2182,6 @@ msgstr "未知规则"
 
 #~ msgid "Group test %s."
 #~ msgstr "组测试 %s。"
-
-#~ msgid "Host"
-#~ msgstr "主机"
 
 #~ msgid "Ignore [General] skip-proxy so captured traffic still hits rules. Recommended for TUN/TPROXY."
 #~ msgstr "忽略 [General] skip-proxy，让接管流量仍走规则。TUN/TPROXY 建议打开。"
