@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require poll';
-'require ui';
 'require tools.spike as spike';
 'require tools.spike_tasks as taskState';
 'require tools.spike_provider_refresh as providerView';
@@ -142,10 +141,10 @@ return view.extend({
 				E('h3', transitioning ? _('Active operation') : _('Lifecycle control')),
 				transitioning ? E('p', '%s · %s'.format(current.action || 'apply', current.message || current.phase)) : E('p', _('No transition currently owns the operation lock.')),
 				E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
-					this.button(_('Start'), 'start', transitioning),
-					this.button(_('Stop'), 'stop', transitioning, 'cbi-button-negative'),
-					this.button(_('Restart'), 'restart', transitioning),
-					this.button(_('Reload profile'), 'reload', transitioning)
+					E('a', {
+						'class': 'btn spike-button cbi-button-action',
+						'href': L.url('admin/services/spike/status')
+					}, _('Overview'))
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [
@@ -179,23 +178,6 @@ return view.extend({
 			const box = document.getElementById('spike-background-tasks');
 			if (box)
 				box.replaceChildren(backgroundTable(this.groupTasks, this.providerTasks));
-		});
-	},
-
-	button: function (label, action, disabled, style) {
-		return E('button', {
-			'class': 'btn spike-button ' + (style || 'cbi-button-action'),
-			'disabled': disabled ? '' : null,
-			'click': ui.createHandlerFn(this, 'runTransition', action)
-		}, label);
-	},
-
-	runTransition: function (action) {
-		return spike.applySubmit(action).then((result) => {
-			const error = spike.errorText(result);
-			if (error)
-				return ui.addNotification(null, E('p', error), 'danger');
-			location.reload();
 		});
 	},
 
