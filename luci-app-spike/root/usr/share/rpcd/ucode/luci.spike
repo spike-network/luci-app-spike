@@ -153,14 +153,18 @@ function ctl_connection() {
 		' --client-generation ' + quote(context.generation);
 }
 
-function call_api(method, path, body, include_status) {
+function call_api(method, path, body, include_status, namespace) {
 	try {
 		if (!match(method, /^(GET|POST|PUT|DELETE)$/))
 			return { ok: false, error: 'unsupported method' };
 		if (!match(path, /^\/spike(\/|$)/))
 			return { ok: false, error: 'path must be under /spike' };
+		if (namespace != null && (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/)))
+			return { ok: false, error: 'invalid runtime namespace' };
 
 		let command = (include_status ? 'SPIKE_API_INCLUDE_STATUS=1 ' : '') + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
+		if (namespace != null)
+			command = 'SPIKE_RUNTIME_NAMESPACE=' + quote(namespace) + ' ' + command;
 		if (body != null && body != '') {
 			const payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
 			command += ' ' + quote(payload);
@@ -199,16 +203,34 @@ function ctl_json(args) {
 	}
 }
 
-function panel_request(method, path, body) {
+function panel_request(method, path, body, namespace) {
 	const before = call_api('GET', '/spike/events?limit=1');
-	if (!before.event_namespace)
-		return { ok: false, code: 'runtime_unavailable' };
-	const result = call_api(method, path, body);
-	const after = call_api('GET', '/spike/events?limit=1');
-	if (before.event_namespace != after.event_namespace)
+	const expected = namespace || before.event_namespace;
+	if (!expected || before.event_namespace != expected)
+		return { ok: false, code: 'runtime_changed' };
+	const result = call_api(method, path, body, false, expected);
+	const after = call_api('GET', '/spike/events?limit=1', null, false, expected);
+	if (expected != after.event_namespace)
 		return { ok: false, code: 'runtime_changed' };
 	result.event_namespace = after.event_namespace;
 	return result;
+}
+
+function throughput_request(method, path, body, namespace) {
+	const before = call_api('GET', '/spike/events?limit=1');
+	const expected = namespace || before.event_namespace;
+	if (!expected || before.event_namespace != expected)
+		return { ok: false, code: 'runtime_changed', http_status: 412 };
+	const result = call_api(method, path, body, true, expected);
+	const after = call_api('GET', '/spike/events?limit=1', null, false, expected);
+	if (after.event_namespace != expected)
+		return { ok: false, code: 'runtime_changed', http_status: 412 };
+	result.event_namespace = expected;
+	return result;
+}
+
+function throughput_task_id(id) {
+	return type(id) == 'string' && match(id, /^[1-9][0-9]{0,15}$/) && int(id) <= 9007199254740991;
 }
 
 function sleep_sec() {
@@ -964,13 +986,48 @@ const methods = {
 	},
 
 	panel_refresh: {
-		args: { name: '' },
+		args: { name: '', namespace: '' },
 		call: function (request) {
 			const name = req_args(request).name;
+			const namespace = req_args(request).namespace;
 			if (type(name) != 'string' || !name || length(name) > 1536 || name == '.' || name == '..' ||
-				!match(name, /^([A-Za-z0-9_!~*'().-]|%[0-9A-Fa-f]{2})+$/))
+				!match(name, /^([A-Za-z0-9_!~*'().-]|%[0-9A-Fa-f]{2})+$/) ||
+				type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/))
 				return { ok: false, error: 'invalid encoded panel name' };
-			return panel_request('POST', '/spike/panels/' + name + '/refresh', { trigger: 'button' });
+			return panel_request('POST', '/spike/panels/' + name + '/refresh', { trigger: 'button' }, namespace);
+		}
+	},
+
+	throughput_tasks: {
+		call: function () { return throughput_request('GET', '/spike/throughput-tests?limit=20'); }
+	},
+
+	throughput_start: {
+		args: { direction: 'download', policy: 'DIRECT', namespace: '' },
+		call: function (request) {
+			const args = req_args(request);
+			if (!args.namespace || type(args.namespace) != 'string' || !match(args.namespace, /^[A-Za-z0-9_.-]{1,128}$/) ||
+				!match(args.direction || '', /^(download|upload)$/) || type(args.policy) != 'string' || !args.policy || length(args.policy) > 4096)
+				return { ok: false, http_status: 400, error: 'invalid throughput request' };
+			return throughput_request('POST', '/spike/throughput-tests', { direction: args.direction, policy: args.policy }, args.namespace);
+		}
+	},
+
+	throughput_task: {
+		args: { id: '', namespace: '' },
+		call: function (request) {
+			const args = req_args(request);
+			if (!args.namespace || !throughput_task_id(args.id)) return { ok: false, http_status: 400 };
+			return throughput_request('GET', '/spike/throughput-tests/' + args.id, null, args.namespace);
+		}
+	},
+
+	throughput_cancel: {
+		args: { id: '', namespace: '' },
+		call: function (request) {
+			const args = req_args(request);
+			if (!args.namespace || !throughput_task_id(args.id)) return { ok: false, http_status: 400 };
+			return throughput_request('DELETE', '/spike/throughput-tests/' + args.id, null, args.namespace);
 		}
 	},
 

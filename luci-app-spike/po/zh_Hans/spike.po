@@ -196,6 +196,21 @@ msgstr "已缓存"
 msgid "Cancel"
 msgstr "取消"
 
+msgid "Cancel throughput test"
+msgstr "取消吞吐测试"
+
+msgid "Cancellation is unconfirmed. Check task status before retrying."
+msgstr "取消结果尚未确认，请先查询任务状态再重试。"
+
+msgid "Cancellation requested"
+msgstr "已请求取消"
+
+msgid "Cancellation will be sent when the task starts."
+msgstr "任务启动后将发送取消请求。"
+
+msgid "Cancelled"
+msgstr "已取消"
+
 msgid "Capture"
 msgstr "接管"
 
@@ -219,6 +234,9 @@ msgstr "校验草稿"
 
 msgid "Check service health, change the active policy, and reach common tasks without searching through settings."
 msgstr "无需在设置中查找，即可检查服务健康、切换活动策略并进入常用任务。"
+
+msgid "Check task status"
+msgstr "查询任务状态"
 
 msgid "Checking draft…"
 msgstr "正在校验草稿…"
@@ -312,6 +330,9 @@ msgstr "连接"
 
 msgid "Container"
 msgstr "容器"
+
+msgid "Continue"
+msgstr "继续"
 
 msgid "Control API"
 msgstr "控制 API"
@@ -433,6 +454,9 @@ msgstr "直连 GitHub"
 
 msgid "Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives."
 msgstr "直连使用 GitHub；经由 Spike 使用当前 Mixed 代理；ghfast 仅加速公开归档。"
+
+msgid "Direction"
+msgstr "方向"
 
 msgid "Disable"
 msgstr "停用"
@@ -642,6 +666,12 @@ msgstr "解除模块更新观察"
 
 msgid "Forget observation…"
 msgstr "解除观察…"
+
+msgid "Forget the unconfirmed start? This does not cancel or confirm any Core task."
+msgstr "忘记未确认的启动请求？这不会取消或确认任何 Core 任务。"
+
+msgid "Forget unconfirmed start"
+msgstr "忘记未确认的启动请求"
 
 msgid "Fresh"
 msgstr "新鲜"
@@ -942,6 +972,9 @@ msgstr "托管透明接管，同时向局域网客户端返回真实 DNS 地址�
 msgid "Measure Core DNS delay and inspect the bounded runtime cache."
 msgstr "测量 Core DNS 延迟并查看有界运行时缓存。"
 
+msgid "Measure bounded transfer throughput using the configured Testing URL. Tests continue in Core when this page closes."
+msgstr "使用配置中 Testing 的 URL 进行有界吞吐测试。关闭此页后，测试仍在 Core 中继续。"
+
 msgid "Measure delay"
 msgstr "测量延迟"
 
@@ -1065,6 +1098,9 @@ msgstr "未配置面板"
 msgid "No previous subscription version is available."
 msgstr "没有可用的上一版订阅。"
 
+msgid "No recent throughput tests"
+msgstr "没有最近的吞吐测试"
+
 msgid "No recoverable background tasks."
 msgstr "没有可恢复的后台任务。"
 
@@ -1097,6 +1133,12 @@ msgstr "未运行"
 
 msgid "Observability"
 msgstr "可观测性"
+
+msgid "Observe"
+msgstr "观察"
+
+msgid "Observe throughput task"
+msgstr "观察吞吐任务"
 
 msgid "Observed devices"
 msgstr "已发现设备"
@@ -1251,6 +1293,9 @@ msgstr "策略控制"
 msgid "Policy source"
 msgstr "策略来源"
 
+msgid "Policy throughput test"
+msgstr "策略吞吐测试"
+
 msgid "Pool"
 msgstr "池"
 
@@ -1341,6 +1386,9 @@ msgstr "查询"
 msgid "Querying…"
 msgstr "正在查询…"
 
+msgid "Queued"
+msgstr "排队中"
+
 msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
 msgstr "当前配置的只读信息。刷新只运行所选面板的脚本。"
 
@@ -1349,6 +1397,9 @@ msgstr "就绪状态"
 
 msgid "Readiness needs attention"
 msgstr "就绪状态需要关注"
+
+msgid "Reading throughput tasks…"
+msgstr "正在读取吞吐任务…"
 
 msgid "Ready"
 msgstr "就绪"
@@ -1362,6 +1413,9 @@ msgstr "仅最近连接"
 
 msgid "Recent operations"
 msgstr "近期操作"
+
+msgid "Recent throughput tests"
+msgstr "最近的吞吐测试"
 
 msgid "Recent warnings"
 msgstr "最近警告"
@@ -1438,6 +1492,9 @@ msgstr "重载分类：%s"
 
 msgid "Reload panel list"
 msgstr "重新读取面板列表"
+
+msgid "Reload recent tests"
+msgstr "重新读取最近任务"
 
 msgid "Remediation"
 msgstr "修复建议"
@@ -1766,11 +1823,20 @@ msgstr "确认活动 Profile 和接管模式后启动 Spike。"
 msgid "Start automatically at boot"
 msgstr "开机自动启动"
 
+msgid "Start result is unconfirmed. Check recent tasks before starting again."
+msgstr "启动结果尚未确认，请先查看最近任务，再考虑重新启动。"
+
+msgid "Start throughput test"
+msgstr "开始吞吐测试"
+
 msgid "Started"
 msgstr "已开始"
 
 msgid "Started / finished"
 msgstr "已开始 / 已结束"
+
+msgid "Starting throughput test…"
+msgstr "正在启动吞吐测试…"
 
 msgid "Startup"
 msgstr "启动"
@@ -1786,6 +1852,12 @@ msgstr "状态"
 
 msgid "Stop"
 msgstr "停止"
+
+msgid "Stop observing"
+msgstr "停止观察"
+
+msgid "Stop observing this task? It may continue in Core."
+msgstr "停止观察此任务？任务可能仍在 Core 中继续。"
 
 msgid "Stopped"
 msgstr "已停止"
@@ -1925,6 +1997,15 @@ msgstr "尚未执行到此步骤。"
 msgid "Through running Spike"
 msgstr "通过运行中的 Spike"
 
+msgid "Throughput"
+msgstr "吞吐测试"
+
+msgid "Throughput policy"
+msgstr "吞吐测试策略"
+
+msgid "Throughput test failed. Check the policy and configured Testing URL."
+msgstr "吞吐测试失败，请检查策略及 Testing URL 配置。"
+
 msgid "Time"
 msgstr "时间"
 
@@ -1936,6 +2017,12 @@ msgstr "流量会话"
 
 msgid "Transaction"
 msgstr "事务"
+
+msgid "Transfer direction"
+msgstr "传输方向"
+
+msgid "Transferred bytes"
+msgstr "已传输字节"
 
 msgid "Transparent gateway"
 msgstr "透明网关"
@@ -1964,6 +2051,12 @@ msgstr "无法导出选定的记录。"
 msgid "Unable to load panels. Retry the status query."
 msgstr "无法读取面板，请重试状态查询。"
 
+msgid "Unable to load throughput policies. Reopen the page to retry."
+msgstr "无法读取吞吐测试策略，请重新打开页面后重试。"
+
+msgid "Unable to observe throughput test. Check status to resume; no test is resubmitted."
+msgstr "无法观察吞吐测试，请查询状态以恢复观察，不会重新提交测试。"
+
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr "无法查询更新任务。重试只查询状态，不会发起新的更新。"
 
@@ -1985,8 +2078,14 @@ msgstr "无法排队更新订阅"
 msgid "Unable to read profile"
 msgstr "无法读取配置"
 
+msgid "Unable to read throughput tasks. Retry checks status only."
+msgstr "无法读取吞吐任务，重试只查询状态。"
+
 msgid "Unable to reserve the Spike apply transaction"
 msgstr "无法预留 Spike 应用事务"
+
+msgid "Unable to start throughput test. Check the policy, runtime and configured Testing URL."
+msgstr "无法启动吞吐测试，请检查策略、运行时及 Testing URL 配置。"
 
 msgid "Unable to update group test progress"
 msgstr "无法更新策略组测速进度"

@@ -189,6 +189,21 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+msgid "Cancel throughput test"
+msgstr ""
+
+msgid "Cancellation is unconfirmed. Check task status before retrying."
+msgstr ""
+
+msgid "Cancellation requested"
+msgstr ""
+
+msgid "Cancellation will be sent when the task starts."
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
 msgid "Capture"
 msgstr ""
 
@@ -211,6 +226,9 @@ msgid "Check draft"
 msgstr ""
 
 msgid "Check service health, change the active policy, and reach common tasks without searching through settings."
+msgstr ""
+
+msgid "Check task status"
 msgstr ""
 
 msgid "Checking draft…"
@@ -304,6 +322,9 @@ msgid "Connections"
 msgstr ""
 
 msgid "Container"
+msgstr ""
+
+msgid "Continue"
 msgstr ""
 
 msgid "Control API"
@@ -425,6 +446,9 @@ msgid "Direct GitHub"
 msgstr ""
 
 msgid "Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives."
+msgstr ""
+
+msgid "Direction"
 msgstr ""
 
 msgid "Disable"
@@ -634,6 +658,12 @@ msgid "Forget module update observation"
 msgstr ""
 
 msgid "Forget observation…"
+msgstr ""
+
+msgid "Forget the unconfirmed start? This does not cancel or confirm any Core task."
+msgstr ""
+
+msgid "Forget unconfirmed start"
 msgstr ""
 
 msgid "Fresh"
@@ -935,6 +965,9 @@ msgstr ""
 msgid "Measure Core DNS delay and inspect the bounded runtime cache."
 msgstr ""
 
+msgid "Measure bounded transfer throughput using the configured Testing URL. Tests continue in Core when this page closes."
+msgstr ""
+
 msgid "Measure delay"
 msgstr ""
 
@@ -1058,6 +1091,9 @@ msgstr ""
 msgid "No previous subscription version is available."
 msgstr ""
 
+msgid "No recent throughput tests"
+msgstr ""
+
 msgid "No recoverable background tasks."
 msgstr ""
 
@@ -1089,6 +1125,12 @@ msgid "Not run"
 msgstr ""
 
 msgid "Observability"
+msgstr ""
+
+msgid "Observe"
+msgstr ""
+
+msgid "Observe throughput task"
 msgstr ""
 
 msgid "Observed devices"
@@ -1244,6 +1286,9 @@ msgstr ""
 msgid "Policy source"
 msgstr ""
 
+msgid "Policy throughput test"
+msgstr ""
+
 msgid "Pool"
 msgstr ""
 
@@ -1334,6 +1379,9 @@ msgstr ""
 msgid "Querying…"
 msgstr ""
 
+msgid "Queued"
+msgstr ""
+
 msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
 msgstr ""
 
@@ -1341,6 +1389,9 @@ msgid "Readiness"
 msgstr ""
 
 msgid "Readiness needs attention"
+msgstr ""
+
+msgid "Reading throughput tasks…"
 msgstr ""
 
 msgid "Ready"
@@ -1354,6 +1405,9 @@ msgid "Recent only"
 msgstr ""
 
 msgid "Recent operations"
+msgstr ""
+
+msgid "Recent throughput tests"
 msgstr ""
 
 msgid "Recent warnings"
@@ -1430,6 +1484,9 @@ msgid "Reload classification: %s"
 msgstr ""
 
 msgid "Reload panel list"
+msgstr ""
+
+msgid "Reload recent tests"
 msgstr ""
 
 msgid "Remediation"
@@ -1759,10 +1816,19 @@ msgstr ""
 msgid "Start automatically at boot"
 msgstr ""
 
+msgid "Start result is unconfirmed. Check recent tasks before starting again."
+msgstr ""
+
+msgid "Start throughput test"
+msgstr ""
+
 msgid "Started"
 msgstr ""
 
 msgid "Started / finished"
+msgstr ""
+
+msgid "Starting throughput test…"
 msgstr ""
 
 msgid "Startup"
@@ -1778,6 +1844,12 @@ msgid "Status"
 msgstr ""
 
 msgid "Stop"
+msgstr ""
+
+msgid "Stop observing"
+msgstr ""
+
+msgid "Stop observing this task? It may continue in Core."
 msgstr ""
 
 msgid "Stopped"
@@ -1918,6 +1990,15 @@ msgstr ""
 msgid "Through running Spike"
 msgstr ""
 
+msgid "Throughput"
+msgstr ""
+
+msgid "Throughput policy"
+msgstr ""
+
+msgid "Throughput test failed. Check the policy and configured Testing URL."
+msgstr ""
+
 msgid "Time"
 msgstr ""
 
@@ -1928,6 +2009,12 @@ msgid "Traffic sessions"
 msgstr ""
 
 msgid "Transaction"
+msgstr ""
+
+msgid "Transfer direction"
+msgstr ""
+
+msgid "Transferred bytes"
 msgstr ""
 
 msgid "Transparent gateway"
@@ -1957,6 +2044,12 @@ msgstr ""
 msgid "Unable to load panels. Retry the status query."
 msgstr ""
 
+msgid "Unable to load throughput policies. Reopen the page to retry."
+msgstr ""
+
+msgid "Unable to observe throughput test. Check status to resume; no test is resubmitted."
+msgstr ""
+
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr ""
 
@@ -1978,7 +2071,13 @@ msgstr ""
 msgid "Unable to read profile"
 msgstr ""
 
+msgid "Unable to read throughput tasks. Retry checks status only."
+msgstr ""
+
 msgid "Unable to reserve the Spike apply transaction"
+msgstr ""
+
+msgid "Unable to start throughput test. Check the policy, runtime and configured Testing URL."
 msgstr ""
 
 msgid "Unable to update group test progress"

@@ -171,6 +171,11 @@
 		"order": 70,
 		"action": { "type": "view", "path": "spike/panels" }
 	},
+	"admin/services/spike/troubleshooting/throughput": {
+		"title": "Throughput",
+		"order": 80,
+		"action": { "type": "view", "path": "spike/throughput" }
+	},
 	"admin/services/spike/connections": {
 		"action": {
 			"type": "alias",

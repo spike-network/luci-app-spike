@@ -10,8 +10,9 @@ const panel = (name, script = null) => ({ name, title: 'Mock ' + name, content: 
   script_name: script, icon: '__proto__', icon_color: '#abc', style: 'good', last_updated_at_unix: 1 });
 let data = [panel('static'), panel('mock / name', 'mock-script'), panel('second', 'mock-second')];
 const requests = [];
-const callApi = (method, path, body) => {
+const callApi = (method, path, body, includeStatus, expected) => {
   requests.push({ method, path, body });
+  if (expected && expected !== namespace) return { ok: false };
   if (path === '/spike/events?limit=1') return { event_namespace: namespace };
   if (method === 'GET') return failList ? { ok: false, error: 'mock-secret' } : { ok: true, revision, panels: data };
   const name = decodeURIComponent(path.slice('/spike/panels/'.length, -'/refresh'.length));
@@ -35,16 +36,19 @@ await bridge.panels();
 assert.deepEqual(requests.splice(0).map(item => [item.method, item.path]), [
   ['GET', '/spike/events?limit=1'], ['GET', '/spike/panels'], ['GET', '/spike/events?limit=1']
 ]);
-await bridge.panelRefresh('mock / name');
+await bridge.panelRefresh('mock / name', namespace);
 assert.deepEqual(requests[1], { method: 'POST', path: '/spike/panels/mock%20%2F%20name/refresh', body: { trigger: 'button' } });
 requests.length = 0;
-await bridge.panelRefresh('..');
+await bridge.panelRefresh('..', namespace);
 assert.equal(requests[1].path, '/spike/panels/%2E%2E/refresh');
 for (const name of ['', '..', '.', 'mock/name', 'mock?name', 'mock%GG', 3, 'x'.repeat(1537)]) {
-  requests.length = 0; assert.equal(handlers.panel_refresh({ args: { name } }).ok, false); assert.equal(requests.length, 0);
+  requests.length = 0; assert.equal(handlers.panel_refresh({ args: { name, namespace } }).ok, false); assert.equal(requests.length, 0);
 }
+requests.length = 0;
+assert.equal((await bridge.panelRefresh('mock / name', 'mock-old')).code, 'runtime_changed');
+assert.ok(requests.every(request => request.method === 'GET'));
 changing = true;
-assert.equal((await bridge.panelRefresh('mock / name')).code, 'runtime_changed'); changing = false;
+assert.equal((await bridge.panelRefresh('mock / name', namespace)).code, 'runtime_changed'); changing = false;
 
 const E = (tag, attrs = {}, children) => {
   if (typeof attrs !== 'object' || Array.isArray(attrs) || attrs.tag) { children = attrs; attrs = {}; }

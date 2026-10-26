@@ -73,7 +73,7 @@ return view.extend({
 		const generation = this.generation;
 		this.pending.add(name); this.errors.delete(name); this.renderCards();
 		try {
-			const result = await spike.panelRefresh(name);
+			const result = await spike.panelRefresh(name, this.snapshot.event_namespace);
 			if (generation !== this.generation) return;
 			if (result.code === 'runtime_changed' || (result.event_namespace && result.event_namespace !== this.snapshot.event_namespace) ||
 				(result.revision != null && result.revision !== this.snapshot.revision)) {

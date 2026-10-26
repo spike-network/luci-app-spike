@@ -26,6 +26,12 @@ assert.equal(api.ctl_json("status").ok, true);
 assert(commands.pop().endsWith("--client-generation 'startup-two'"));
 assert.equal(api.call_api("PUT", "/spike/outbound", { mode: "rule" }).ok, true);
 assert.equal(commands.pop(), `/usr/libexec/spike-api 'PUT' '/spike/outbound' '{"mode":"rule"}'`);
+assert.equal(api.call_api("DELETE", "/spike/throughput-tests/1", null, false, "mock-runtime").ok, true);
+assert.equal(commands.pop(), "SPIKE_RUNTIME_NAMESPACE='mock-runtime' /usr/libexec/spike-api 'DELETE' '/spike/throughput-tests/1'");
+for (const invalid of ["", "mock'namespace", "mock\nnamespace", "mock/namespace", "x".repeat(129), {}]) {
+  assert.equal(api.call_api("DELETE", "/spike/throughput-tests/1", null, false, invalid).ok, false);
+  assert.equal(commands.length, 0);
+}
 for (const invalid of [{}, { version: 2, generation: "startup-one" }, { version: 1, generation: "bad'identifier" }]) {
   context = invalid;
   assert.equal(api.ctl_json("status").ok, false);

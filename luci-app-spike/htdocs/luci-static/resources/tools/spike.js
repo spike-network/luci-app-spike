@@ -68,7 +68,11 @@ const callDnsCache = declareSpike('dns_cache');
 const callDnsDelay = declareSpike('dns_delay');
 const callScripts = declareSpike('scripts');
 const callPanels = declareSpike('panels');
-const callPanelRefresh = declareSpike('panel_refresh', ['name']);
+const callPanelRefresh = declareSpike('panel_refresh', ['name', 'namespace']);
+const callThroughputTasks = declareSpike('throughput_tasks');
+const callThroughputStart = declareSpike('throughput_start', ['direction', 'policy', 'namespace']);
+const callThroughputTask = declareSpike('throughput_task', ['id', 'namespace']);
+const callThroughputCancel = declareSpike('throughput_cancel', ['id', 'namespace']);
 const callScriptEvaluate = declareSpike('script_evaluate', ['mode', 'name', 'script_text', 'mock_type']);
 const callRuleMatch = declareSpike('rule_match', [
 	'host', 'port', 'protocol', 'source_ip', 'in_port', 'destination_ip'
@@ -287,7 +291,11 @@ return baseclass.extend({
 	dnsDelay: function () { return callDnsDelay(); },
 	scripts: function () { return callScripts(); },
 	panels: function () { return callPanels(); },
-	panelRefresh: function (name) { return callPanelRefresh(encodeURIComponent(name).replace(/\./g, '%2E')); },
+	throughputTasks: function () { return callThroughputTasks(); },
+	throughputStart: function (direction, policy, namespace) { return callThroughputStart(direction, policy, namespace); },
+	throughputTask: function (id, namespace) { return callThroughputTask(String(id), namespace); },
+	throughputCancel: function (id, namespace) { return callThroughputCancel(String(id), namespace); },
+	panelRefresh: function (name, namespace) { return callPanelRefresh(encodeURIComponent(name).replace(/\./g, '%2E'), namespace); },
 	scriptEvaluate: function (mode, name, scriptText, mockType) {
 		return callScriptEvaluate(mode, name || '', scriptText || '', mockType || 'generic');
 	},
