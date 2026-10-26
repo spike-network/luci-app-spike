@@ -84,13 +84,14 @@ return view.extend({
 	load: function () {
 		this.taskRefs = taskState.providerRefreshTasks();
 		return Promise.all([
-			spike.providers().catch(() => ({ providers: [], refreshing: false })),
+			spike.providers().catch(() => ({ error: _('Request failed') })),
 			Promise.all(this.taskRefs.map((ref) => spike.providerRefreshTask(ref.id).catch(() => undefined)))
 		]);
 	},
 
 	render: function (data) {
 		this.inventory = data[0] || { providers: [], refreshing: false };
+		this.inventoryError = !Array.isArray(this.inventory.providers) || !!this.inventory.error;
 		this.observations = providerView.observeActivations(new Map(), this.inventory.providers || []);
 		this.pendingRequests = 0;
 		const refs = this.taskRefs || [];
@@ -166,9 +167,10 @@ return view.extend({
 		});
 		this.providerBox.replaceChildren(
 			E('h3', _('Provider inventory')),
+			this.inventoryError ? E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed')) : '',
 			providers.length
 				? table([ _('ID'), _('Type'), _('Availability'), _('Freshness'), _('Activity'), _('Last updated'), _('Source'), _('Action') ], rows)
-				: E('p', _('No external providers.'))
+				: this.inventoryError ? '' : E('p', _('No external providers.'))
 		);
 	},
 
@@ -203,11 +205,17 @@ return view.extend({
 		const read = this.inventoryReadSequence = (this.inventoryReadSequence || 0) + 1;
 		return spike.providers().then((inventory) => {
 			if (read !== this.inventoryReadSequence) return;
+			if (!Array.isArray(inventory?.providers) || inventory?.error) throw new Error('Invalid provider inventory');
 			this.inventory = inventory;
+			this.inventoryError = false;
 			this.observations = providerView.observeActivations(this.observations || new Map(), inventory.providers || []);
 			this.renderProviders();
 			this.updateRefreshControls();
 			this.scheduleRefreshPoll();
+		}).catch(() => {
+			if (read !== this.inventoryReadSequence) return;
+			this.inventoryError = true;
+			this.renderProviders();
 		});
 	},
 

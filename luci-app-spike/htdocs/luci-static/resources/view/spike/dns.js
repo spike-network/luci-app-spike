@@ -56,7 +56,7 @@ function resultPanel(result) {
 
 return view.extend({
 	load: function () {
-		return spike.dnsCache().catch(() => ({ dnsCache: [] }));
+		return spike.dnsCache().catch(() => ({ error: _('Request failed') }));
 	},
 
 	render: function (data) {
@@ -75,7 +75,9 @@ return view.extend({
 		]);
 		spike.decorate(body);
 		this.resultBox = E('div');
-		this.cacheBox = E('div', { 'class': 'cbi-section' }, [ E('h3', _('DNS cache')), cacheTable(data?.dnsCache || []) ]);
+		this.cacheBox = E('div', { 'class': 'cbi-section' }, [ E('h3', _('DNS cache')),
+			Array.isArray(data?.dnsCache) ? cacheTable(data.dnsCache)
+				: E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed')) ]);
 		body.appendChild(this.resultBox);
 		body.appendChild(this.cacheBox);
 		return body;
@@ -91,8 +93,10 @@ return view.extend({
 
 	handleRefresh: function () {
 		return spike.dnsCache().then((result) => {
+			if (!Array.isArray(result?.dnsCache)) throw new Error('Invalid DNS cache response');
 			this.cacheBox.replaceChildren(E('h3', _('DNS cache')), cacheTable(result?.dnsCache || []));
-		});
+			this.resultBox.replaceChildren();
+		}).catch(() => this.setResult({ error: _('Request failed') }));
 	},
 
 	handleFlush: function () {

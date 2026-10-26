@@ -5,11 +5,12 @@
 
 return view.extend({
   load: function () {
-    return spike.modules().catch(() => ({ modules: [] }));
+    return spike.modules().catch(() => ({ error: _("Request failed") }));
   },
 
   render: function (data) {
     this.modules = data?.modules || [];
+    this.listError = !Array.isArray(data?.modules) || !!data?.error;
     const body = E("div", { class: "cbi-map" }, [
       spike.pageHeader(
         _("Profile overlays"),
@@ -74,6 +75,8 @@ return view.extend({
     );
     this.listBox.replaceChildren(
       E("h3", _("Installed modules")),
+      E("button", { class: "btn", click: ui.createHandlerFn(this, "reloadModules") }, _("Refresh status")),
+      this.listError ? E("p", { class: "alert-message warning", role: "alert" }, _("Request failed")) : "",
       rows.length
         ? E("table", { class: "table spike-data-table" }, [
             E("tr", { class: "tr table-titles" }, [
@@ -85,17 +88,22 @@ return view.extend({
             ]),
             ...rows,
           ])
-        : E("p", _("No installed modules.")),
+        : this.listError ? "" : E("p", _("No installed modules.")),
     );
+  },
+
+  reloadModules: function () {
+    return spike.modules().then((next) => {
+      if (!Array.isArray(next?.modules) || next?.error) throw new Error("Invalid module inventory");
+      this.modules = next.modules;
+      this.listError = false;
+    }).catch(() => { this.listError = true; }).finally(() => this.renderModules());
   },
 
   refresh: function (result) {
     const err = spike.errorText(result);
     if (err) return ui.addNotification(null, E("p", err), "danger");
-    return spike.modules().then((next) => {
-      this.modules = next?.modules || [];
-      this.renderModules();
-    });
+    return this.reloadModules();
   },
 
   handleInstall: function () {

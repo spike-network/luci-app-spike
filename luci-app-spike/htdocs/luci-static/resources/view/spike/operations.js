@@ -109,8 +109,8 @@ function providerTasks() {
 return view.extend({
 	load: function () {
 		return Promise.all([
-			spike.applyStatus('').catch(() => ({ phase: 'idle', result: 'idle' })),
-			spike.applyHistory(20).catch(() => ({ operations: [] })),
+			spike.applyStatus('').catch(() => ({ error: _('Request failed') })),
+			spike.applyHistory(20).catch(() => ({ error: _('Request failed') })),
 			spike.configurationDiff().catch(() => null),
 			spike.ready().catch(() => null),
 			spike.groupTestTasks(100).catch(() => ({ tasks: [] })),
@@ -119,27 +119,30 @@ return view.extend({
 	},
 
 	render: function (data) {
-		const current = data[0] || { phase: 'idle', result: 'idle' };
+		const current = data[0] || { error: _('Request failed') };
 		const operations = data[1]?.operations || [];
 		const diff = data[2];
 		const readiness = data[3];
 		this.groupTasks = data[4]?.tasks || [];
 		this.providerTasks = data[5] || [];
 		const transitioning = current.result === 'running';
+		const statusError = !!current.error || !current.result;
+		const historyError = !!data[1]?.error || !Array.isArray(data[1]?.operations);
 		const body = E('div', { 'class': 'cbi-map spike-operations' }, [
 			spike.pageHeader(
 				_('Lifecycle coordinator'),
 				_('Operations'),
 				_('One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement.'),
 				[
-					spike.signal(transitioning ? current.phase : _('Idle'), _('Transaction'), transitioning ? 'is-warn' : 'is-good'),
+					spike.signal(statusError ? _('Unavailable') : transitioning ? current.phase : _('Idle'), _('Transaction'), statusError || transitioning ? 'is-warn' : 'is-good'),
 					spike.signal(readiness?.status || '—', _('Readiness'), readiness?.ok ? 'is-good' : 'is-warn'),
 					spike.signal(diff?.in_sync ? _('In sync') : _('Pending'), _('Configuration'), diff?.in_sync ? 'is-good' : 'is-warn')
 				]
 			),
 			E('div', { 'class': 'cbi-section spike-operation-card' }, [
 				E('h3', transitioning ? _('Active operation') : _('Lifecycle control')),
-				transitioning ? E('p', '%s · %s'.format(current.action || 'apply', current.message || current.phase)) : E('p', _('No transition currently owns the operation lock.')),
+				statusError ? E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed'))
+					: transitioning ? E('p', '%s · %s'.format(current.action || 'apply', current.message || current.phase)) : E('p', _('No transition currently owns the operation lock.')),
 				E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 					E('a', {
 						'class': 'btn spike-button cbi-button-action',
@@ -154,7 +157,9 @@ return view.extend({
 			]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', _('Recent operations')),
-				operations.length ? operationTable(operations) : E('p', _('No operation history.'))
+				historyError ? E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed')) : '',
+				operations.length ? operationTable(operations) : historyError ? '' : E('p', _('No operation history.')),
+				E('a', { 'class': 'btn', 'href': L.url('admin/services/spike/troubleshooting/operations') }, _('Refresh status'))
 			])
 		]);
 		spike.decorate(body);
