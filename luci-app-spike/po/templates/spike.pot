@@ -54,6 +54,9 @@ msgstr ""
 msgid "%s live connection(s)"
 msgstr ""
 
+msgid "A DNS cache flush is already in progress."
+msgstr ""
+
 msgid "A bounded operational timeline classified by the Core. Runtime logs remain on the Log page."
 msgstr ""
 
@@ -225,6 +228,9 @@ msgstr ""
 msgid "Chosen per connection"
 msgstr ""
 
+msgid "Clear all cached DNS answers and fake-IP/real-IP mappings? Existing connections stay open; subsequent lookups resolve again."
+msgstr ""
+
 msgid "Clear current view"
 msgstr ""
 
@@ -352,6 +358,9 @@ msgid "DNS cache / fake-IP"
 msgstr ""
 
 msgid "DNS cache is empty."
+msgstr ""
+
+msgid "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry."
 msgstr ""
 
 msgid "DNS operation completed"
@@ -1325,9 +1334,6 @@ msgstr ""
 msgid "Remove %s and reload the active Profile?"
 msgstr ""
 
-msgid "Remove all cached DNS answers from the running Core?"
-msgstr ""
-
 msgid "Remove from top"
 msgstr ""
 
@@ -1774,9 +1780,6 @@ msgstr ""
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
 msgstr ""
 
-msgid "This clears Spike DNS cache and fake-IP mappings."
-msgstr ""
-
 msgid "This controls boot behavior. Use the Overview page to start or stop the running service."
 msgstr ""
 
@@ -1823,6 +1826,9 @@ msgid "Unable to check module updates. Retry the status query."
 msgstr ""
 
 msgid "Unable to compare subscription versions"
+msgstr ""
+
+msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
 msgstr ""
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."

@@ -21,3 +21,9 @@
   status-only retry. Failed queries stop after three attempts; missing/changed
   tasks stop immediately. No retry replays a resource update or treats a reused
   numeric ID as the original task.
+- UI10: DNS and Diagnostics share the same DNS flush confirmation and execution.
+  Both explain cached answers and fake-IP/real-IP mappings, invalidate their old
+  snapshot only after a confirmed flush, then read current cache contents. Query
+  failures remain distinct from a failed/unconfirmed flush and use safe feedback.
+  Both entries offer a status-only cache retry; a delayed retry cannot overwrite
+  the snapshot from a later flush.

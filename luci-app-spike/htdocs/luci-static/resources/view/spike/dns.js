@@ -2,6 +2,7 @@
 'require view';
 'require ui';
 'require tools.spike as spike';
+'require tools.spike_dns as dnsActions';
 
 function cacheTable(entries) {
 	const rows = entries.map((entry, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
@@ -100,23 +101,22 @@ return view.extend({
 	},
 
 	handleFlush: function () {
-		return ui.showModal(_('Flush DNS cache'), [
-			E('p', _('Remove all cached DNS answers from the running Core?')),
-			E('div', { 'class': 'right' }, [
-				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-negative',
-					'click': ui.createHandlerFn(this, function () {
-						ui.hideModal();
-						return spike.dnsFlush().then((result) => {
-							this.setResult(result);
-							return this.handleRefresh();
-						});
-					})
-				}, _('Flush'))
-			])
-		]);
+		let flushed;
+		return dnsActions.confirmFlush({
+			onFlushed: (result) => {
+				flushed = result;
+				this.setResult(result);
+				this.cacheBox.replaceChildren(E('h3', _('DNS cache')));
+			},
+			onCache: (cache) => {
+				this.cacheBox.replaceChildren(E('h3', _('DNS cache')), cacheTable(cache.dnsCache));
+				this.setResult(flushed);
+			},
+			onError: (result, retry) => {
+				this.setResult(result);
+				if (retry) this.resultBox.appendChild(E('button', { class: 'btn', click: retry }, _('Refresh cache')));
+			}
+		});
 	},
 
 	handleSaveApply: null,

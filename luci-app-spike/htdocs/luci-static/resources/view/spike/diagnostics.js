@@ -2,6 +2,7 @@
 "require view";
 "require ui";
 "require tools.spike as spike";
+"require tools.spike_dns as dnsActions";
 
 function pre(value) {
   return E(
@@ -331,26 +332,16 @@ return view.extend({
   },
 
   handleFlush: function () {
-    return ui.showModal(_("Flush DNS cache"), [
-      E("p", _("This clears Spike DNS cache and fake-IP mappings.")),
-      E("div", { class: "right" }, [
-        E("button", { class: "btn", click: ui.hideModal }, _("Cancel")),
-        " ",
-        E(
-          "button",
-          {
-            class: "btn cbi-button-negative",
-            click: ui.createHandlerFn(this, function () {
-              return spike.dnsFlush().then((result) => {
-                ui.hideModal();
-                document.getElementById("diag-dns-out").replaceChildren(pre(result));
-              });
-            }),
-          },
-          _("Flush"),
-        ),
-      ]),
-    ]);
+    const out = document.getElementById("diag-dns-out");
+    let flush;
+    return dnsActions.confirmFlush({
+      onFlushed: (result) => { flush = result; out.replaceChildren(pre({ flush, cache: null })); },
+      onCache: (cache) => out.replaceChildren(pre({ flush, cache })),
+      onError: (result, retry) => {
+        out.replaceChildren(pre({ flush, ...result }));
+        if (retry) out.appendChild(E("button", { class: "btn", click: retry }, _("Refresh cache")));
+      },
+    });
   },
 
   handleDoctor: function () {

@@ -61,6 +61,9 @@ msgstr "%s 接管"
 msgid "%s live connection(s)"
 msgstr "%s 个活动连接"
 
+msgid "A DNS cache flush is already in progress."
+msgstr "已有 DNS 缓存清空操作正在进行。"
+
 msgid "A bounded operational timeline classified by the Core. Runtime logs remain on the Log page."
 msgstr "由 Core 分类的有界运行事件时间线。运行日志仍在日志页面查看。"
 
@@ -232,6 +235,9 @@ msgstr "选择允许安装的版本范围以及已验证归档的下载方式。
 msgid "Chosen per connection"
 msgstr "逐连接选择"
 
+msgid "Clear all cached DNS answers and fake-IP/real-IP mappings? Existing connections stay open; subsequent lookups resolve again."
+msgstr "清除所有 DNS 缓存结果和 fake-IP/real-IP 映射？现有连接保持打开，后续查询将重新解析。"
+
 msgid "Clear current view"
 msgstr "清空当前视图"
 
@@ -360,6 +366,9 @@ msgstr "DNS 缓存 / Fake-IP"
 
 msgid "DNS cache is empty."
 msgstr "DNS 缓存为空。"
+
+msgid "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry."
+msgstr "DNS 缓存已清空，但无法读取当前内容。请刷新缓存以重试查询。"
 
 msgid "DNS operation completed"
 msgstr "DNS 操作已完成"
@@ -1332,9 +1341,6 @@ msgstr "远程资源"
 msgid "Remove %s and reload the active Profile?"
 msgstr "移除 %s 并重新加载活动 Profile 吗？"
 
-msgid "Remove all cached DNS answers from the running Core?"
-msgstr "移除当前 Core 中缓存的全部 DNS 应答吗？"
-
 msgid "Remove from top"
 msgstr "取消置顶"
 
@@ -1781,9 +1787,6 @@ msgstr "暂存的网关配置已可应用。"
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
 msgstr "这些操作查询正在运行的 Spike。前端不会复制路由或 DNS 语义。"
 
-msgid "This clears Spike DNS cache and fake-IP mappings."
-msgstr "将清除 Spike 的 DNS 缓存和 Fake-IP 映射。"
-
 msgid "This controls boot behavior. Use the Overview page to start or stop the running service."
 msgstr "此选项只控制开机行为。请在概览页启动或停止当前服务。"
 
@@ -1831,6 +1834,9 @@ msgstr "无法查询模块更新，请重试状态查询。"
 
 msgid "Unable to compare subscription versions"
 msgstr "无法比较订阅版本"
+
+msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
+msgstr "无法确认 DNS 缓存是否已清空，请检查当前运行状态后再重试。"
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr "无法查询更新任务。重试只查询状态，不会发起新的更新。"
@@ -2226,6 +2232,9 @@ msgstr "未知规则"
 #~ msgid "Reload profile"
 #~ msgstr "重载配置"
 
+#~ msgid "Remove all cached DNS answers from the running Core?"
+#~ msgstr "移除当前 Core 中缓存的全部 DNS 应答吗？"
+
 #~ msgid "Restart"
 #~ msgstr "重启"
 
@@ -2273,6 +2282,9 @@ msgstr "未知规则"
 
 #~ msgid "Test started."
 #~ msgstr "测试已开始。"
+
+#~ msgid "This clears Spike DNS cache and fake-IP mappings."
+#~ msgstr "将清除 Spike 的 DNS 缓存和 Fake-IP 映射。"
 
 #~ msgid "This option is managed by a dedicated field below."
 #~ msgstr "该选项由下方专用字段管理。"
