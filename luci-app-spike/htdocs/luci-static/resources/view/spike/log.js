@@ -3,6 +3,7 @@
 "require poll";
 "require ui";
 "require tools.spike as spike";
+"require tools.spike_journal as journal";
 
 function formatFields(fields) {
   if (!fields || typeof fields !== "object") return "";
@@ -147,6 +148,8 @@ return view.extend({
     this.apiLog = apiLog;
     this.apiLogSequence = apiSequence(apiResponse);
     this.apiLogNamespace = apiResponse.event_namespace || "";
+    this.journal = journal.create();
+    this.journal.accept(apiLog, this.apiLogNamespace);
     this.viewCleared = false;
     const fileNode = E("textarea", {
       id: "spike-file-log",
@@ -263,6 +266,16 @@ return view.extend({
       ]),
       E("div", { class: "cbi-section spike-log-card" }, [
         E("h3", _("Runtime structured log")),
+        E("div", { class: "spike-action-row" }, [
+          this.pauseButton = E("button", { class: "btn", click: () => {
+            this.journal.toggle(); this.handleFilter();
+          } }, _("Pause observation")),
+          E("button", { class: "btn", click: () => {
+            this.journal.clear(); this.handleFilter();
+          } }, _("Clear runtime view")),
+          E("button", { class: "btn", click: () => this.exportRecords(true) }, _("Export JSONL")),
+          E("button", { class: "btn", click: () => this.exportRecords(false) }, _("Export Text")),
+        ]),
         E(
           "p",
           {},
@@ -281,6 +294,10 @@ return view.extend({
               placeholder: _("message, target or field"),
             }),
           ]),
+          E("label", [ _("Exclude keyword"), E("br"), E("input", {
+            id: "spike-log-exclude", type: "search", placeholder: _("message, target or field"),
+            input: L.bind(this.handleFilter, this),
+          }) ]),
           E("label", [
             _("Text match"),
             E("br"),
@@ -388,7 +405,7 @@ return view.extend({
     return box;
   },
 
-  handleFilter: function () {
+  handleFilter: function (backgroundRefresh) {
     const serviceKeywordNode = document.getElementById("spike-service-log-keyword");
     const serviceMatchNode = document.getElementById("spike-service-log-match");
     const serviceOrderNode = document.getElementById("spike-service-log-order");
@@ -414,7 +431,9 @@ return view.extend({
         serviceExclude,
         serviceNewestFirst,
       );
+    if (backgroundRefresh === true && this.journal.frozen !== null) return;
     const keyword = (keywordNode?.value || "").trim().toLowerCase();
+    const excluded = (document.getElementById("spike-log-exclude")?.value || "").trim().toLowerCase();
     const exclude = matchNode?.value === "exclude";
     const newestFirst = orderNode?.value !== "oldest";
     const level = levelNode?.value || "all";
@@ -423,7 +442,7 @@ return view.extend({
     const client = (clientNode?.value || "").trim().toLowerCase();
     const policy = (policyNode?.value || "").trim().toLowerCase();
     const filtered = sortApiLog(
-      (this.apiLog || []).filter((entry) => {
+      this.journal.rows().filter((entry) => {
         if (level !== "all" && (entry.level || "").toLowerCase() !== level) return false;
         const problem = isProblem(entry);
         if (status === "problem" && !problem) return false;
@@ -433,21 +452,27 @@ return view.extend({
           return false;
         if (!fieldMatches(entry, ["policy", "group", "chain", "policy_chain", "selected"], policy))
           return false;
+        const text = formatEntry(entry).toLowerCase();
+        if (excluded && text.includes(excluded)) return false;
         if (!keyword) return true;
-        const matches = formatEntry(entry).toLowerCase().includes(keyword);
+        const matches = text.includes(keyword);
         return exclude ? !matches : matches;
       }),
       newestFirst,
     );
+    this.visibleRecords = filtered;
+    this.pauseButton.textContent = this.journal.frozen === null ? _("Pause observation") : _("Resume observation");
     output.textContent = filtered.length
       ? filtered.map(formatEntry).join("\n")
       : _("No Control API log entries match the filters.");
     if (count)
-      count.textContent = _("%d of %d entries").format(filtered.length, (this.apiLog || []).length);
+      count.textContent = _("%d of %d entries").format(filtered.length, this.journal.rows().length);
   },
 
   handleRefresh: function () {
+    const read = this.readGeneration = (this.readGeneration || 0) + 1;
     return this.load().then((data) => {
+      if (read !== this.readGeneration) return;
       const nextFileLog = data[0]?.content || "";
       const apiResponse = data[1] || {};
       const nextSequence = apiSequence(apiResponse);
@@ -469,16 +494,23 @@ return view.extend({
       }
       this.fileLogRaw = nextFileLog;
       this.apiLogSequence = Math.max(this.apiLogSequence || 0, nextSequence);
-      this.handleFilter();
+      this.journal.accept(apiResponse.entries || [], namespace);
+      this.handleFilter(true);
     });
   },
 
   handleClearView: function () {
     this.fileLog = "";
-    this.apiLog = [];
-    this.apiLogFloor = this.apiLogSequence || 0;
+    this.journal.clear();
+    this.apiLog = this.journal.current;
+    this.apiLogFloor = this.journal.floor;
     this.viewCleared = true;
     this.handleFilter();
+  },
+
+  exportRecords: function (json) {
+    try { journal.download(this.visibleRecords || [], json, "spike-logs"); }
+    catch { ui.addNotification(null, E("p", _("Unable to export the selected records.")), "error"); }
   },
 
   handleClearServiceLog: function () {

@@ -240,6 +240,9 @@ msgstr ""
 msgid "Clear override"
 msgstr ""
 
+msgid "Clear runtime view"
+msgstr ""
+
 msgid "Clear service log file"
 msgstr ""
 
@@ -552,6 +555,9 @@ msgstr ""
 msgid "Events"
 msgstr ""
 
+msgid "Exclude keyword"
+msgstr ""
+
 msgid "Exclude matches"
 msgstr ""
 
@@ -571,6 +577,12 @@ msgid "Explain route"
 msgstr ""
 
 msgid "Explicit proxy only"
+msgstr ""
+
+msgid "Export JSONL"
+msgstr ""
+
+msgid "Export Text"
 msgstr ""
 
 msgid "External owner"
@@ -1151,6 +1163,9 @@ msgstr ""
 msgid "Path"
 msgstr ""
 
+msgid "Pause observation"
+msgstr ""
+
 msgid "Peer"
 msgstr ""
 
@@ -1433,6 +1448,9 @@ msgid "Resume automatic"
 msgstr ""
 
 msgid "Resume automatic selection"
+msgstr ""
+
+msgid "Resume observation"
 msgstr ""
 
 msgid "Retry status query"
@@ -1883,6 +1901,9 @@ msgid "Unable to compare subscription versions"
 msgstr ""
 
 msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
+msgstr ""
+
+msgid "Unable to export the selected records."
 msgstr ""
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."

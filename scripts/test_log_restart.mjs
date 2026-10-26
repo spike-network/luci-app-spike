@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/log.js', import.meta.url), 'utf8');
-const view = new Function('view', source)({ extend: (definition) => definition });
+const journalSource = fs.readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/tools/spike_journal.js', import.meta.url), 'utf8');
+const journal = new Function('baseclass', journalSource)({ extend: (definition) => definition });
+const view = new Function('view', 'journal', source)({ extend: (definition) => definition }, journal);
 view.handleFilter = () => {};
+view.journal = journal.create();
+view.journal.accept([{ sequence: 1000 }], 'boot-a');
 view.apiLogNamespace = 'boot-a';
 view.apiLogSequence = 1000;
 view.fileLog = '';

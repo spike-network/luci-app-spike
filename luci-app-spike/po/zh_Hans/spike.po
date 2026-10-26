@@ -247,6 +247,9 @@ msgstr "清空当前视图只会隐藏此浏览器中已加载的日志。清空
 msgid "Clear override"
 msgstr "清除覆盖"
 
+msgid "Clear runtime view"
+msgstr "清空运行日志视图"
+
 msgid "Clear service log file"
 msgstr "清空服务日志文件"
 
@@ -559,6 +562,9 @@ msgstr "此连接没有事件时间线"
 msgid "Events"
 msgstr "事件"
 
+msgid "Exclude keyword"
+msgstr "排除关键字"
+
 msgid "Exclude matches"
 msgstr "排除匹配"
 
@@ -579,6 +585,12 @@ msgstr "解释路由"
 
 msgid "Explicit proxy only"
 msgstr "仅显式代理"
+
+msgid "Export JSONL"
+msgstr "导出 JSONL"
+
+msgid "Export Text"
+msgstr "导出文本"
 
 msgid "External owner"
 msgstr "外部所有者"
@@ -1158,6 +1170,9 @@ msgstr "已通过"
 msgid "Path"
 msgstr "路径"
 
+msgid "Pause observation"
+msgstr "暂停观察"
+
 msgid "Peer"
 msgstr "对端"
 
@@ -1441,6 +1456,9 @@ msgstr "恢复自动"
 
 msgid "Resume automatic selection"
 msgstr "恢复自动选择"
+
+msgid "Resume observation"
+msgstr "继续观察"
 
 msgid "Retry status query"
 msgstr "重试状态查询"
@@ -1891,6 +1909,9 @@ msgstr "无法比较订阅版本"
 
 msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
 msgstr "无法确认 DNS 缓存是否已清空，请检查当前运行状态后再重试。"
+
+msgid "Unable to export the selected records."
+msgstr "无法导出选定的记录。"
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr "无法查询更新任务。重试只查询状态，不会发起新的更新。"

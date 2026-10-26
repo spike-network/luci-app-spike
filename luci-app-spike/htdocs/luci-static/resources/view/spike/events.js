@@ -1,7 +1,9 @@
 'use strict';
 'require view';
 'require poll';
+'require ui';
 'require tools.spike as spike';
+'require tools.spike_journal as journal';
 
 function eventText(event) {
 	return [ event.category, event.severity, event.kind, event.summary ].join(' ').toLowerCase();
@@ -38,11 +40,21 @@ return view.extend({
 	},
 
 	render: function (data) {
-		this.events = (data?.events || []).filter((event) => event.kind !== 'log').reverse();
+		this.journal = journal.create();
+		this.journal.accept((data?.events || []).filter((event) => event.kind !== 'log'), data?.event_namespace);
 		this.body = E('tbody');
+		this.pauseButton = E('button', { 'class': 'btn', 'click': () => {
+			this.journal.toggle(); this.renderRows();
+		} }, _('Pause observation'));
 		const box = E('div', { 'class': 'cbi-map' }, [
 			spike.pageHeader(_('Observability'), _('Events'),
 				_('A bounded operational timeline classified by the Core. Runtime logs remain on the Log page.')),
+			E('div', { 'class': 'spike-action-row' }, [
+				this.pauseButton,
+				E('button', { 'class': 'btn', 'click': () => { this.journal.clear(); this.renderRows(); } }, _('Clear current view')),
+				E('button', { 'class': 'btn', 'click': () => this.exportRecords(true) }, _('Export JSONL')),
+				E('button', { 'class': 'btn', 'click': () => this.exportRecords(false) }, _('Export Text'))
+			]),
 			E('div', { 'class': 'cbi-section spike-filter-bar' }, [
 				E('label', [ _('Keyword'), E('br'), E('input', {
 					'id': 'spike-event-keyword', 'type': 'search',
@@ -55,7 +67,10 @@ return view.extend({
 					E('option', { 'value': 'info' }, _('Info')),
 					E('option', { 'value': 'warning' }, _('Warning')),
 					E('option', { 'value': 'error' }, _('Error'))
-				]) ])
+				]) ]),
+				E('label', [ _('Display order'), E('br'), E('select', {
+					'id': 'spike-event-order', 'change': L.bind(this.renderRows, this)
+				}, [ E('option', { 'value': 'newest' }, _('Newest first')), E('option', { 'value': 'oldest' }, _('Oldest first')) ]) ])
 			]),
 			E('div', { 'class': 'table cbi-section' }, E('table', { 'class': 'table spike-events-table' }, [
 				E('thead', E('tr', [ _('Time'), _('Severity'), _('Category'), _('Event'), _('Action') ].map((label) => E('th', label)))),
@@ -71,17 +86,28 @@ return view.extend({
 	renderRows: function () {
 		const keyword = (document.getElementById('spike-event-keyword')?.value || '').trim().toLowerCase();
 		const severity = document.getElementById('spike-event-severity')?.value || 'all';
-		const filtered = this.events.filter((event) =>
-			(severity === 'all' || event.severity === severity) && (!keyword || eventText(event).includes(keyword)));
+		const filtered = journal.ordered(this.journal.rows().filter((event) =>
+			(severity === 'all' || event.severity === severity) && (!keyword || eventText(event).includes(keyword))),
+			document.getElementById('spike-event-order')?.value === 'oldest');
+		this.visibleRecords = filtered;
+		this.pauseButton.textContent = this.journal.frozen === null ? _('Pause observation') : _('Resume observation');
 		this.body.replaceChildren(...(filtered.length ? filtered.map(eventRow) : [
 			E('tr', E('td', { 'colspan': 5 }, _('No operational events match the current filter.')))
 		]));
 	},
 
 	refresh: function () {
+		const read = this.readGeneration = (this.readGeneration || 0) + 1;
 		return spike.events(500).then((data) => {
-			this.events = (data?.events || []).filter((event) => event.kind !== 'log').reverse();
-			this.renderRows();
+			if (read !== this.readGeneration) return;
+			const frozen = this.journal.frozen;
+			this.journal.accept((data?.events || []).filter((event) => event.kind !== 'log'), data?.event_namespace);
+			if (this.journal.frozen === null || frozen !== this.journal.frozen) this.renderRows();
 		});
+	},
+
+	exportRecords: function (json) {
+		try { journal.download(this.visibleRecords || [], json, 'spike-events'); }
+		catch { ui.addNotification(null, E('p', _('Unable to export the selected records.')), 'error'); }
 	}
 });
