@@ -1289,9 +1289,6 @@ msgstr "发布渠道"
 msgid "Reload classification: %s"
 msgstr "重载分类：%s"
 
-msgid "Reload profile"
-msgstr "重载配置"
-
 msgid "Remediation"
 msgstr "修复建议"
 
@@ -1333,9 +1330,6 @@ msgstr "解析 IP"
 
 msgid "Resolver state"
 msgstr "解析器状态"
-
-msgid "Restart"
-msgstr "重启"
 
 msgid "Restart required"
 msgstr "需要重启"
@@ -2174,6 +2168,12 @@ msgstr "未知规则"
 
 #~ msgid "Recent warning"
 #~ msgstr "最近警告"
+
+#~ msgid "Reload profile"
+#~ msgstr "重载配置"
+
+#~ msgid "Restart"
+#~ msgstr "重启"
 
 #~ msgid "Results"
 #~ msgstr "结果"

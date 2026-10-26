@@ -1282,9 +1282,6 @@ msgstr ""
 msgid "Reload classification: %s"
 msgstr ""
 
-msgid "Reload profile"
-msgstr ""
-
 msgid "Remediation"
 msgstr ""
 
@@ -1325,9 +1322,6 @@ msgid "Resolved IP"
 msgstr ""
 
 msgid "Resolver state"
-msgstr ""
-
-msgid "Restart"
 msgstr ""
 
 msgid "Restart required"
