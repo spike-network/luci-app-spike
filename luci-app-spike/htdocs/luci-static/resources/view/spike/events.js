@@ -9,7 +9,35 @@ function eventText(event) {
 	return [ event.category, event.severity, event.kind, event.summary ].join(' ').toLowerCase();
 }
 
+function eventDestination(target) {
+	switch (target) {
+	case 'overview': return ['status'];
+	case 'groups': return ['groups'];
+	case 'providers': return ['resources', 'providers'];
+	case 'config': return ['resources', 'profile'];
+	case 'connections': return ['traffic', 'connections'];
+	case 'diagnostics': return ['troubleshooting', 'diagnostics'];
+	case 'events': return ['troubleshooting', 'events'];
+	case 'logs': return ['troubleshooting', 'log'];
+	default: return null;
+	}
+}
+
+function actionLabel(target) {
+	switch (target) {
+	case 'overview': return _('Open overview');
+	case 'groups': return _('Open groups');
+	case 'providers': return _('Open providers');
+	case 'config': return _('Open config');
+	case 'connections': return _('Open connections');
+	case 'diagnostics': return _('Open diagnostics');
+	case 'events': return _('Open events');
+	case 'logs': return _('Open logs');
+	}
+}
+
 function eventRow(event) {
+	const destination = eventDestination(event.action?.target);
 	const occurred = event.occurred_at_unix_ms
 		? new Date(event.occurred_at_unix_ms).toLocaleString()
 		: '—';
@@ -28,7 +56,8 @@ function eventRow(event) {
 			]) : ''
 		]),
 		E('td', { 'data-title': _('Action') }, event.action ? [
-			E('strong', event.action.label || _('Recommended action')),
+			destination ? E('a', { 'class': 'btn', 'href': L.url('admin', 'services', 'spike', ...destination) }, actionLabel(event.action.target)) :
+				E('strong', event.action.label || _('Recommended action')),
 			event.action.description ? E('div', { 'class': 'spike-event-action-note' }, event.action.description) : ''
 		] : E('span', { 'class': 'spike-event-action-note' }, _('No action required')))
 	]);

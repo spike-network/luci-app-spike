@@ -42,6 +42,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_dns_actions.mjs"
 	node "$ROOT/scripts/test_log_restart.mjs"
 	node "$ROOT/scripts/test_journal_controls.mjs"
+	node "$ROOT/scripts/test_event_actions.mjs"
 	node "$ROOT/scripts/test_provider_refresh_view.mjs"
 	node "$ROOT/scripts/test_connections_incremental.mjs"
 	node "$ROOT/scripts/test_connection_details.mjs"

@@ -1119,8 +1119,32 @@ msgstr "打开"
 msgid "Open Profile"
 msgstr "打开 Profile"
 
+msgid "Open config"
+msgstr "打开配置文件"
+
+msgid "Open connections"
+msgstr "打开连接"
+
+msgid "Open diagnostics"
+msgstr "打开诊断"
+
+msgid "Open events"
+msgstr "打开事件"
+
+msgid "Open groups"
+msgstr "打开策略组"
+
+msgid "Open logs"
+msgstr "打开日志"
+
+msgid "Open overview"
+msgstr "打开概览"
+
 msgid "Open policy groups"
 msgstr "打开策略组"
+
+msgid "Open providers"
+msgstr "打开外部资源"
 
 msgid "Open settings"
 msgstr "打开设置"

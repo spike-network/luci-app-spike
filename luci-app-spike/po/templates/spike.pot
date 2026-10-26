@@ -1112,7 +1112,31 @@ msgstr ""
 msgid "Open Profile"
 msgstr ""
 
+msgid "Open config"
+msgstr ""
+
+msgid "Open connections"
+msgstr ""
+
+msgid "Open diagnostics"
+msgstr ""
+
+msgid "Open events"
+msgstr ""
+
+msgid "Open groups"
+msgstr ""
+
+msgid "Open logs"
+msgstr ""
+
+msgid "Open overview"
+msgstr ""
+
 msgid "Open policy groups"
+msgstr ""
+
+msgid "Open providers"
 msgstr ""
 
 msgid "Open settings"
