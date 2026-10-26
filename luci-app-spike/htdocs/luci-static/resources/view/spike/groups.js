@@ -3,6 +3,7 @@
 "require ui";
 "require poll";
 "require tools.spike as spike";
+"require tools.spike_group_batch as groupBatch";
 
 const HIDDEN_MODE_KEY = "spike.luci.hidden-groups-mode";
 const EXPAND_MODE_KEY = "spike.luci.group-expand-mode";
@@ -49,12 +50,17 @@ function selectedMember(group) {
 }
 
 function automaticGroup(kind) {
-  return ["url-test", "fallback", "load-balance", "smart", "subnet"].includes(String(kind || "").toLowerCase());
+  return ["url-test", "fallback", "load-balance", "smart", "subnet"].includes(
+    String(kind || "").toLowerCase(),
+  );
 }
 
 function groupMemberAction(group, member) {
   const kind = String(group?.kind || "").toLowerCase();
-  if (!["select", "other", "url-test", "fallback", "load-balance", "smart", "subnet"].includes(kind)) return "none";
+  if (
+    !["select", "other", "url-test", "fallback", "load-balance", "smart", "subnet"].includes(kind)
+  )
+    return "none";
   if (automaticGroup(kind) && group?.override_member === member) return "auto";
   if (!automaticGroup(kind) && group?.selected === member) return "none";
   return "select";
@@ -129,8 +135,12 @@ function activeGroupTask(tasks, group) {
 
 function isDirectGroupProbeResult(group, result) {
   if (result.paths === undefined) return true;
-  return Array.isArray(result.paths) && result.paths.some(
-    (path) => Array.isArray(path) && path.length === 2 && path[0] === group && path[1] === result.member,
+  return (
+    Array.isArray(result.paths) &&
+    result.paths.some(
+      (path) =>
+        Array.isArray(path) && path.length === 2 && path[0] === group && path[1] === result.member,
+    )
   );
 }
 
@@ -176,7 +186,9 @@ function memberTestPending(tasks, targets, group, member) {
       task.group === group &&
       !terminal(task.status) &&
       (!taskMember(task, targets) || taskMember(task, targets) === member) &&
-      !(task.results || []).some((result) => result.member === member && isDirectGroupProbeResult(group, result)),
+      !(task.results || []).some(
+        (result) => result.member === member && isDirectGroupProbeResult(group, result),
+      ),
   );
 }
 
@@ -231,6 +243,9 @@ return view.extend({
   },
 
   render: function (data) {
+    this.batch?.dispose();
+    this.batch = null;
+    this.batchRevision = null;
     this.groups = data[0]?.groups || [];
     this.tasks = data[1]?.tasks || [];
     this.testTargets = new Map();
@@ -348,16 +363,27 @@ return view.extend({
     ]);
     box.appendChild(controls);
 
+    this.batchBox = E("div", {
+      class: "cbi-section spike-group-batch",
+      "aria-label": _("Cross-group tests"),
+    });
+    box.appendChild(this.batchBox);
+
     this.groupBox = E("div", { class: "spike-group-list" });
     box.appendChild(this.groupBox);
+    this.setupBatch(data[0]?.revision);
     this.renderGroups();
     poll.add(L.bind(this.refreshTasks, this));
     return box;
   },
 
   renderGroups: function () {
+    this.renderBatch();
     if (!this.groupBox) return;
-    const groups = searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query).sort(
+    const groups = searchFiltered(
+      hiddenFiltered(this.groups || [], this.hiddenMode),
+      this.query,
+    ).sort(
       (left, right) => Number(this.pinned.has(right.name)) - Number(this.pinned.has(left.name)),
     );
     const activeSearch = !!String(this.query || "").trim();
@@ -384,6 +410,7 @@ return view.extend({
           type: "button",
           class: "spike-member-latency",
           "aria-label": _("Test") + ": " + member,
+          disabled: this.batch?.reserved.includes(group.name) || false,
           click: (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -409,7 +436,9 @@ return view.extend({
               "data-member": member,
               role: action !== "none" ? "button" : null,
               tabindex: action !== "none" ? "0" : null,
-              "aria-label": overridden ? _("Resume automatic selection") : _("Select") + ": " + member,
+              "aria-label": overridden
+                ? _("Resume automatic selection")
+                : _("Select") + ": " + member,
               "aria-pressed": action !== "none" ? (selected ? "true" : "false") : null,
               title: overridden ? _("Click to resume automatic selection") : null,
               click: () => this.handleMember(group.name, member),
@@ -441,19 +470,23 @@ return view.extend({
       });
       const activeTask = activeGroupTask(this.tasks, group.name);
       const pinned = this.pinned.has(group.name);
-      const pinButton = E("button", {
-        type: "button",
-        class: "spike-group-pin%s".format(pinned ? " is-pinned" : ""),
-        "data-group": group.name,
-        title: pinned ? _("Remove from top") : _("Keep on top"),
-        "aria-label": pinned ? _("Remove from top") : _("Keep on top"),
-        "aria-pressed": pinned ? "true" : "false",
-        click: (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          this.togglePinned(group.name);
+      const pinButton = E(
+        "button",
+        {
+          type: "button",
+          class: "spike-group-pin%s".format(pinned ? " is-pinned" : ""),
+          "data-group": group.name,
+          title: pinned ? _("Remove from top") : _("Keep on top"),
+          "aria-label": pinned ? _("Remove from top") : _("Keep on top"),
+          "aria-pressed": pinned ? "true" : "false",
+          click: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.togglePinned(group.name);
+          },
         },
-      }, pinned ? _("On top") : _("Keep on top"));
+        pinned ? _("On top") : _("Keep on top"),
+      );
       const overrideBadge = E(
         "span",
         {
@@ -462,32 +495,41 @@ return view.extend({
         },
         [pinIcon(), E("span", _("Pinned route"))],
       );
-      const resumeAuto = E("button", {
-        type: "button",
-        class: "spike-group-auto",
-        "data-group": group.name,
-        hidden: group.override_member ? null : "",
-        title: _("Resume automatic selection"),
-        "aria-label": _("Resume automatic selection"),
-        click: (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          return this.handleAuto(group.name);
+      const resumeAuto = E(
+        "button",
+        {
+          type: "button",
+          class: "spike-group-auto",
+          "data-group": group.name,
+          hidden: group.override_member ? null : "",
+          title: _("Resume automatic selection"),
+          "aria-label": _("Resume automatic selection"),
+          click: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            return this.handleAuto(group.name);
+          },
         },
-      }, "↺ " + _("Resume automatic"));
-      const groupTest = E("button", {
-        type: "button",
-        class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
-        "data-group": group.name,
-        title: activeTask ? _("Cancel") : _("Test all"),
-        "aria-label": activeTask ? _("Cancel") : _("Test all"),
-        click: (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          const running = activeGroupTask(this.tasks, group.name);
-          return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
+        "↺ " + _("Resume automatic"),
+      );
+      const groupTest = E(
+        "button",
+        {
+          type: "button",
+          class: "spike-group-test%s".format(activeTask ? " is-testing" : ""),
+          "data-group": group.name,
+          title: activeTask ? _("Cancel") : _("Test all"),
+          "aria-label": activeTask ? _("Cancel") : _("Test all"),
+          disabled: !activeTask && (this.batch?.reserved.includes(group.name) || false),
+          click: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const running = activeGroupTask(this.tasks, group.name);
+            return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
+          },
         },
-      }, activeTask ? _("Cancel") : _("Test all"));
+        activeTask ? _("Cancel") : _("Test all"),
+      );
       const details = E(
         "details",
         {
@@ -541,10 +583,11 @@ return view.extend({
   },
 
   refreshGroups: function (groupName) {
-    const sequence = this.groupReadSequence = (this.groupReadSequence || 0) + 1;
+    const sequence = (this.groupReadSequence = (this.groupReadSequence || 0) + 1);
     return spike.groups().then((result) => {
       if (sequence !== this.groupReadSequence) return false;
       this.groups = result?.groups || [];
+      this.setupBatch(result?.revision);
       if (groupName != null) {
         this.groups.forEach((group) => this.syncGroupSelection(group.name));
         this.syncTestState();
@@ -610,7 +653,8 @@ return view.extend({
       .then((result) => {
         const namespace = String(result?.task_namespace || "");
         const previousTasks = this.tasks || [];
-        const namespaceChanged = namespace && this.taskNamespace && namespace !== this.taskNamespace;
+        const namespaceChanged =
+          namespace && this.taskNamespace && namespace !== this.taskNamespace;
         if (namespaceChanged) {
           this.testTargets.clear();
           this.tasks = [];
@@ -625,7 +669,7 @@ return view.extend({
           const nextSequence = Number(task?.update_sequence || 0);
           if (
             previous &&
-            ((previousSequence || nextSequence)
+            (previousSequence || nextSequence
               ? nextSequence < previousSequence
               : (terminal(previous.status) && !terminal(task.status)) ||
                 Number(task.completed || 0) < Number(previous.completed || 0))
@@ -647,8 +691,10 @@ return view.extend({
           (id) => !this.tasks.some((task) => task.id === id && !terminal(task.status)),
         );
         const progressed = this.tasks.some((task) => {
-          const previous = previousTasks.find((candidate) =>
-            candidate.id === task.id && candidate.task_namespace === task.task_namespace);
+          const previous = previousTasks.find(
+            (candidate) =>
+              candidate.id === task.id && candidate.task_namespace === task.task_namespace,
+          );
           return Number(task.completed || 0) > Number(previous?.completed || 0);
         });
         if (namespaceChanged || settled || progressed || this.groupHealthRefreshNeeded) {
@@ -685,6 +731,7 @@ return view.extend({
       const member = row.dataset.member;
       const button = row.querySelector(".spike-member-latency");
       if (!group || !member || !button) return;
+      button.disabled = this.batch?.reserved.includes(group.name) || false;
       const info = (group.member_info || []).find((candidate) => candidate.name === member);
       const result = taskResults.get(group.name + "\0" + member);
       paintLatency(
@@ -701,6 +748,7 @@ return view.extend({
       button.title = label;
       button.setAttribute("aria-label", label);
       button.textContent = label;
+      button.disabled = !active && (this.batch?.reserved.includes(button.dataset.group) || false);
     });
   },
 
@@ -791,12 +839,15 @@ return view.extend({
   },
 
   handleTest: function (group, member) {
+    if (this.batch?.reserved.includes(group)) return Promise.resolve();
     const key = group + "\0" + (member || "*");
     if (this.submittingTests.has(key)) return Promise.resolve();
     if (
       this.tasks.some(
         (task) =>
-          task.group === group && !terminal(task.status) && taskMember(task, this.testTargets) === member,
+          task.group === group &&
+          !terminal(task.status) &&
+          taskMember(task, this.testTargets) === member,
       )
     )
       return Promise.resolve();
@@ -823,6 +874,205 @@ return view.extend({
       if (err) return ui.addNotification(null, E("p", err), "danger");
       return this.refreshTasks();
     });
+  },
+
+  setupBatch: function (revision) {
+    if (revision === this.batchRevision) return;
+    this.batch?.dispose();
+    this.batch = null;
+    this.batchRevision = revision;
+    if (!Number.isSafeInteger(revision) || revision < 0 || !this.batchBox) {
+      this.renderBatch();
+      return;
+    }
+    const root = this.batchBox;
+    let mounted = false;
+    const current = () => {
+      if (root.isConnected) mounted = true;
+      return this.batchBox === root && this.batch === session && (!mounted || root.isConnected);
+    };
+    const read = async (operation) => {
+      if (!current()) {
+        session.dispose();
+        throw new Error("Retired batch observation");
+      }
+      const value = await operation();
+      if (!value || value.ok === false || Number(value.http_status) >= 400)
+        throw new Error("Unconfirmed batch operation");
+      return { value, namespace: value.event_namespace || null };
+    };
+    const session = groupBatch.create(
+      {
+        context: () => read(() => spike.groupTestContext()),
+        start: (group, namespace) => read(() => spike.groupTest(group, "", namespace)),
+        get: (id, namespace) => read(() => spike.groupTestTask(id, namespace)),
+        cancel: async (id, namespace) => {
+          const value = await spike.groupTestCancel(id, namespace);
+          if (!value || value.ok === false || Number(value.http_status) >= 400)
+            throw new Error("Unconfirmed batch cancellation");
+          return { value, namespace: value.event_namespace || null };
+        },
+        active: (group) => Boolean(activeGroupTask(this.tasks, group)),
+        record: (task) => {
+          if (!current()) {
+            session.dispose();
+            return;
+          }
+          if (
+            task.task_namespace &&
+            this.taskNamespace &&
+            task.task_namespace !== this.taskNamespace
+          ) {
+            this.tasks = [];
+            this.testTargets.clear();
+          }
+          if (task.task_namespace) this.taskNamespace = task.task_namespace;
+          this.tasks = [task, ...this.tasks.filter((item) => item.id !== task.id)];
+          if (Number(task.completed || 0) > 0) this.groupHealthRefreshNeeded = true;
+          this.syncTestState();
+        },
+      },
+      revision,
+      () => {
+        if (!current()) {
+          session.dispose();
+          return;
+        }
+        this.renderBatch();
+        this.syncTestState();
+      },
+    );
+    this.batch = session;
+    void session.load();
+  },
+
+  batchMessage: function (message) {
+    switch (message) {
+      case "Could not bind batch tests to this runtime. Reload the group catalog.":
+        return _("Could not bind batch tests to this runtime. Reload the group catalog.");
+      case "Batch runtime changed. Reload the group catalog before testing.":
+        return _("Batch runtime changed. Reload the group catalog before testing.");
+      case "Unable to confirm this group test. Retry status or stop observing.":
+        return _("Unable to confirm this group test. Retry status or stop observing.");
+      case "Group test start is unconfirmed. Check recent tasks before starting again.":
+        return _("Group test start is unconfirmed. Check recent tasks before starting again.");
+      case "Unable to confirm cancellation. Retry Cancel or inspect task status.":
+        return _("Unable to confirm cancellation. Retry Cancel or inspect task status.");
+      default:
+        return _("Batch status is unavailable.");
+    }
+  },
+
+  renderBatch: function () {
+    if (!this.batchBox) return;
+    const state = this.batch;
+    const names = () =>
+      searchFiltered(hiddenFiltered(this.groups || [], this.hiddenMode), this.query).map(
+        (group) => group.name,
+      );
+    const buttons = [
+      E(
+        "button",
+        {
+          class: "btn",
+          id: "spike-batch-start",
+          disabled: !state?.ready || state.running || !names().length,
+          click: () => state?.start(names()),
+          type: "button",
+        },
+        _("Test matching groups"),
+      ),
+    ];
+    if (state?.running)
+      buttons.push(
+        E(
+          "button",
+          {
+            class: "btn",
+            id: "spike-batch-cancel",
+            disabled: state.cancelling,
+            click: () => state.cancel(),
+            type: "button",
+          },
+          _("Cancel batch"),
+        ),
+      );
+    if (state?.paused && state.task)
+      buttons.push(
+        E(
+          "button",
+          {
+            class: "btn",
+            id: "spike-batch-retry",
+            disabled: state.reading || state.cancelling,
+            click: () => state.poll(),
+            type: "button",
+          },
+          _("Retry status"),
+        ),
+      );
+    if (state?.paused)
+      buttons.push(
+        E(
+          "button",
+          {
+            class: "btn",
+            id: "spike-batch-forget",
+            disabled: state.starting || state.reading || state.cancelling,
+            type: "button",
+            click: () =>
+              ui.showModal(_("Confirm"), [
+                E("p", _("Stop observing this batch? An accepted test may continue in Core.")),
+                E("div", { class: "right" }, [
+                  E("button", { class: "btn", click: () => ui.hideModal() }, _("Cancel")),
+                  E(
+                    "button",
+                    {
+                      class: "btn cbi-button-action",
+                      click: () => {
+                        ui.hideModal();
+                        state.forget();
+                      },
+                    },
+                    _("Stop observing"),
+                  ),
+                ]),
+              ]),
+          },
+          _("Stop observing"),
+        ),
+      );
+    if (!state?.running)
+      buttons.push(
+        E(
+          "button",
+          {
+            class: "btn",
+            id: "spike-batch-reload",
+            disabled: !state || state.reading,
+            click: () => state?.load(),
+            type: "button",
+          },
+          _("Reload group catalog"),
+        ),
+      );
+    const content = [
+      E("div", { class: "spike-filter-bar" }, buttons),
+      E(
+        "small",
+        _(
+          "Tests matching groups in full, one at a time. Closing this page stops the queue; an accepted test may continue in Core.",
+        ),
+      ),
+    ];
+    if (state?.total)
+      content.push(
+        E("p", { role: "status" }, _("%d / %d groups processed").format(state.done, state.total)),
+      );
+    if (state?.reading && !state.running)
+      content.push(E("p", { role: "status" }, _("Loading group catalog...")));
+    if (state?.message) content.push(E("p", { role: "status" }, this.batchMessage(state.message)));
+    this.batchBox.replaceChildren(...content);
   },
 
   handleSaveApply: null,

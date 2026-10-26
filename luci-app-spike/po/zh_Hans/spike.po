@@ -14,6 +14,10 @@ msgid "%d / %d finished"
 msgstr "已完成 %d / %d"
 
 #, javascript-format
+msgid "%d / %d groups processed"
+msgstr "已处理 %d / %d 个组"
+
+#, javascript-format
 msgid "%d change(s) have not been applied."
 msgstr "%d 项更改尚未应用。"
 
@@ -181,6 +185,12 @@ msgstr "后台任务"
 msgid "Basis"
 msgstr "依据"
 
+msgid "Batch runtime changed. Reload the group catalog before testing."
+msgstr "批量测试的运行时已变化，请重新读取组目录后再测试。"
+
+msgid "Batch status is unavailable."
+msgstr "批量测试状态不可用。"
+
 msgid "Before"
 msgstr "之前"
 
@@ -195,6 +205,9 @@ msgstr "已缓存"
 
 msgid "Cancel"
 msgstr "取消"
+
+msgid "Cancel batch"
+msgstr "取消批量测速"
 
 msgid "Cancel throughput test"
 msgstr "取消吞吐测试"
@@ -370,8 +383,14 @@ msgstr "Core 更新设置"
 msgid "Core-owned tests and refreshes continue after their source page closes."
 msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续。"
 
+msgid "Could not bind batch tests to this runtime. Reload the group catalog."
+msgstr "无法绑定当前运行时的批量测试，请重新读取组目录。"
+
 msgid "Created / rebuilt / evicted"
 msgstr "创建 / 重建 / 淘汰"
+
+msgid "Cross-group tests"
+msgstr "跨组测速"
 
 msgid "Current"
 msgstr "当前值"
@@ -733,6 +752,9 @@ msgstr "策略组决策"
 msgid "Group test"
 msgstr "策略组测速"
 
+msgid "Group test start is unconfirmed. Check recent tasks before starting again."
+msgstr "组测试的启动结果尚未确认，请先检查最近任务再重新启动。"
+
 msgid "Groups"
 msgstr "策略组"
 
@@ -926,6 +948,9 @@ msgstr "请先加载所选 Profile，再进行保存。"
 
 msgid "Loaded"
 msgstr "已加载"
+
+msgid "Loading group catalog..."
+msgstr "正在读取组目录…"
 
 msgid "Loading panels…"
 msgstr "正在读取面板…"
@@ -1520,6 +1545,9 @@ msgstr "发布渠道"
 msgid "Reload classification: %s"
 msgstr "重载分类：%s"
 
+msgid "Reload group catalog"
+msgstr "重新读取组目录"
+
 msgid "Reload panel list"
 msgstr "重新读取面板列表"
 
@@ -1597,6 +1625,9 @@ msgstr "恢复自动选择"
 
 msgid "Resume observation"
 msgstr "继续观察"
+
+msgid "Retry status"
+msgstr "重试查询状态"
 
 msgid "Retry status query"
 msgstr "重试状态查询"
@@ -1892,6 +1923,9 @@ msgstr "停止"
 msgid "Stop observing"
 msgstr "停止观察"
 
+msgid "Stop observing this batch? An accepted test may continue in Core."
+msgstr "停止观察此批测试？已接受的测试可能继续在引擎中运行。"
+
 msgid "Stop observing this task? It may continue in Core."
 msgstr "停止观察此任务？任务可能仍在 Core 中继续。"
 
@@ -1970,8 +2004,14 @@ msgstr "测试"
 msgid "Test all"
 msgstr "测试全部"
 
+msgid "Test matching groups"
+msgstr "测试匹配的组"
+
 msgid "Testing..."
 msgstr "测速中..."
+
+msgid "Tests matching groups in full, one at a time. Closing this page stops the queue; an accepted test may continue in Core."
+msgstr "依次测试每个匹配组的全部成员。关闭此页会停止后续排队，已接受的测试可能继续在引擎中运行。"
 
 msgid "Text"
 msgstr "文本"
@@ -2080,6 +2120,12 @@ msgstr "无法比较订阅版本"
 
 msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
 msgstr "无法确认 DNS 缓存是否已清空，请检查当前运行状态后再重试。"
+
+msgid "Unable to confirm cancellation. Retry Cancel or inspect task status."
+msgstr "无法确认取消结果，请重试取消或检查任务状态。"
+
+msgid "Unable to confirm this group test. Retry status or stop observing."
+msgstr "无法确认此组测试的状态，请重试查询或停止观察。"
 
 msgid "Unable to export the selected records."
 msgstr "无法导出选定的记录。"

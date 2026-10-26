@@ -113,12 +113,13 @@ async function main() {
   spike.connectionKill = async () => ({ ok: true });
   Object.assign(spike, window.SPIKE_PREVIEW_API || {});
   const name = new URLSearchParams(location.search).get("view") || "status";
+  const groupBatch = await moduleAt("tools/spike_group_batch.js", ["baseclass"], [{ extend: (obj) => obj }]);
   if (!["status", "groups", "connections", "form"].includes(name))
     throw Error("Unknown fixture");
   const view = await moduleAt(
     "view/spike/" + (name === "form" ? "status" : name) + ".js",
-    ["view", "ui", "uci", "poll", "spike"],
-    [{ extend: (obj) => obj }, ui, uci, poll, spike],
+    ["view", "ui", "uci", "poll", "spike", "groupBatch"],
+    [{ extend: (obj) => obj }, ui, uci, poll, spike, groupBatch],
   );
   const data =
     name === "groups"

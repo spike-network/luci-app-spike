@@ -7,6 +7,10 @@ msgid "%d / %d finished"
 msgstr ""
 
 #, javascript-format
+msgid "%d / %d groups processed"
+msgstr ""
+
+#, javascript-format
 msgid "%d change(s) have not been applied."
 msgstr ""
 
@@ -174,6 +178,12 @@ msgstr ""
 msgid "Basis"
 msgstr ""
 
+msgid "Batch runtime changed. Reload the group catalog before testing."
+msgstr ""
+
+msgid "Batch status is unavailable."
+msgstr ""
+
 msgid "Before"
 msgstr ""
 
@@ -187,6 +197,9 @@ msgid "Cached"
 msgstr ""
 
 msgid "Cancel"
+msgstr ""
+
+msgid "Cancel batch"
 msgstr ""
 
 msgid "Cancel throughput test"
@@ -363,7 +376,13 @@ msgstr ""
 msgid "Core-owned tests and refreshes continue after their source page closes."
 msgstr ""
 
+msgid "Could not bind batch tests to this runtime. Reload the group catalog."
+msgstr ""
+
 msgid "Created / rebuilt / evicted"
+msgstr ""
+
+msgid "Cross-group tests"
 msgstr ""
 
 msgid "Current"
@@ -726,6 +745,9 @@ msgstr ""
 msgid "Group test"
 msgstr ""
 
+msgid "Group test start is unconfirmed. Check recent tasks before starting again."
+msgstr ""
+
 msgid "Groups"
 msgstr ""
 
@@ -918,6 +940,9 @@ msgid "Load the selected Profile before saving."
 msgstr ""
 
 msgid "Loaded"
+msgstr ""
+
+msgid "Loading group catalog..."
 msgstr ""
 
 msgid "Loading panels…"
@@ -1513,6 +1538,9 @@ msgstr ""
 msgid "Reload classification: %s"
 msgstr ""
 
+msgid "Reload group catalog"
+msgstr ""
+
 msgid "Reload panel list"
 msgstr ""
 
@@ -1589,6 +1617,9 @@ msgid "Resume automatic selection"
 msgstr ""
 
 msgid "Resume observation"
+msgstr ""
+
+msgid "Retry status"
 msgstr ""
 
 msgid "Retry status query"
@@ -1885,6 +1916,9 @@ msgstr ""
 msgid "Stop observing"
 msgstr ""
 
+msgid "Stop observing this batch? An accepted test may continue in Core."
+msgstr ""
+
 msgid "Stop observing this task? It may continue in Core."
 msgstr ""
 
@@ -1963,7 +1997,13 @@ msgstr ""
 msgid "Test all"
 msgstr ""
 
+msgid "Test matching groups"
+msgstr ""
+
 msgid "Testing..."
+msgstr ""
+
+msgid "Tests matching groups in full, one at a time. Closing this page stops the queue; an accepted test may continue in Core."
 msgstr ""
 
 msgid "Text"
@@ -2072,6 +2112,12 @@ msgid "Unable to compare subscription versions"
 msgstr ""
 
 msgid "Unable to confirm DNS cache flush. Check the current runtime state before retrying."
+msgstr ""
+
+msgid "Unable to confirm cancellation. Retry Cancel or inspect task status."
+msgstr ""
+
+msgid "Unable to confirm this group test. Retry status or stop observing."
 msgstr ""
 
 msgid "Unable to export the selected records."

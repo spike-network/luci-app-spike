@@ -38,10 +38,11 @@ const callMetrics = declareSpike('metrics');
 const callGroups = declareSpike('groups');
 const callGroupSelect = declareSpike('group_select', ['group', 'member']);
 const callGroupAuto = declareSpike('group_auto', ['group']);
-const callGroupTest = declareSpike('group_test', ['group', 'member']);
-const callGroupTestTask = declareSpike('group_test_task', ['id']);
+const callGroupTestContext = declareSpike('group_test_context');
+const callGroupTest = declareSpike('group_test', ['group', 'member', 'namespace']);
+const callGroupTestTask = declareSpike('group_test_task', ['id', 'namespace']);
 const callGroupTestTasks = declareSpike('group_test_tasks', ['limit']);
-const callGroupTestCancel = declareSpike('group_test_cancel', ['id']);
+const callGroupTestCancel = declareSpike('group_test_cancel', ['id', 'namespace']);
 const callConnections = declareSpike('connections', ['recent_after']);
 const callConnectionKill = declareSpike('connection_kill', ['id']);
 const callDevices = declareSpike('devices');
@@ -259,10 +260,11 @@ return baseclass.extend({
 	groups: function () { return callGroups(); },
 	groupSelect: function (group, member) { return callGroupSelect(group, member); },
 	groupAuto: function (group) { return callGroupAuto(group); },
-	groupTest: function (group, member) { return callGroupTest(group, member || ''); },
-	groupTestTask: function (id) { return callGroupTestTask(String(id)); },
+	groupTestContext: function () { return callGroupTestContext(); },
+	groupTest: function (group, member, namespace) { return callGroupTest(group, member || '', namespace || ''); },
+	groupTestTask: function (id, namespace) { return callGroupTestTask(String(id), namespace || ''); },
 	groupTestTasks: function (limit) { return callGroupTestTasks(String(limit || 100)); },
-	groupTestCancel: function (id) { return callGroupTestCancel(String(id)); },
+	groupTestCancel: function (id, namespace) { return callGroupTestCancel(String(id), namespace || ''); },
 	connections: function (recentAfter) { return callConnections(recentAfter || ''); },
 	connectionKill: function (id) { return callConnectionKill(String(id)); },
 	devices: function () { return callDevices(); },

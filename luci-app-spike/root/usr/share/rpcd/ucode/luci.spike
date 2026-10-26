@@ -707,8 +707,12 @@ const methods = {
 		}
 	},
 
+	group_test_context: {
+		call: function () { return observed_api_request('GET', '/spike/groups'); }
+	},
+
 	group_test: {
-		args: { group: 'PROXY', member: '' },
+		args: { group: 'PROXY', member: '', namespace: '' },
 		call: function (request) {
 			const group = req_args(request).group;
 			if (!group)
@@ -716,16 +720,28 @@ const methods = {
 			const body = { group };
 			if (req_args(request).member)
 				body.member = request.args.member;
+			const namespace = req_args(request).namespace;
+			if (namespace) {
+				if (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/))
+					return { ok: false, http_status: 400 };
+				return observed_api_request('POST', '/spike/group-tests', body, namespace);
+			}
 			return call_api('POST', '/spike/group-tests', body);
 		}
 	},
 
 	group_test_task: {
-		args: { id: '0' },
+		args: { id: '0', namespace: '' },
 		call: function (request) {
 			const id = sprintf('%s', req_args(request).id || '');
 			if (!match(id, /^[0-9]+$/))
 				return { ok: false, error: 'invalid group test id' };
+			const namespace = req_args(request).namespace;
+			if (namespace) {
+				if (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/) || !throughput_task_id(id))
+					return { ok: false, http_status: 400 };
+				return observed_api_request('GET', '/spike/group-tests/' + id, null, namespace);
+			}
 			return call_api('GET', '/spike/group-tests/' + id);
 		}
 	},
@@ -740,11 +756,17 @@ const methods = {
 	},
 
 	group_test_cancel: {
-		args: { id: '0' },
+		args: { id: '0', namespace: '' },
 		call: function (request) {
 			const id = sprintf('%s', req_args(request).id || '');
 			if (!match(id, /^[0-9]+$/))
 				return { ok: false, error: 'invalid group test id' };
+			const namespace = req_args(request).namespace;
+			if (namespace) {
+				if (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/) || !throughput_task_id(id))
+					return { ok: false, http_status: 400 };
+				return observed_api_request('DELETE', '/spike/group-tests/' + id, null, namespace);
+			}
 			return call_api('DELETE', '/spike/group-tests/' + id);
 		}
 	},
