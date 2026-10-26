@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+String.prototype.format ??= function (...values) {
+  let index = 0;
+  return this.replace(/%(\.\d+)?[dsf]/g, (_match, precision) => {
+    const value = values[index++];
+    return precision ? Number(value).toFixed(Number(precision.slice(1))) : String(value);
+  });
+};
+function E(tag, attrs, children) {
+  if (children === undefined && (attrs == null || typeof attrs !== 'object' || Array.isArray(attrs))) {
+    children = attrs; attrs = {};
+  }
+  return { tag, attrs, children: Array.isArray(children) ? children : children == null ? [] : [children],
+    appendChild(child) { this.children.push(child); } };
+}
+const source = readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js', import.meta.url), 'utf8');
+const load = translate => new Function('view', 'ui', 'poll', 'spike', 'E', '_',
+  source.replace('return view.extend({', 'return view.extend({ __test: { connectionDetails, renderTable },'))(
+  {extend: value => value}, {}, {}, {formatBytes: value => `${value || 0} B`}, E, translate).__test;
+const row = {id:1,host:'example.test',peer:'192.0.2.1:4000',port:443,policy:'Mock Policy',kind:'tcp',ok:true,
+  started_unix_ms:1700000000000,duration_ms:600,process:{pid:0,name:'mock-service',path:'/mock-bin/mock-service',lookup:'matched'},
+  decision_trace:{rule:'FINAL#1',dns:{mode:'resolved',addresses:['192.0.2.2']},route:{policy_chain:['Mock Outer','Mock Inner','Mock Leaf'],
+    underlying_chain:['Mock Underlying'],group_steps:[{group:'Mock Outer',selected:'Mock Inner',stage:'selected',manual:true},{group:'Mock Inner',selected:'Mock Leaf',stage:'fallback'}]}},
+  timeline:[{elapsed_us:0,phase:'rule_dns',duration_us:0,category:'route',message:'mock routed'},
+    {elapsed_us:1234,phase:'establish',duration_us:1234,category:'connect',message:'mock connected'}]};
+const view = load(value => value);
+const fields = view.connectionDetails(row);
+const field = label => fields.find(([key]) => key === label)?.[1];
+assert.equal(field('PID'),'0');
+assert.equal(field('Path'),'/mock-bin/mock-service');
+assert.match(field('Group decisions'),/Mock Outer → Mock Inner.*Pinned\nMock Inner → Mock Leaf/);
+assert.match(field('Phase timings'),/DNS\): 0.0 ms\nEstablishing outbound connection: 1.2 ms/);
+assert.match(field('Event timeline'),/\(\+1234 µs\) \[connect\] mock connected/);
+assert.match(view.connectionDetails(row,true).find(([key]) => key === 'Phase timings')[1],/Active: 598.8 ms/);
+const rendered = JSON.stringify(view.renderTable('Recent',[row],false));
+for (const expected of ['mock-service','/mock-bin/mock-service','1.2 ms','mock connected','Mock Underlying']) assert.ok(rendered.includes(expected),expected);
+const legacy = view.connectionDetails({});
+assert.deepEqual(legacy,[['Phase timings','Phase timings unavailable'],['Event timeline','Event timeline unavailable']]);
+const localized = load(value => ({'Rule evaluation (including DNS)':'规则评估（含 DNS）',Pinned:'已固定'})[value] || value);
+const translated = localized.connectionDetails(row);
+assert.match(translated.find(([key]) => key === 'Phase timings')[1],/规则评估（含 DNS）/);
+assert.equal(translated.find(([key]) => key === 'Process')[1],'mock-service');
+console.log('Actual connection detail rendering preserves ordered choices, identity, phase/event precision, legacy absence and user content');

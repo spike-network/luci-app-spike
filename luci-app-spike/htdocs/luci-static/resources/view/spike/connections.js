@@ -35,6 +35,39 @@ function clientKey(row) {
 	return String(row.client?.mac_address || row.client?.device_name || row.client?.lookup || '');
 }
 
+function connectionDetails(row, live) {
+	const fields = [];
+	const add = (label, value) => { if (value != null && value !== '') fields.push([label, String(value)]); };
+	const process = row.process || {};
+	add(_('Process'), process.name);
+	add(_('PID'), process.pid);
+	add(_('Path'), process.path);
+	add(_('Container'), process.container);
+	add(_('Process lookup'), process.lookup);
+	const steps = row.decision_trace?.route?.group_steps;
+	if (Array.isArray(steps) && steps.length)
+		add(_('Group decisions'), steps.map((step) => '%s → %s%s%s'.format(step.group, step.selected,
+			step.stage ? ' (%s)'.format(step.stage) : '', step.manual ? ' · %s'.format(_('Pinned')) : '')).join('\n'));
+	const timeline = Array.isArray(row.timeline) ? row.timeline : [];
+	const phases = timeline.filter((event) => event.phase && Number.isFinite(event.duration_us) && event.duration_us >= 0);
+	const names = { rule_dns: _('Rule evaluation (including DNS)'), establish: _('Establishing outbound connection'), active: _('Active') };
+	const established = timeline.slice().reverse().find((event) => event.phase === 'establish');
+	if (live && established && Number.isFinite(row.duration_ms) && !phases.some((event) => event.phase === 'active'))
+		phases.push({ phase: 'active', duration_us: Math.max(0, row.duration_ms * 1000 - established.elapsed_us) });
+	add(_('Phase timings'), phases.length ? phases.map((event) => '%s: %s ms'.format(names[event.phase] || event.phase,
+		(event.duration_us / 1000).toFixed(1))).join('\n') : _('Phase timings unavailable'));
+	const timestamp = (elapsed) => {
+		const date = new Date(Number(row.started_unix_ms) + Number(elapsed) / 1000);
+		return Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
+	};
+	if (row.started_unix_ms != null)
+		add(_('Started'), timestamp(0));
+	add(_('Event timeline'), timeline.length ? timeline.map((event) => '%s (+%s µs) [%s] %s'.format(
+		timestamp(event.elapsed_us), event.elapsed_us, event.category, event.message)).join('\n') : _('Event timeline unavailable'));
+	add(_('End reason'), row.end_reason);
+	return fields;
+}
+
 // Merges an incremental response (recent_ids set) into the previous recent list.
 // Returns null when a listed record is unknown, so the caller refetches in full.
 function mergeRecentConnections(previous, result) {
@@ -82,10 +115,11 @@ function renderTable(title, rows, killable) {
 			[_('Duration'), duration(row.duration_ms)],
 			[_('Decision'), decisionTrace(row)],
 			[_('Upload'), spike.formatBytes(row.upload_bytes)],
-			[_('Download'), spike.formatBytes(row.download_bytes)]
+			[_('Download'), spike.formatBytes(row.download_bytes)],
+			...connectionDetails(row, killable)
 		].forEach(([label, value]) => {
 			details.appendChild(E('dt', label));
-			details.appendChild(E('dd', value));
+			details.appendChild(E('dd', { 'style': 'white-space: pre-wrap; overflow-wrap: anywhere' }, value));
 		});
 		table.appendChild(E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td' }, [

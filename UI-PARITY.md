@@ -1,5 +1,11 @@
 # UI audit fixes
 
+- UI18: connection details show ordered group decisions, process
+  name/PID/path/container/lookup, individual phase durations and absolute event
+  times with microsecond offsets. Missing phase/event observations are marked
+  unavailable; total duration is never substituted for a phase. Runtime/user
+  strings remain plain text and are not translated.
+
 - UI13: all current Core automatic kinds, including load-balance and subnet,
   allow pinning members and restoring automatic selection. Unknown future kinds
   remain inactive. The original proposed restriction for mac was incorrect:

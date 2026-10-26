@@ -300,6 +300,9 @@ msgstr ""
 msgid "Connections"
 msgstr ""
 
+msgid "Container"
+msgstr ""
+
 msgid "Control API"
 msgstr ""
 
@@ -501,6 +504,9 @@ msgstr ""
 msgid "Enabled at boot"
 msgstr ""
 
+msgid "End reason"
+msgstr ""
+
 msgid "Ensure IP forwarding"
 msgstr ""
 
@@ -514,6 +520,9 @@ msgid "Enter an exact version allowed by the configured release channel. The tra
 msgstr ""
 
 msgid "Error"
+msgstr ""
+
+msgid "Establishing outbound connection"
 msgstr ""
 
 msgid "Evaluate"
@@ -532,6 +541,12 @@ msgid "Event"
 msgstr ""
 
 msgid "Event center"
+msgstr ""
+
+msgid "Event timeline"
+msgstr ""
+
+msgid "Event timeline unavailable"
 msgstr ""
 
 msgid "Events"
@@ -1121,7 +1136,13 @@ msgstr ""
 msgid "Overview"
 msgstr ""
 
+msgid "PID"
+msgstr ""
+
 msgid "Passed"
+msgstr ""
+
+msgid "Path"
 msgstr ""
 
 msgid "Peer"
@@ -1137,6 +1158,15 @@ msgid "Permanently delete the lifecycle log stored on this router?"
 msgstr ""
 
 msgid "Phase"
+msgstr ""
+
+msgid "Phase timings"
+msgstr ""
+
+msgid "Phase timings unavailable"
+msgstr ""
+
+msgid "Pinned"
 msgstr ""
 
 msgid "Pinned route"
@@ -1176,6 +1206,12 @@ msgid "Preview reload"
 msgstr ""
 
 msgid "Previewing…"
+msgstr ""
+
+msgid "Process"
+msgstr ""
+
+msgid "Process lookup"
 msgstr ""
 
 msgid "Profile creation failed"
@@ -1430,6 +1466,9 @@ msgid "Route admitted LAN clients through the Core-managed TUN policy routes."
 msgstr ""
 
 msgid "Rule"
+msgstr ""
+
+msgid "Rule evaluation (including DNS)"
 msgstr ""
 
 msgid "Rule type"

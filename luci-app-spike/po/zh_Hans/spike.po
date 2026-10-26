@@ -307,6 +307,9 @@ msgstr "连接"
 msgid "Connections"
 msgstr "连接"
 
+msgid "Container"
+msgstr "容器"
+
 msgid "Control API"
 msgstr "控制 API"
 
@@ -508,6 +511,9 @@ msgstr "已启用"
 msgid "Enabled at boot"
 msgstr "开机启用"
 
+msgid "End reason"
+msgstr "结束原因"
+
 msgid "Ensure IP forwarding"
 msgstr "确保 IP 转发"
 
@@ -522,6 +528,9 @@ msgstr "输入所配置发布渠道允许的精确版本。事务会验证发布
 
 msgid "Error"
 msgstr "错误"
+
+msgid "Establishing outbound connection"
+msgstr "建立出站连接"
 
 msgid "Evaluate"
 msgstr "执行"
@@ -540,6 +549,12 @@ msgstr "事件"
 
 msgid "Event center"
 msgstr "事件中心"
+
+msgid "Event timeline"
+msgstr "事件时间线"
+
+msgid "Event timeline unavailable"
+msgstr "此连接没有事件时间线"
 
 msgid "Events"
 msgstr "事件"
@@ -1128,8 +1143,14 @@ msgstr "出站类型"
 msgid "Overview"
 msgstr "概览"
 
+msgid "PID"
+msgstr "进程 ID"
+
 msgid "Passed"
 msgstr "已通过"
+
+msgid "Path"
+msgstr "路径"
 
 msgid "Peer"
 msgstr "对端"
@@ -1145,6 +1166,15 @@ msgstr "永久删除此路由器上保存的生命周期日志吗？"
 
 msgid "Phase"
 msgstr "阶段"
+
+msgid "Phase timings"
+msgstr "阶段耗时"
+
+msgid "Phase timings unavailable"
+msgstr "此连接没有阶段耗时记录"
+
+msgid "Pinned"
+msgstr "已固定"
 
 msgid "Pinned route"
 msgstr "已固定"
@@ -1184,6 +1214,12 @@ msgstr "预览重载"
 
 msgid "Previewing…"
 msgstr "正在预览…"
+
+msgid "Process"
+msgstr "进程"
+
+msgid "Process lookup"
+msgstr "进程查询"
 
 msgid "Profile creation failed"
 msgstr "Profile 创建失败"
@@ -1438,6 +1474,9 @@ msgstr "通过 Core 管理的 TUN 策略路由转发已准入的局域网客户�
 
 msgid "Rule"
 msgstr "规则"
+
+msgid "Rule evaluation (including DNS)"
+msgstr "规则评估（含 DNS）"
 
 msgid "Rule type"
 msgstr "规则类型"
@@ -2194,9 +2233,6 @@ msgstr "未知规则"
 
 #~ msgid "Pin"
 #~ msgstr "置顶"
-
-#~ msgid "Pinned"
-#~ msgstr "已置顶"
 
 #~ msgid "Profile"
 #~ msgstr "配置"
