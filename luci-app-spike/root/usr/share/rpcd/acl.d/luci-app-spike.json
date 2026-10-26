@@ -10,7 +10,7 @@
 					"gateway_status", "core_status", "status", "ready", "metrics",
 					"groups", "group_test_task", "group_test_tasks", "connections",
 					"devices", "outbound", "policies", "providers", "provider_refresh_task",
-					"modules", "module_update_tasks", "dns_cache", "scripts", "logs", "events",
+					"modules", "module_update_tasks", "dns_cache", "scripts", "logs", "events", "panels",
 					"list_profiles", "subscriptions", "read_log"
 				],
 				"luci": [ "getInitList", "getLocaltime" ]
@@ -27,7 +27,7 @@
 					"device_set", "device_clear", "connection_kill", "outbound_set",
 					"provider_refresh", "provider_refresh_start", "module_install",
 					"module_toggle", "module_uninstall", "module_update_start", "reload", "reload_preview",
-					"dns_query", "dns_flush", "dns_delay", "script_evaluate",
+					"dns_query", "dns_flush", "dns_delay", "script_evaluate", "panel_refresh",
 					"rule_match", "route_explain", "doctor", "check", "check_content",
 					"read_profile", "write_profile", "delete_profile", "update_subscription",
 					"subscription_diff", "subscription_rollback", "clear_log"

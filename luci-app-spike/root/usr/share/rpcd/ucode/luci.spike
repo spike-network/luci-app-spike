@@ -199,6 +199,18 @@ function ctl_json(args) {
 	}
 }
 
+function panel_request(method, path, body) {
+	const before = call_api('GET', '/spike/events?limit=1');
+	if (!before.event_namespace)
+		return { ok: false, code: 'runtime_unavailable' };
+	const result = call_api(method, path, body);
+	const after = call_api('GET', '/spike/events?limit=1');
+	if (before.event_namespace != after.event_namespace)
+		return { ok: false, code: 'runtime_changed' };
+	result.event_namespace = after.event_namespace;
+	return result;
+}
+
 function sleep_sec() {
 	const proc = popen('sleep 1', 'r');
 	if (proc)
@@ -942,6 +954,23 @@ const methods = {
 	scripts: {
 		call: function () {
 			return call_api('GET', '/spike/scripts');
+		}
+	},
+
+	panels: {
+		call: function () {
+			return panel_request('GET', '/spike/panels');
+		}
+	},
+
+	panel_refresh: {
+		args: { name: '' },
+		call: function (request) {
+			const name = req_args(request).name;
+			if (type(name) != 'string' || !name || length(name) > 1536 || name == '.' || name == '..' ||
+				!match(name, /^([A-Za-z0-9_!~*'().-]|%[0-9A-Fa-f]{2})+$/))
+				return { ok: false, error: 'invalid encoded panel name' };
+			return panel_request('POST', '/spike/panels/' + name + '/refresh', { trigger: 'button' });
 		}
 	},
 

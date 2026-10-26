@@ -166,6 +166,11 @@
 			"path": "spike/scripts"
 		}
 	},
+	"admin/services/spike/troubleshooting/panels": {
+		"title": "Panels",
+		"order": 70,
+		"action": { "type": "view", "path": "spike/panels" }
+	},
 	"admin/services/spike/connections": {
 		"action": {
 			"type": "alias",

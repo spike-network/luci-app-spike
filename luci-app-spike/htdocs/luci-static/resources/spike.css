@@ -1,5 +1,11 @@
 @import url("design-tokens.css");
 
+.spike-information-panel { border-left: 3px solid var(--sd-muted); margin-top: 12px; padding: 12px; }
+.spike-information-panel.is-good { border-left-color: var(--sd-success); }
+.spike-information-panel.is-alert { border-left-color: var(--sd-warning); }
+.spike-information-panel.is-error { border-left-color: var(--sd-danger); }
+.spike-information-panel-content { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-family: inherit; }
+
 .spike-app {
   --spike-ink: var(--sd-text);
   --spike-ink-soft: var(--sd-muted);

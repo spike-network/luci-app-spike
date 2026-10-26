@@ -884,6 +884,9 @@ msgstr ""
 msgid "Loaded"
 msgstr ""
 
+msgid "Loading panels…"
+msgstr ""
+
 msgid "Loading profile…"
 msgstr ""
 
@@ -1049,6 +1052,9 @@ msgstr ""
 msgid "No operational events match the current filter."
 msgstr ""
 
+msgid "No panels configured"
+msgstr ""
+
 msgid "No previous subscription version is available."
 msgstr ""
 
@@ -1179,6 +1185,12 @@ msgid "Overview"
 msgstr ""
 
 msgid "PID"
+msgstr ""
+
+msgid "Panel refresh failed. Previous content is retained."
+msgstr ""
+
+msgid "Panels"
 msgstr ""
 
 msgid "Passed"
@@ -1322,6 +1334,9 @@ msgstr ""
 msgid "Querying…"
 msgstr ""
 
+msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
+msgstr ""
+
 msgid "Readiness"
 msgstr ""
 
@@ -1389,6 +1404,9 @@ msgstr ""
 msgid "Refresh cache"
 msgstr ""
 
+msgid "Refresh panel"
+msgstr ""
+
 msgid "Refresh providers"
 msgstr ""
 
@@ -1396,6 +1414,9 @@ msgid "Refresh status"
 msgstr ""
 
 msgid "Refresh tasks"
+msgstr ""
+
+msgid "Refreshing…"
 msgstr ""
 
 msgid "Reject startup when the active Profile fails Core validation."
@@ -1406,6 +1427,9 @@ msgstr ""
 
 #, javascript-format
 msgid "Reload classification: %s"
+msgstr ""
+
+msgid "Reload panel list"
 msgstr ""
 
 msgid "Remediation"
@@ -1928,6 +1952,9 @@ msgid "Unable to confirm DNS cache flush. Check the current runtime state before
 msgstr ""
 
 msgid "Unable to export the selected records."
+msgstr ""
+
+msgid "Unable to load panels. Retry the status query."
 msgstr ""
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."

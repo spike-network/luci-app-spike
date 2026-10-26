@@ -67,6 +67,8 @@ const callDnsFlush = declareSpike('dns_flush');
 const callDnsCache = declareSpike('dns_cache');
 const callDnsDelay = declareSpike('dns_delay');
 const callScripts = declareSpike('scripts');
+const callPanels = declareSpike('panels');
+const callPanelRefresh = declareSpike('panel_refresh', ['name']);
 const callScriptEvaluate = declareSpike('script_evaluate', ['mode', 'name', 'script_text', 'mock_type']);
 const callRuleMatch = declareSpike('rule_match', [
 	'host', 'port', 'protocol', 'source_ip', 'in_port', 'destination_ip'
@@ -284,6 +286,8 @@ return baseclass.extend({
 	dnsCache: function () { return callDnsCache(); },
 	dnsDelay: function () { return callDnsDelay(); },
 	scripts: function () { return callScripts(); },
+	panels: function () { return callPanels(); },
+	panelRefresh: function (name) { return callPanelRefresh(encodeURIComponent(name).replace(/\./g, '%2E')); },
 	scriptEvaluate: function (mode, name, scriptText, mockType) {
 		return callScriptEvaluate(mode, name || '', scriptText || '', mockType || 'generic');
 	},

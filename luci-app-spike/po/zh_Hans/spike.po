@@ -891,6 +891,9 @@ msgstr "请先加载所选 Profile，再进行保存。"
 msgid "Loaded"
 msgstr "已加载"
 
+msgid "Loading panels…"
+msgstr "正在读取面板…"
+
 msgid "Loading profile…"
 msgstr "正在加载 Profile…"
 
@@ -1056,6 +1059,9 @@ msgstr "没有操作历史。"
 msgid "No operational events match the current filter."
 msgstr "没有匹配当前筛选条件的运行事件。"
 
+msgid "No panels configured"
+msgstr "未配置面板"
+
 msgid "No previous subscription version is available."
 msgstr "没有可用的上一版订阅。"
 
@@ -1187,6 +1193,12 @@ msgstr "概览"
 
 msgid "PID"
 msgstr "进程 ID"
+
+msgid "Panel refresh failed. Previous content is retained."
+msgstr "面板刷新失败，已保留原有内容。"
+
+msgid "Panels"
+msgstr "信息面板"
 
 msgid "Passed"
 msgstr "已通过"
@@ -1329,6 +1341,9 @@ msgstr "查询"
 msgid "Querying…"
 msgstr "正在查询…"
 
+msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
+msgstr "当前配置的只读信息。刷新只运行所选面板的脚本。"
+
 msgid "Readiness"
 msgstr "就绪状态"
 
@@ -1396,6 +1411,9 @@ msgstr "刷新"
 msgid "Refresh cache"
 msgstr "刷新缓存"
 
+msgid "Refresh panel"
+msgstr "刷新面板"
+
 msgid "Refresh providers"
 msgstr "刷新 Provider"
 
@@ -1404,6 +1422,9 @@ msgstr "刷新状态"
 
 msgid "Refresh tasks"
 msgstr "刷新任务"
+
+msgid "Refreshing…"
+msgstr "正在刷新…"
 
 msgid "Reject startup when the active Profile fails Core validation."
 msgstr "活动 Profile 未通过 Core 校验时拒绝启动。"
@@ -1414,6 +1435,9 @@ msgstr "发布渠道"
 #, javascript-format
 msgid "Reload classification: %s"
 msgstr "重载分类：%s"
+
+msgid "Reload panel list"
+msgstr "重新读取面板列表"
 
 msgid "Remediation"
 msgstr "修复建议"
@@ -1936,6 +1960,9 @@ msgstr "无法确认 DNS 缓存是否已清空，请检查当前运行状态后�
 
 msgid "Unable to export the selected records."
 msgstr "无法导出选定的记录。"
+
+msgid "Unable to load panels. Retry the status query."
+msgstr "无法读取面板，请重试状态查询。"
 
 msgid "Unable to query the refresh task. Retry checks its status without starting another update."
 msgstr "无法查询更新任务。重试只查询状态，不会发起新的更新。"
