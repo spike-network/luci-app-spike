@@ -692,6 +692,9 @@ msgstr "解除模块更新观察"
 msgid "Forget observation…"
 msgstr "解除观察…"
 
+msgid "Forget task"
+msgstr "忘记任务"
+
 msgid "Forget the unconfirmed start? This does not cancel or confirm any Core task."
 msgstr "忘记未确认的启动请求？这不会取消或确认任何 Core 任务。"
 

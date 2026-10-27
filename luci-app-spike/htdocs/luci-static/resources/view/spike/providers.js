@@ -198,7 +198,8 @@ return view.extend({
 				'title': task.error || ''
 			}, this.taskIssues?.has(task.id) ? [
 				E('span', { role: 'alert' }, taskIssueLabel(this.taskIssues.get(task.id))),
-				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'retryTask', task.id) }, _('Retry status query'))
+				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'retryTask', task.id) }, _('Retry status query')),
+				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'forgetTask', task.id) }, _('Forget task'))
 			] : taskSummary(task))
 		]));
 		this.taskBox.hidden = tasks.length === 0;
@@ -260,6 +261,18 @@ return view.extend({
 		this.retryIds.add(id);
 		this.queryFailures.set(id, 0);
 		return this.pollTasks().finally(() => this.scheduleRefreshPoll());
+	},
+
+	// Only the local reference is removed; Core keeps or expires the task on its own.
+	forgetTask: function (id) {
+		taskState.forgetProviderRefresh(id);
+		this.taskRefs = (this.taskRefs || []).filter((ref) => ref.id !== id);
+		this.tasks = (this.tasks || []).filter((task) => task.id !== id);
+		this.taskIssues?.delete(id);
+		this.queryFailures?.delete(id);
+		this.retryIds?.delete(id);
+		this.activeTaskIds?.delete(id);
+		this.renderTasks();
 	},
 
 	pollTasks: function () {

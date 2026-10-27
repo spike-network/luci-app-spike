@@ -91,6 +91,8 @@ assert.deepEqual(taskState.rememberProviderRefresh({ id: 3, task_namespace: 'b',
   task_namespace: 'b'
 });
 assert.equal(taskState.persistProviderRefreshTasks(Array.from({ length: 25 }, (_, index) => index + 1)).length, 20);
+assert.deepEqual(taskState.forgetProviderRefresh(20).map(ref => ref.id), Array.from({ length: 20 }, (_, index) => index + 6).filter(id => id !== 20));
+assert.equal(taskState.providerRefreshTasks().some(ref => ref.id === 20), false);
 
 console.log('provider refresh incremental view checks passed');
 
@@ -109,7 +111,7 @@ const inventory = { providers: [
   { id: 'a', refresh_state: 'queued', last_successful_activation_unix_ms: 1 },
   { id: 'b', refresh_state: 'idle', last_refresh_error: 'mock sticky failure' }
 ] };
-const starts = [];
+const starts = [], forgotten = [];
 const core = {
   pageHeader: () => element('header', {}), decorate() {}, errorText: () => '',
   providers: async () => inventory,
@@ -120,7 +122,7 @@ const core = {
 };
 const Page = new Function('view', 'ui', 'spike', 'taskState', 'providerView', 'E', '_', 'L', pageSource)(
   BaseClass, { createHandlerFn: (self, method, ...args) => () => self[method](...args) }, core,
-  { persistProviderRefreshTasks: x => x, rememberProviderRefresh: x => [x] }, providerView, element, x => x, { bind: (fn, self) => fn.bind(self) }
+  { persistProviderRefreshTasks: x => x, rememberProviderRefresh: x => [x], forgetProviderRefresh: id => forgotten.push(id) }, providerView, element, x => x, { bind: (fn, self) => fn.bind(self) }
 );
 const page = new Page();
 page.taskRefs = [];
@@ -209,6 +211,17 @@ try {
     assert.deepEqual(recovering.observationIds(), []);
     assert.equal(recovering.taskRefs[0].task_namespace, 'mock-core');
   }
+  const forgetting = new Page();
+  forgetting.taskRefs = [{ id: 43, task_namespace: 'mock-core' }];
+  forgetting.render([idle, [{ ok: false, code: 'provider_refresh_task_not_found' }]]);
+  const forget = (function find(node) {
+    return !node || typeof node !== 'object' ? null
+      : node.tag === 'button' && node.children[0] === 'Forget task' ? node : (node.children || []).map(find).find(Boolean);
+  })(forgetting.taskBox);
+  forget.attrs.click();
+  assert.deepEqual(forgotten, [43], 'an unconfirmed task reference can be forgotten');
+  assert.equal(forgetting.taskBox.hidden, true);
+  assert.deepEqual(forgetting.taskRefs, []);
 
   let finishOldLookup;
   core.providerRefreshTask = () => new Promise(resolve => { finishOldLookup = resolve; });

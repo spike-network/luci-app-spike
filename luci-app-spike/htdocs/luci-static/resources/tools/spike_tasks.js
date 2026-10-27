@@ -53,5 +53,8 @@ return baseclass.extend({
 	persistProviderRefreshTasks,
 	rememberProviderRefresh: function (task) {
 		return persistProviderRefreshTasks([ ...providerRefreshTasks(), task ]);
+	},
+	forgetProviderRefresh: function (id) {
+		return persistProviderRefreshTasks(providerRefreshTasks().filter((ref) => ref.id !== id));
 	}
 });

@@ -685,6 +685,9 @@ msgstr ""
 msgid "Forget observation…"
 msgstr ""
 
+msgid "Forget task"
+msgstr ""
+
 msgid "Forget the unconfirmed start? This does not cancel or confirm any Core task."
 msgstr ""
 
