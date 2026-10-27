@@ -9,7 +9,7 @@ const completionOf = (state) =>
 
 // Without persistent storage, the reference is kept for this page only and
 // Core's running task still blocks a second submission.
-function taskStorage(window) {
+function taskStorage() {
   try {
     window.localStorage.getItem("spike.luci.module-update");
     return {
@@ -29,7 +29,7 @@ function taskStorage(window) {
 
 return view.extend({
   load: function () {
-    this.updates = moduleUpdates.create(spike, taskStorage(window));
+    this.updates = moduleUpdates.create(spike, taskStorage());
     // The inventory is read after the task state, so a completion seen here is already reflected.
     return this.updates.check().then((state) => {
       this.completion = completionOf(state);
