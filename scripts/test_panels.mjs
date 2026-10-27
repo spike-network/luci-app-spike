@@ -86,6 +86,26 @@ namespace = 'mock-latest'; data = [panel('current')];
 // A concurrent panel's changed-runtime receipt retires every old in-flight result.
 hold = null; await page.refreshPanel('second'); release(); await stale;
 assert.equal(page.snapshot.panels[0].name, 'current'); assert.equal(page.pending.size, 0);
+{
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, timers = new Map(); let next = 0;
+  globalThis.setTimeout = callback => { timers.set(++next, callback); return next; };
+  globalThis.clearTimeout = id => timers.delete(id);
+  const fire = async () => {
+    const [id, callback] = timers.entries().next().value; timers.delete(id); callback();
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+  const running = { ...panel('mock / name', 'mock-script'), content: 'Mock running', refreshing: true };
+  try {
+    data = [running]; await page.loadPanels(); assert.equal(timers.size, 1, 'a background refresh schedules a re-read');
+    data = [{ ...running, content: 'Mock settled', refreshing: false }]; await fire();
+    assert.equal(page.snapshot.panels[0].content, 'Mock settled'); assert.equal(timers.size, 0, 'a settled list stops re-reading');
+    data = [running]; await page.loadPanels(); page.polls = 30; page.poll();
+    assert.equal(timers.size, 0, 're-reads are bounded');
+    await page.loadPanels(); assert.equal(timers.size, 1, 'a manual reload restarts the budget');
+    page.root.isConnected = false; requests.length = 0; await fire();
+    assert.equal(requests.length, 0, 'a detached page stops re-reading'); page.root.isConnected = true;
+  } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+}
 data = []; await page.loadPanels(); assert.ok(nodes(page.cards).some(node => node.children[0] === 'No panels configured'));
 const acl = JSON.parse(read('root/usr/share/rpcd/acl.d/luci-app-spike.json'))['luci-app-spike'];
 assert.ok(acl.read.ubus['luci.spike'].includes('panels'));

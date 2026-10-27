@@ -10,7 +10,7 @@ return view.extend({
 	render: function (data) {
 		this.snapshot = data?.ok && Array.isArray(data.panels) ? data : null;
 		this.error = !this.snapshot;
-		this.pending = new Set(); this.errors = new Set(); this.generation = 0;
+		this.pending = new Set(); this.errors = new Set(); this.generation = 0; this.polls = 0; this.timer = null;
 		this.cards = E('div');
 		this.reloadButton = E('button', { 'class': 'btn', 'click': () => this.loadPanels() }, _('Reload panel list'));
 		const box = E('div', { 'class': 'cbi-map' }, [
@@ -18,7 +18,19 @@ return view.extend({
 				_('Read-only information from the active profile. Refresh runs only the selected panel script.')),
 			this.reloadButton, this.cards
 		]);
-		spike.decorate(box, _('Panels')); this.renderCards(); return box;
+		this.root = box;
+		spike.decorate(box, _('Panels')); this.renderCards(); this.poll(); return box;
+	},
+
+	// Core runs a panel script in the background; re-read the list until it settles.
+	poll: function () {
+		clearTimeout(this.timer); this.timer = null;
+		if (this.root.isConnected === false || this.polls >= 30 || !this.snapshot?.panels.some(panel => panel.refreshing)) return;
+		this.timer = setTimeout(() => {
+			this.timer = null;
+			if (this.root.isConnected === false) return;
+			this.polls++; void this.loadPanels(false, true);
+		}, 2000);
 	},
 
 	renderCards: function () {
@@ -51,10 +63,11 @@ return view.extend({
 		this.cards.replaceChildren(...rows);
 	},
 
-	loadPanels: async function (force) {
+	loadPanels: async function (force, quiet) {
 		if (!force && (this.loading || this.pending.size)) return;
 		const generation = ++this.generation;
-		this.loading = true; this.error = false; this.pending.clear(); this.renderCards();
+		this.error = false;
+		if (!quiet) { this.polls = 0; this.loading = true; this.pending.clear(); this.renderCards(); }
 		try {
 			const result = await spike.panels();
 			if (generation !== this.generation) return;
@@ -63,7 +76,7 @@ return view.extend({
 		} catch {
 			if (generation === this.generation) this.error = true;
 		} finally {
-			if (generation === this.generation) { this.loading = false; this.renderCards(); }
+			if (generation === this.generation) { this.loading = false; this.renderCards(); this.poll(); }
 		}
 	},
 
@@ -84,7 +97,7 @@ return view.extend({
 		} catch {
 			if (generation === this.generation) this.errors.add(name);
 		} finally {
-			if (generation === this.generation) { this.pending.delete(name); this.renderCards(); }
+			if (generation === this.generation) { this.pending.delete(name); this.renderCards(); this.poll(); }
 		}
 	},
 
