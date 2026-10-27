@@ -3,6 +3,9 @@
 
 const STORAGE_KEY = "spike.luci.module-update";
 const active = (phase) => ["submitting", "running", "unknown"].includes(phase);
+// An unreadable stored reference names no task, so it is treated as an
+// unconfirmed operation that can be forgotten once no task is running.
+const unreadable = () => ({ id: "", namespace: null, phase: "unknown" });
 const messages = {
   query: _("Unable to check module updates. Retry the status query."),
   unknown: _("Module update result is unconfirmed. Check again before submitting changes."),
@@ -27,13 +30,23 @@ class ModuleUpdates {
     this.error = "";
     this.queryFailed = true;
     this.canDismiss = false;
+    this.otherRunning = false;
     this.submitting = false;
   }
 
   read() {
-    const raw = this.storage.getItem(STORAGE_KEY);
+    let raw, value;
+    try {
+      raw = this.storage.getItem(STORAGE_KEY);
+    } catch {
+      throw new Error(messages.storage);
+    }
     if (!raw) return null;
-    const value = JSON.parse(raw);
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return unreadable();
+    }
     if (
       !value ||
       typeof value.id !== "string" ||
@@ -41,7 +54,7 @@ class ModuleUpdates {
       !(value.namespace === null || typeof value.namespace === "string") ||
       !["submitting", "running", "unknown", "succeeded", "failed"].includes(value.phase)
     )
-      throw new Error(messages.storage);
+      return unreadable();
     return { id: value.id, namespace: value.namespace, phase: value.phase };
   }
 
@@ -57,7 +70,10 @@ class ModuleUpdates {
       id: this.ref?.id || null,
       phase: this.ref?.phase || null,
       error: this.error,
-      locked: this.submitting || this.queryFailed || active(this.ref?.phase),
+      locked:
+        this.submitting || this.queryFailed || this.otherRunning || active(this.ref?.phase),
+      busy: this.otherRunning,
+      queryFailed: this.queryFailed,
       canDismiss: this.canDismiss,
     };
   }
@@ -86,6 +102,7 @@ class ModuleUpdates {
   async observe() {
     this.canDismiss = false;
     this.queryFailed = false;
+    this.otherRunning = false;
     this.error = "";
     try {
       this.ref = this.read();
@@ -118,11 +135,15 @@ class ModuleUpdates {
         this.write({ ...this.ref, phase: "unknown" });
         this.error = messages.unknown;
         this.canDismiss = !running;
-      } else if (running || matched) {
-        this.accept(running || matched, list.task_namespace);
+      } else if (matched && (active(this.ref.phase) || !running)) {
+        // Report this reference's own completion before observing another task.
+        this.accept(matched, list.task_namespace);
+        this.otherRunning = !!running && running !== matched;
+      } else if (running) {
+        this.accept(running, list.task_namespace);
       } else if (this.ref?.phase === "failed") this.error = messages.failed;
-    } catch {
-      this.error = messages.query;
+    } catch (error) {
+      this.error = error?.message === messages.storage ? messages.storage : messages.query;
       this.queryFailed = true;
     }
     return this.state();

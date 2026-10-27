@@ -157,8 +157,57 @@ test("storage failure or corrupt references prevent submission", async () => {
   assert.equal((await manager.start({ "mock-module": true })).locked, true);
   assert.equal(f.context.posts, 0);
   f.entries.set("spike.luci.module-update", "invalid JSON");
-  assert.equal((await f.create().start({ "mock-module": true })).locked, true);
+  const corrupt = f.create();
+  assert.equal((await corrupt.start({ "mock-module": true })).locked, true);
   assert.equal(f.context.posts, 0);
+  const unknown = await corrupt.check();
+  assert.equal(unknown.phase, "unknown");
+  assert.equal(unknown.canDismiss, true);
+  assert.equal(unknown.queryFailed, false, "an unconfirmed reference is not a failed status query");
+  assert.equal((await corrupt.dismissUnknown()).locked, false);
+  assert.equal(f.entries.has("spike.luci.module-update"), false);
+  assert.equal((await corrupt.start({ "mock-module": true })).phase, "running");
+  assert.equal(f.context.posts, 1);
+});
+
+test("unreadable storage reports a storage error until a later check succeeds", async () => {
+  const f = fixture();
+  let denied = true;
+  const manager = factory.create(f.api, {
+    ...f.storage,
+    getItem(key) {
+      if (denied) throw new Error("mock storage denied");
+      return f.storage.getItem(key);
+    },
+  });
+  const failed = await manager.check();
+  assert.match(failed.error, /storage/);
+  assert.equal(failed.queryFailed, true);
+  denied = false;
+  assert.equal((await manager.check()).locked, false);
+});
+
+test("a task's own completion is reported before observing another running task", async () => {
+  const f = fixture();
+  const manager = f.create();
+  const started = await manager.start({ "mock-module": true });
+  f.context.tasks[0].status = "succeeded";
+  f.context.tasks.push({
+    schema_version: 1,
+    id: "mock-other",
+    task_namespace: "mock-runtime",
+    status: "running",
+  });
+  const own = await manager.check();
+  assert.equal(own.id, started.id);
+  assert.equal(own.phase, "succeeded");
+  assert.equal(own.locked, true);
+  assert.equal(own.busy, true);
+  const other = await manager.check();
+  assert.equal(other.id, "mock-other");
+  assert.equal(other.busy, false);
+  f.context.tasks[1].status = "succeeded";
+  assert.equal((await manager.check()).locked, false);
 });
 
 test("pending submission is not reclassified or submitted twice", async () => {

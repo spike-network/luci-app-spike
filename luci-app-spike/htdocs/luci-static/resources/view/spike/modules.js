@@ -4,17 +4,37 @@
 "require tools.spike as spike";
 "require tools.spike_module_updates as moduleUpdates";
 
-return view.extend({
-  load: function () {
-    this.updates = moduleUpdates.create(spike, {
+const completionOf = (state) =>
+  ["succeeded", "failed"].includes(state.phase) ? state.id + ":" + state.phase : null;
+
+// Without persistent storage, the reference is kept for this page only and
+// Core's running task still blocks a second submission.
+function taskStorage(window) {
+  try {
+    window.localStorage.getItem("spike.luci.module-update");
+    return {
       getItem: (key) => window.localStorage.getItem(key),
       setItem: (key, value) => window.localStorage.setItem(key, value),
       removeItem: (key) => window.localStorage.removeItem(key),
+    };
+  } catch {
+    const entries = new Map();
+    return {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => entries.set(key, value),
+      removeItem: (key) => entries.delete(key),
+    };
+  }
+}
+
+return view.extend({
+  load: function () {
+    this.updates = moduleUpdates.create(spike, taskStorage(window));
+    // The inventory is read after the task state, so a completion seen here is already reflected.
+    return this.updates.check().then((state) => {
+      this.completion = completionOf(state);
+      return spike.modules().catch(() => ({ error: _("Request failed") }));
     });
-    return Promise.all([
-      spike.modules().catch(() => ({ error: _("Request failed") })),
-      this.updates.check(),
-    ]).then(([inventory]) => inventory);
   },
 
   render: function (data) {
@@ -102,6 +122,7 @@ return view.extend({
     if (
       (state.phase !== "running" &&
         state.phase !== "submitting" &&
+        !state.busy &&
         !(state.phase === "unknown" && !state.canDismiss)) ||
       this.queryFailures >= 3
     )
@@ -115,10 +136,8 @@ return view.extend({
   observeTask: function (manual) {
     if (manual !== false) this.queryFailures = 0;
     return this.updates.check().then(async (state) => {
-      this.queryFailures = state.error ? (this.queryFailures || 0) + 1 : 0;
-      const completion = ["succeeded", "failed"].includes(state.phase)
-        ? state.id + ":" + state.phase
-        : null;
+      this.queryFailures = state.queryFailed ? (this.queryFailures || 0) + 1 : 0;
+      const completion = completionOf(state);
       if (completion && completion !== this.completion) {
         this.completion = completion;
         await this.reloadModules();
