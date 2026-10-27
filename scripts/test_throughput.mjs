@@ -19,6 +19,18 @@ const callApi = (method, path, body, includeStatus, expected) => {
 };
 const runtime = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn {observed_api_request,throughput_task_id};')(
   callApi, value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
+{
+  let after = null;
+  const observed = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn observed_api_request;')(
+    (method, path) => path === '/spike/events?limit=1' ? after() : { ok: true, id: 7, http_status: 202 },
+    value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
+  let reads = 0; after = () => (++reads === 1 ? { event_namespace: 'mock-runtime' } : { ok: false, error: 'mock timeout' });
+  const accepted = observed('POST', '/spike/throughput-tests', {}, 'mock-runtime');
+  assert.equal(accepted.http_status, 202, 'a failed follow-up read does not turn an accepted start into a rejection');
+  assert.equal(accepted.event_namespace, 'mock-runtime');
+  reads = 0; after = () => (++reads === 1 ? { event_namespace: 'mock-runtime' } : { event_namespace: 'mock-next' });
+  assert.equal(observed('POST', '/spike/throughput-tests', {}, 'mock-runtime').http_status, 412);
+}
 const handlers = {};
 for (const name of ['throughput_tasks', 'throughput_start', 'throughput_task', 'throughput_cancel']) {
   const block = source.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0];

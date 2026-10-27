@@ -209,10 +209,10 @@ function panel_request(method, path, body, namespace) {
 	if (!expected || before.event_namespace != expected)
 		return { ok: false, code: 'runtime_changed' };
 	const result = call_api(method, path, body, false, expected);
-	const after = call_api('GET', '/spike/events?limit=1', null, false, expected);
-	if (expected != after.event_namespace)
+	const after = call_api('GET', '/spike/events?limit=1');
+	if (runtime_replaced(after, expected))
 		return { ok: false, code: 'runtime_changed' };
-	result.event_namespace = after.event_namespace;
+	result.event_namespace = expected;
 	return result;
 }
 
@@ -222,11 +222,18 @@ function observed_api_request(method, path, body, namespace) {
 	if (!expected || before.event_namespace != expected)
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	const result = call_api(method, path, body, true, expected);
-	const after = call_api('GET', '/spike/events?limit=1', null, false, expected);
-	if (after.event_namespace != expected)
+	const after = call_api('GET', '/spike/events?limit=1');
+	if (runtime_replaced(after, expected))
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	result.event_namespace = expected;
 	return result;
+}
+
+// The request carries the namespace, so a stale runtime rejects it itself.
+// Only a readable, different namespace proves the runtime was replaced; a
+// failed follow-up read leaves the request's own result authoritative.
+function runtime_replaced(after, expected) {
+	return after.event_namespace != null && after.event_namespace != expected;
 }
 
 function throughput_task_id(id) {
