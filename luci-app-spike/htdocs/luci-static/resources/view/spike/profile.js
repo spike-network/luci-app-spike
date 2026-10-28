@@ -222,11 +222,23 @@ return view.extend({
 			const select = body.querySelector('#spike-profile-select');
 			textarea.addEventListener('input', () => this.updateEditorState());
 			select.addEventListener('change', (ev) => {
-				if (this.editorDirty && !window.confirm(_('Discard the unsaved draft and load another file?'))) {
+				const name = ev.target.value;
+				if (this.editorDirty) {
 					ev.target.value = this.editorName;
+					ui.showModal(_('Discard draft'), [
+						E('p', _('Discard the unsaved draft and load another file?')),
+						E('div', { 'class': 'right' }, [
+							E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+							E('button', { 'class': 'btn cbi-button-negative', 'click': () => {
+								ui.hideModal();
+								select.value = name;
+								return this.loadEditor(name);
+							} }, _('Discard draft'))
+						])
+					]);
 					return;
 				}
-				this.loadEditor(ev.target.value);
+				this.loadEditor(name);
 			});
 			if (this.beforeUnloadHandler)
 				window.removeEventListener('beforeunload', this.beforeUnloadHandler);

@@ -283,12 +283,21 @@ return view.extend({
 	},
 
 	handleKill: function (id) {
-		return spike.connectionKill(id).then((result) => {
-			const err = spike.errorText(result);
-			if (err)
-				return ui.addNotification(null, E('p', err), 'danger');
-			return this.refreshConnections();
-		});
+		ui.showModal(_('Kill connection'), [
+			E('p', _('Kill connection %s?').format(id)),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				E('button', { 'class': 'btn cbi-button-negative', 'click': () => {
+					ui.hideModal();
+					return spike.connectionKill(id).then((result) => {
+						const err = spike.errorText(result);
+						if (err)
+							return ui.addNotification(null, E('p', err), 'danger');
+						return this.refreshConnections();
+					});
+				} }, _('Kill connection'))
+			])
+		]);
 	},
 
 	handleSaveApply: null,

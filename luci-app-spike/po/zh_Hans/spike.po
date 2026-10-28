@@ -492,6 +492,9 @@ msgstr "关闭透明接管和局域网网关准入，保留显式代理监听。
 msgid "Disabled"
 msgstr "已停用"
 
+msgid "Discard draft"
+msgstr "放弃草稿"
+
 msgid "Discard the unsaved draft and load another file?"
 msgstr "放弃未保存的草稿并加载其他文件吗？"
 
@@ -862,6 +865,13 @@ msgstr "关键字"
 
 msgid "Kill"
 msgstr "断开"
+
+msgid "Kill connection"
+msgstr "终止连接"
+
+#, javascript-format
+msgid "Kill connection %s?"
+msgstr "终止连接 %s？"
 
 #, javascript-format
 msgid "Kill connection %s"

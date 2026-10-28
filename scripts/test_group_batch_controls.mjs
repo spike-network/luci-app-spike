@@ -275,7 +275,7 @@ try {
   find("spike-batch-forget").attrs.click();
   assert.ok(page.batch.running, "opening confirmation does not release the operation lock");
   const confirm = descendants(modal).find(
-    (node) => node.tag === "button" && node.className.includes("cbi-button-action"),
+    (node) => node.tag === "button" && node.className.includes("cbi-button-negative"),
   );
   confirm.attrs.click();
   assert.equal(page.batch.ready, false);

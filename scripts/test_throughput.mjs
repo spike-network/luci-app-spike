@@ -97,7 +97,10 @@ try {
   descendants({ children: dialog.body }).find(item => item.tag === 'button' && item.children[0] === 'Cancel').attrs.click();
   assert.ok(page.transfer.task, 'cancelling the confirmation preserves the observation');
   stop.attrs.click(); const confirm = dialogs.pop();
-  descendants({ children: confirm.body }).find(item => item.tag === 'button' && item.children[0] === 'Continue').attrs.click();
+  assert.equal(confirm.title, 'Stop observing');
+  const accept = descendants({ children: confirm.body }).find(item => item.tag === 'button' && item.children[0] === 'Stop observing');
+  assert.match(accept.attrs.class, /cbi-button-negative/);
+  accept.attrs.click();
   assert.equal(page.transfer.task, null); assert.deepEqual(effects, ['start', 'cancel']);
 
   page.direction.value = 'download'; await page.startButton.attrs.click(); failing = true;

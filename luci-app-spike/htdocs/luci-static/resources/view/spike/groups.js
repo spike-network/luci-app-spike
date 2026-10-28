@@ -1021,14 +1021,14 @@ return view.extend({
             disabled: state.starting || state.reading || state.cancelling,
             type: "button",
             click: () =>
-              ui.showModal(_("Confirm"), [
+              ui.showModal(_("Stop observing"), [
                 E("p", _("Stop observing this batch? An accepted test may continue in Core.")),
                 E("div", { class: "right" }, [
                   E("button", { class: "btn", click: () => ui.hideModal() }, _("Cancel")),
                   E(
                     "button",
                     {
-                      class: "btn cbi-button-action",
+                      class: "btn cbi-button-negative",
                       click: () => {
                         ui.hideModal();
                         state.forget();

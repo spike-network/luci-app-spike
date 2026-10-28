@@ -72,10 +72,10 @@ return view.extend({
 		spike.decorate(root, _('Diagnostics')); this.renderTransfer(); void session.load(); return root;
 	},
 
-	confirm: function (message, action) {
-		ui.showModal(_('Confirm'), [E('p', message), E('div', { 'class': 'right' }, [
+	confirm: function (title, message, action) {
+		ui.showModal(title, [E('p', message), E('div', { 'class': 'right' }, [
 			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
-			E('button', { 'class': 'btn cbi-button-action', 'click': () => { ui.hideModal(); action(); } }, _('Continue'))
+			E('button', { 'class': 'btn cbi-button-negative', 'click': () => { ui.hideModal(); action(); } }, title)
 		])]);
 	},
 
@@ -89,6 +89,7 @@ return view.extend({
 		if (transfer.starting) rows.push(E('p', { 'role': 'status' }, transfer.cancelRequested ? _('Cancellation will be sent when the task starts.') : _('Starting throughput test…')));
 		if (transfer.error || transfer.uncertain) rows.push(E('p', { 'role': 'alert' }, errorText(transfer.error || 'Start result is unconfirmed. Check recent tasks before starting again.')));
 		if (transfer.uncertain) rows.push(E('button', { 'class': 'btn', 'click': () => this.confirm(
+			_('Forget unconfirmed start'),
 			_('Forget the unconfirmed start? This does not cancel or confirm any Core task.'), () => transfer.dismissUnconfirmed()) }, _('Forget unconfirmed start')));
 		if (transfer.task) {
 			const task = transfer.task;
@@ -98,6 +99,7 @@ return view.extend({
 			if (task.cancel_requested && ['queued', 'running'].includes(task.status)) rows.push(E('p', { 'role': 'status' }, _('Cancellation requested')));
 			rows.push(E('button', { 'class': 'btn', 'disabled': transfer.polling || transfer.starting || transfer.cancelling, 'click': () => transfer.check() }, _('Check task status')),
 				E('button', { 'class': 'btn', 'disabled': transfer.starting || transfer.cancelling, 'click': () => this.confirm(
+					_('Stop observing'),
 					_('Stop observing this task? It may continue in Core.'), () => transfer.stopObserving()) }, _('Stop observing')));
 		}
 		if (transfer.reading) rows.push(E('p', { 'role': 'status' }, _('Reading throughput tasks…')));
