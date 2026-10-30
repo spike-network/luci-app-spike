@@ -15,17 +15,18 @@ PO = PACKAGE / "po/zh_Hans/spike.po"
 
 def catalog(text):
     entries = {}
-    entry = {"msgid": "", "msgstr": ""}
+    entry = {"msgid": "", "msgstr": "", "msgctxt": ""}
     field = None
     for line in (text + "\n\n").splitlines():
         if not line.strip():
             if entry["msgid"]:
-                if entry["msgid"] in entries:
+                key = (entry["msgctxt"], entry["msgid"]) if entry["msgctxt"] else entry["msgid"]
+                if key in entries:
                     raise ValueError("Duplicate translation: " + entry["msgid"])
-                entries[entry["msgid"]] = entry["msgstr"]
-            entry = {"msgid": "", "msgstr": ""}
+                entries[key] = entry["msgstr"]
+            entry = {"msgid": "", "msgstr": "", "msgctxt": ""}
             field = None
-        elif line.startswith(("msgid ", "msgstr ")):
+        elif line.startswith(("msgid ", "msgstr ", "msgctxt ")):
             field, value = line.split(" ", 1)
             entry[field] = ast.literal_eval(value)
         elif line.startswith('"') and field:
@@ -41,7 +42,7 @@ def extract():
     titles += sorted({node["description"] for node in acl.values() if "description" in node})
     source = "\n".join("_(%s);" % json.dumps(title) for title in titles)
     output = subprocess.check_output([
-        "xgettext", "--language=JavaScript", "--from-code=UTF-8", "--keyword=_",
+        "xgettext", "--language=JavaScript", "--from-code=UTF-8", "--keyword=_:1", "--keyword=_:1,2c",
         "--no-location", "--no-wrap", "--sort-output", "-o", "-",
         *files, "-",
     ], input=source, text=True, cwd=ROOT)
@@ -65,7 +66,7 @@ def main():
     translations = catalog(po_text)
     missing = [key for key in catalog(extracted) if not translations.get(key)]
     if missing:
-        raise SystemExit("Missing Chinese translations (%d):\n%s" % (len(missing), "\n".join(missing)))
+        raise SystemExit("Missing Chinese translations (%d):\n%s" % (len(missing), "\n".join(map(str, missing))))
     with tempfile.TemporaryDirectory(prefix="spike-i18n-") as directory:
         subprocess.run(["msgfmt", "--check", "--check-format", "-o", str(Path(directory) / "spike.mo"), str(PO)], check=True)
     print("i18n: %d source messages translated" % len(catalog(extracted)))

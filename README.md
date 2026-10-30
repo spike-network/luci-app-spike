@@ -484,6 +484,10 @@ ACL 获得了通配权限、文件读取或 UCI 访问，单个 ACL 无法撤销
 修改 LuCI 文案后，运行 `python3 scripts/i18n.py --update`，补齐
 `luci-app-spike/po/zh_Hans/spike.po`，再运行 `python3 scripts/i18n.py`。
 检查会核对源码和菜单词条、中文覆盖及格式占位符；不翻译运行日志或配置原文。
+动态状态按协议值本地化，原始诊断响应仍保留在“技术详情”，导出不变。
+易与其它 LuCI 应用冲突的短词使用 `spike` 翻译上下文。
+`upload.sh` 会在连接设备前用 `po2lmo` 编译并上传中文语言包；开发机需安装该工具，
+或通过 `PO2LMO=/path/to/po2lmo` 指定 SDK 中的编译器，编译失败时不上传文件。
 
 ## 许可
 

@@ -20,8 +20,8 @@ function preflightFacts(value) {
 		.filter(([ key, item ]) => key !== 'ok' && key !== 'error' && ['string', 'number', 'boolean'].includes(typeof item))
 		.slice(0, 4)
 		.map(([ key, item ]) => E('li', [
-			E('span', key.replace(/_/g, ' ')),
-			E('strong', String(item))
+			E('span', spike.fieldLabel(key)),
+			E('strong', typeof item === 'boolean' ? (item ? _('Yes') : _('No', 'spike')) : ['mode', 'status'].includes(key) ? spike.stateLabel(item) : String(item))
 		]));
 }
 
@@ -34,7 +34,7 @@ function preflightStep(title, value, state) {
 			E('h4', title),
 			E('span', missing ? _('Not run') : ok ? _('Passed') : _('Needs attention'))
 		]),
-		value?.error ? E('p', value.error) : '',
+		value?.error ? E('p', spike.messageText(value.error)) : '',
 		facts.length ? E('ul', facts) : E('p', missing ? _('This step was not reached.') : _('No additional summary was reported.'))
 	]);
 }
@@ -62,7 +62,7 @@ function renderPreflight(report) {
 			E('strong', ok ? _('Preflight passed') : _('Preflight needs attention')),
 			E('p', ok
 				? _('The staged gateway configuration is ready to apply.')
-				: (report?.error || _('Review the failed or incomplete step before applying.')))
+				: spike.messageText(report?.error, _('Review the failed or incomplete step before applying.')))
 		]),
 		E('div', { 'class': 'spike-preflight-grid' }, [
 			preflightStep(_('Profile validation'), report?.check, preflightState('check', report)),
@@ -197,7 +197,7 @@ return view.extend({
 				E('div', { 'class': 'spike-signal-rack' }, [
 					spike.signal(gateway.running ? _('Running') : _('Stopped'), _('Runtime'), gateway.running ? 'is-good' : ''),
 					spike.signal(gateway.guard_ready ? _('Ready') : _('Inactive'), _('Gateway guard'), gateway.guard_ready ? 'is-good' : ''),
-					spike.signal(gateway.ipv4_forwarding ? _('Enabled') : _('Disabled'), _('IPv4 forwarding'), gateway.ipv4_forwarding ? 'is-good' : 'is-warn')
+					spike.signal(gateway.ipv4_forwarding ? _('Enabled') : _('Disabled', 'spike'), _('IPv4 forwarding'), gateway.ipv4_forwarding ? 'is-good' : 'is-warn')
 				]),
 				E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 					E('button', {

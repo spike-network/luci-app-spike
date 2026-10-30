@@ -75,12 +75,12 @@ function renderDns(result) {
   return E("div", { class: "spike-diagnostic-result" }, [
     E("h4", "%s %s".format(result.name || "", result.qtype || "")),
     table(
-      [_("Mode"), _("Source"), _("Cached"), _("Addresses")],
+      [_("Mode"), _("Source", 'spike'), _("Cached"), _("Addresses")],
       [
         [
-          result.mode,
-          result.source,
-          result.cached ? _("Yes") : _("No"),
+          spike.stateLabel(result.mode),
+          spike.stateLabel(result.source),
+          result.cached ? _("Yes") : _("No", 'spike'),
           (result.addresses || []).join(", "),
         ],
       ],
@@ -89,8 +89,8 @@ function renderDns(result) {
       ? table(
           [_("DNS stage"), _("Status"), _("Latency")],
           result.steps.map((step) => [
-            step.stage,
-            step.status,
+            spike.stateLabel(step.stage),
+            spike.stateLabel(step.status),
             "%d ms".format(step.latency_ms || 0),
           ]),
         )
@@ -113,12 +113,13 @@ function renderDoctor(result) {
       [_("Check"), _("Category"), _("Status"), _("Summary"), _("Remediation")],
       result.checks.map((check) => [
         check.id,
-        check.category,
-        check.status,
-        check.summary,
-        (check.remediation || []).join(" · "),
+        spike.stateLabel(check.category),
+        spike.stateLabel(check.status),
+        spike.messageText(check.summary, spike.stateLabel(check.status)),
+        check.status === 'pass' ? '—' : _('Review the technical details and check host prerequisites.', 'spike'),
       ]),
     ),
+    E('details', [E('summary', _('Technical details')), pre(result)]),
   ]);
 }
 
@@ -139,14 +140,14 @@ function renderReload(result) {
     ]),
   ];
   return E("div", { class: "spike-diagnostic-result" }, [
-    E("h4", _("Reload classification: %s").format(result.classification)),
+    E("h4", _("Reload classification: %s").format(spike.stateLabel(result.classification))),
     changes.length
       ? table([_("Field"), _("Before"), _("After"), _("Action")], changes)
       : E("p", _("No effective runtime changes.")),
     (result.errors || []).length
       ? table(
           [_("Code"), _("Error")],
-          result.errors.map((error) => [error.code, error.message]),
+          result.errors.map((error) => [error.code, spike.messageText(error.message)]),
         )
       : "",
   ]);
@@ -155,7 +156,7 @@ function renderReload(result) {
 return view.extend({
   render: function () {
     const box = E("div", { class: "cbi-map spike-diagnostics" }, [
-      E("h2", _("Diagnostics")),
+      E("h2", _("Diagnostics", 'spike')),
       E(
         "div",
         { class: "cbi-map-descr" },

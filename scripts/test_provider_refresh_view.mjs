@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
@@ -113,6 +114,7 @@ const inventory = { providers: [
 ] };
 const starts = [], forgotten = [];
 const core = {
+  ...presentation,
   pageHeader: () => element('header', {}), decorate() {}, errorText: () => '',
   providers: async () => inventory,
   providerRefreshStart: async id => {

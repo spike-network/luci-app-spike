@@ -27,7 +27,7 @@ function stateLabel(state) {
 	if (state === 'missing') return _('Missing');
 	if (state === 'fresh') return _('Fresh');
 	if (state === 'stale') return _('Stale');
-	if (state === 'unmanaged') return _('Unmanaged');
+	if (state === 'unmanaged') return _('Unmanaged', 'spike');
 	if (state === 'refreshing') return _('Updating…');
 	if (state === 'queued') return _('Waiting…');
 	if (state === 'refresh_succeeded') return _('Updated');
@@ -65,7 +65,7 @@ function taskSummary(task) {
 			: _('Provider refresh failed.');
 	if (task.status === 'succeeded')
 		return _('All resources updated.');
-	return task.status || '—';
+	return spike.stateLabel(task.status);
 }
 
 function refreshTaskProgressLabel(progress) {
@@ -161,7 +161,7 @@ return view.extend({
 			E('td', { 'class': 'td', 'data-title': _('Freshness') }, stateLabel(providerFreshness(provider))),
 			E('td', { 'class': 'td', 'data-title': _('Activity') }, statePill(activity)),
 			E('td', { 'class': 'td', 'data-title': _('Last updated') }, provider.last_updated_unix ? new Date(provider.last_updated_unix * 1000).toLocaleString() : '—'),
-			E('td', { 'class': 'td spike-provider-source', 'data-title': _('Source') }, [
+			E('td', { 'class': 'td spike-provider-source', 'data-title': _('Source', 'spike') }, [
 				E('span', { 'class': 'spike-provider-source-path', 'title': provider.source || '' }, provider.source || '—'),
 				refreshError ? E('span', {
 					'class': 'spike-provider-error',
@@ -179,7 +179,7 @@ return view.extend({
 			E('h3', _('Provider inventory')),
 			this.inventoryError ? E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed')) : '',
 			providers.length
-				? table([ _('ID'), _('Type'), _('Availability'), _('Freshness'), _('Activity'), _('Last updated'), _('Source'), _('Action') ], rows)
+				? table([ _('ID'), _('Type'), _('Availability'), _('Freshness'), _('Activity'), _('Last updated'), _('Source', 'spike'), _('Action') ], rows)
 				: this.inventoryError ? '' : E('p', _('No external providers.'))
 		);
 	},
@@ -191,7 +191,7 @@ return view.extend({
 		const rows = tasks.map((task, index) => E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
 			E('td', { 'class': 'td', 'data-title': _('Target') }, task.provider_id || _('All providers')),
-			E('td', { 'class': 'td', 'data-title': _('Status') }, this.taskIssues?.has(task.id) ? _('Result unconfirmed') : task.status || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Status') }, this.taskIssues?.has(task.id) ? _('Result unconfirmed') : spike.stateLabel(task.status)),
 			E('td', {
 				'class': 'td spike-provider-task-summary',
 				'data-title': _('Result'),

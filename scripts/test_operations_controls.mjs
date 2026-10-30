@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -9,7 +10,7 @@ String.prototype.format ??= function (...values) {
 const E = (tag, attrs, children) => ({ tag, attrs, children, appendChild() {} });
 const page = new Function('view', 'poll', 'spike', 'E', '_', 'L', source)(
   { extend: (methods) => methods }, { add() {} },
-  { pageHeader() {}, signal() {}, decorate() {} }, E, (s) => s,
+  { ...presentation, pageHeader() {}, signal() {}, decorate() {} }, E, (s) => s,
   { url: (path) => path, bind: (fn, self) => fn.bind(self) },
 );
 for (const state of [

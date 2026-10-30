@@ -47,7 +47,7 @@ return view.extend({
 		this.reloadButton = E('button', { 'class': 'btn', 'click': () => this.transfer.load() }, _('Reload recent tests'));
 		this.result = E('div', { 'aria-live': 'polite' }); this.history = E('div');
 		const root = E('div', { 'class': 'cbi-map' }, [
-			spike.pageHeader(_('Diagnostics'), _('Policy throughput test'),
+			spike.pageHeader(_('Diagnostics', 'spike'), _('Policy throughput test'),
 				_('Measure bounded transfer throughput using the configured Testing URL. Tests continue in Core when this page closes.')),
 			E('div', { 'class': 'spike-filter-bar' }, [
 				E('label', [_('Direction'), this.direction]), E('label', [_('Policy'), this.policy]), this.startButton, this.cancelButton
@@ -69,7 +69,7 @@ return view.extend({
 		});
 		this.transfer = session;
 		window.addEventListener('pagehide', () => session.dispose(), { once: true });
-		spike.decorate(root, _('Diagnostics')); this.renderTransfer(); void session.load(); return root;
+		spike.decorate(root, _('Diagnostics', 'spike')); this.renderTransfer(); void session.load(); return root;
 	},
 
 	confirm: function (title, message, action) {

@@ -80,6 +80,18 @@ STAGE="$(mktemp -d)"
 cleanup() { rm -rf "$STAGE" "$SSH_WRAP"; }
 trap cleanup EXIT
 
+# Compile before any remote operation so stale or missing language packs cannot
+# leave the device with newer views and older translations.
+PO2LMO="${PO2LMO:-po2lmo}"
+if ! command -v "$PO2LMO" >/dev/null 2>&1; then
+	echo "error: install po2lmo or set PO2LMO to the LuCI catalog compiler" >&2
+	exit 1
+fi
+mkdir -p "$STAGE/usr/lib/lua/luci/i18n"
+"$PO2LMO" "$ROOT/luci-app-spike/po/zh_Hans/spike.po" "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
+test -s "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
+chmod 0644 "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
+
 mkdir -p \
 	"$STAGE/usr/bin" \
 	"$STAGE/usr/libexec" \

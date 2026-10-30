@@ -14,26 +14,26 @@ function cacheTable(entries) {
 		E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th' }, _('Domain')),
 			E('th', { 'class': 'th' }, _('Address')),
-			E('th', { 'class': 'th' }, _('Expires'))
+			E('th', { 'class': 'th' }, _('Expires', 'spike'))
 		]), ...rows
 	]) : E('p', _('DNS cache is empty.'));
 }
 
 function label(key) {
-	return String(key || '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+	return spike.fieldLabel(key);
 }
 
 function resultFacts(value, prefix, rows) {
 	if (!value || typeof value !== 'object')
 		return rows;
 	Object.entries(value).forEach(([ key, item ]) => {
-		if (key === 'ok' || key === 'raw')
+		if (key === 'ok' || key === 'raw' || key === 'error')
 			return;
 		const path = prefix ? '%s · %s'.format(prefix, label(key)) : label(key);
 		if (item != null && typeof item === 'object' && !Array.isArray(item))
 			resultFacts(item, path, rows);
 		else if (['string', 'number', 'boolean'].includes(typeof item))
-			rows.push([path, typeof item === 'boolean' ? (item ? _('Yes') : _('No')) : String(item)]);
+			rows.push([path, typeof item === 'boolean' ? (item ? _('Yes') : _('No', 'spike')) : (['mode', 'source', 'status'].includes(key) ? spike.stateLabel(item) : String(item))]);
 	});
 	return rows;
 }
@@ -44,7 +44,7 @@ function resultPanel(result) {
 	return E('div', { 'class': 'cbi-section spike-dns-result' }, [
 		E('div', { 'class': 'alert-message ' + (failed ? 'warning' : 'success') }, [
 			E('strong', failed ? _('DNS operation needs attention') : _('DNS operation completed')),
-			result?.error ? E('p', result.error) : ''
+			result?.error ? E('p', spike.messageText(result.error)) : ''
 		]),
 		facts.length ? E('table', { 'class': 'table spike-kv-table' }, facts.map(([ key, value ]) =>
 			E('tr', [E('td', key), E('td', value)]))) : '',

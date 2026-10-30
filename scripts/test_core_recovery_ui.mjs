@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -63,7 +64,7 @@ for (const recovery of [false, true]) {
         section() { return { option: () => ({ value() {} }) }; }
         async render() { return E("settings", {}); }
       } }, {}, { add() {} }, ui,
-      { pageHeader: () => "", signal: () => "", decorate() {},
+      { ...presentation, pageHeader: () => "", signal: () => "", decorate() {},
         coreRollback: async () => { submitted++; return { ok: true, operation_id: "100-1" }; } },
       { createTextNode: (value) => ({ text: value }) },
       { reload: () => reloaded++ }, E, (text) => text,

@@ -5,6 +5,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
 python3 "$ROOT/scripts/i18n.py"
+node "$ROOT/scripts/test_i18n.mjs"
 
 python3 "$ROOT/scripts/test_control_api_contract.py"
 echo "ok  Control API contract"

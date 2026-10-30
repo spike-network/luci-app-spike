@@ -50,7 +50,7 @@ function connectionDetails(row, live) {
 			step.stage ? ' (%s)'.format(step.stage) : '', step.manual ? ' · %s'.format(_('Pinned')) : '')).join('\n'));
 	const timeline = Array.isArray(row.timeline) ? row.timeline : [];
 	const phases = timeline.filter((event) => event.phase && Number.isFinite(event.duration_us) && event.duration_us >= 0);
-	const names = { rule_dns: _('Rule evaluation (including DNS)'), establish: _('Establishing outbound connection'), active: _('Active') };
+	const names = { rule_dns: _('Rule evaluation (including DNS)'), establish: _('Establishing outbound connection'), active: _('Active', 'spike') };
 	const established = timeline.slice().reverse().find((event) => event.phase === 'establish');
 	if (live && established && Number.isFinite(row.duration_ms) && !phases.some((event) => event.phase === 'active'))
 		phases.push({ phase: 'active', duration_us: Math.max(0, row.duration_ms * 1000 - established.elapsed_us) });
@@ -132,7 +132,7 @@ function renderTable(title, rows, killable) {
 			E('td', { 'class': 'td' }, row.policy || '—'),
 			E('td', { 'class': 'td' }, [
 				E('span', { 'class': 'spike-status-pill ' + (row.ok === false ? 'is-bad' : 'is-ok') },
-					row.ok === false ? _('Failed') : killable ? _('Live') : _('Finished')),
+					row.ok === false ? _('Failed') : killable ? _('Live', 'spike') : _('Finished')),
 				E('div', { 'class': 'spike-connection-meta' }, duration(row.duration_ms)),
 				row.error ? E('div', {}, row.error) : ''
 			]),
@@ -141,7 +141,7 @@ function renderTable(title, rows, killable) {
 					'class': 'btn cbi-button-negative',
 					'aria-label': _('Kill connection %s').format(row.id),
 					'click': ui.createHandlerFn(this, 'handleKill', row.id)
-				}, _('Kill'))
+				}, _('Kill', 'spike'))
 			] : [])
 		]));
 	});

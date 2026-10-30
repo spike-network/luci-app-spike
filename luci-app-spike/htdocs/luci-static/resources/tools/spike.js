@@ -102,6 +102,104 @@ const callClearLog = declareSpike('clear_log');
 
 let watchingTheme = false;
 
+// Only protocol-owned values are translated; names, scripts and raw records stay intact.
+function stateLabel(value) {
+	const labels = {
+		queued: _('Queued', 'spike'), pending: _('Pending', 'spike'), running: _('Running', 'spike'),
+		completed: _('Completed', 'spike'), succeeded: _('Succeeded', 'spike'), success: _('Succeeded', 'spike'),
+		failed: _('Failed', 'spike'), cancelled: _('Cancelled', 'spike'), canceled: _('Cancelled', 'spike'),
+		idle: _('Idle', 'spike'), ready: _('Ready', 'spike'), healthy: _('Healthy', 'spike'),
+		ok: _('OK', 'spike'), passed: _('Passed', 'spike'), warning: _('Warning', 'spike'), warn: _('Warning', 'spike'),
+		error: _('Error', 'spike'), info: _('Info', 'spike'), notify: _('Notify', 'spike'),
+		trace: _('Trace', 'spike'), debug: _('Debug', 'spike'), verbose: _('Verbose', 'spike'),
+		stopped: _('Stopped', 'spike'), starting: _('Starting', 'spike'), stopping: _('Stopping', 'spike'),
+		preparing: _('Preparing', 'spike'), validating: _('Validating', 'spike'), rendering: _('Rendering', 'spike'),
+		applying: _('Applying', 'spike'), reloading: _('Reloading', 'spike'), restarting: _('Restarting', 'spike'),
+		committing: _('Committing', 'spike'), rolling_back: _('Rolling back', 'spike'),
+		recovery_required: _('Recovery required', 'spike'), unavailable: _('Unavailable', 'spike'),
+		direct: _('Direct', 'spike'), global: _('Global', 'spike'), rule: _('Rule', 'spike'),
+		apply: _('Apply configuration', 'spike'), restart: _('Restart service', 'spike'),
+		start: _('Start', 'spike'), stop: _('Stop', 'spike'), reload: _('Reload', 'spike'),
+		none: _('None', 'spike'), unchanged: _('Unchanged', 'spike'), hot_applied: _('Hot applied', 'spike'),
+		restart_required: _('Restart required', 'spike'), invalid_candidate: _('Invalid candidate', 'spike'),
+		revision_exhausted: _('Revision exhausted', 'spike'), real: _('Real address', 'spike'),
+		'redir-host': _('Real address', 'spike'), 'fake-ip': _('Fake IP', 'spike'), fake: _('Fake IP', 'spike'),
+		system: _('System DNS', 'spike'), plain: _('Plain DNS', 'spike'), encrypted: _('Encrypted DNS', 'spike'),
+		cache: _('Cache', 'spike'), 'cache-stale': _('Stale cache', 'spike'),
+		'static-host': _('Host mapping', 'spike'), 'domain-server': _('Domain DNS server', 'spike'),
+		'etc-hosts': _('System hosts file', 'spike'), 'system-special': _('System hostname', 'spike'),
+		'failed-server': _('Fallback DNS server', 'spike'), literal: _('IP literal', 'spike'),
+		hit: _('Hit', 'spike'), miss: _('Miss', 'spike'), skipped: _('Skipped', 'spike'),
+		disabled: _('Disabled', 'spike'), unconfigured: _('Not configured', 'spike'),
+		'blocked-encrypted': _('Blocked by encrypted DNS policy', 'spike'),
+		'rule_dns': _('Rule evaluation (including DNS)', 'spike'), establish: _('Establishing outbound connection', 'spike'),
+		active: _('Active', 'spike'), runtime: _('Runtime', 'spike'), dns: _('DNS', 'spike'),
+		provider: _('Provider', 'spike'), group: _('Group', 'spike'), network: _('Network', 'spike'),
+		stable: _('Stable', 'spike'), prerelease: _('Prerelease', 'spike'), proxy: _('Proxy', 'spike'),
+		mirror: _('Mirror', 'spike'), degraded: _('Degraded', 'spike'), recover: _('Recover', 'spike'),
+		committed: _('Committed', 'spike'), interrupted: _('Interrupted', 'spike'),
+		recovering: _('Recovering', 'spike'), recovering_capture: _('Recovering capture', 'spike'),
+		recovery_failed: _('Recovery failed', 'spike'), rollback_failed: _('Rollback failed', 'spike'),
+		rolled_back: _('Rolled back', 'spike'), waiting_ready: _('Waiting for readiness', 'spike'),
+		checking_capture: _('Checking capture plan', 'spike'), checking_host: _('Checking host prerequisites', 'spike'),
+		finishing: _('Finishing', 'spike'), awaiting_input: _('Waiting for Profile content', 'spike'),
+		awaiting_uci: _('Waiting for settings commit', 'spike'), downloading: _('Downloading', 'spike'),
+		downloading_metadata: _('Downloading release metadata', 'spike'), downloading_manifest: _('Downloading release manifest', 'spike'),
+		downloading_core: _('Downloading Core', 'spike'), verifying_core: _('Verifying Core', 'spike'),
+		validating_core: _('Validating Core', 'spike'), stopping_for_preflight: _('Stopping for preflight', 'spike'),
+		previewing_reload: _('Previewing reload', 'spike'), syncing_subscriptions: _('Synchronizing subscriptions', 'spike'),
+		finalize_failed: _('Finalization failed', 'spike'), hot_reload: _('Hot reload', 'spike'),
+		pass: _('Passed', 'spike'), fail: _('Failed', 'spike'), outbound: _('Outbound', 'spike'),
+		device: _('Device', 'spike'), script: _('Script', 'spike'), log: _('Log', 'spike'),
+		platform: _('Platform', 'spike'), filesystem: _('Filesystem', 'spike'),
+		profile: _('Profile', 'spike'), port: _('Port', 'spike'), data: _('Data', 'spike'),
+		certificate: _('Certificate', 'spike'), api: _('Control API', 'spike'), linux: 'Linux',
+		'script-server': _('Script DNS server', 'spike'),
+		'uci-apply': _('Apply configuration', 'spike'), 'core-install': _('Install Core', 'spike'),
+		'core-rollback': _('Roll back Core', 'spike'), 'capture-recover': _('Recover capture', 'spike'),
+		'config-recover': _('Recover configuration', 'spike'), 'profile-recover': _('Recover Profile', 'spike'),
+		'profile-write': _('Save Profile', 'spike'), 'profile-delete': _('Delete Profile', 'spike'),
+		subscription: _('Update subscription', 'spike'), 'subscription-rollback': _('Roll back subscription', 'spike'),
+	};
+	if (value == null || value === '') return '—';
+	return Object.hasOwn(labels, String(value).toLowerCase()) ? labels[String(value).toLowerCase()] : _('Unknown', 'spike');
+}
+
+function fieldLabel(value) {
+	const labels = {
+		mode: _('Mode', 'spike'), source: _('Source', 'spike'), name: _('Name', 'spike'),
+		server: _('Server', 'spike'), delay_ms: _('Delay (ms)', 'spike'), delay_us: _('Delay (µs)', 'spike'),
+		latency_ms: _('Latency (ms)', 'spike'), elapsed_ms: _('Elapsed (ms)', 'spike'),
+		cached: _('Cached', 'spike'), addresses: _('Addresses', 'spike'),
+		count: _('Count', 'spike'), removed: _('Removed', 'spike'), removed_count: _('Removed', 'spike'),
+		cache_entries_removed: _('Cache entries removed', 'spike'), fake_ip_entries_removed: _('Fake-IP entries removed', 'spike'),
+		revision: _('Revision', 'spike'), status: _('Status', 'spike'), ready: _('Ready', 'spike'),
+		interface: _('Interface', 'spike'), capture: _('Capture', 'spike'), gateway: _('Gateway', 'spike'),
+		profile: _('Profile', 'spike'), enabled: _('Enabled', 'spike'), supported: _('Supported', 'spike'),
+		changed: _('Changed', 'spike'), action: _('Action', 'spike'), phase: _('Phase', 'spike'),
+		result: _('Result', 'spike'), dns_mode: _('DNS mode', 'spike'),
+	};
+	return Object.hasOwn(labels, value) ? labels[value] : _('Additional detail', 'spike');
+}
+
+function messageText(value, fallback) {
+	const text = String(value || '');
+	const known = {
+		'Profile source changed': _('The Profile changed. Reload it before retrying.', 'spike'),
+		'another Spike transition is active': _('Another operation is in progress. Wait for it to finish.', 'spike'),
+		'Profile name must end in .conf': _('Profile name must end in .conf', 'spike'),
+		'invalid Profile name': _('Invalid Profile name', 'spike'),
+		'invalid Core version': _('Invalid Core version', 'spike'),
+	};
+	if (Object.hasOwn(known, text)) return known[text];
+	if (/permission denied|access denied/i.test(text)) return _('Permission denied. Check file and service permissions.', 'spike');
+	if (/timed out|timeout|deadline/i.test(text)) return _('The operation timed out. Check the network and retry.', 'spike');
+	if (/runtime.*changed|namespace|generation/i.test(text)) return _('The runtime changed. Refresh its status before retrying.', 'spike');
+	if (/recovery.*pending|recovery.*required|requires recovery/i.test(text)) return _('Recovery is required. Review the operation before continuing.', 'spike');
+	if (/not running|runtime.*unavailable|could not connect|connection refused/i.test(text)) return _('The runtime is unavailable. Check that the service is running.', 'spike');
+	return fallback || _('Request failed', 'spike');
+}
+
 function syncTheme() {
 	const root = document.documentElement;
 	const explicit = root.dataset.darkmode;
@@ -136,6 +234,33 @@ function watchTheme() {
 }
 
 return baseclass.extend({
+	stateLabel,
+	fieldLabel,
+	messageText,
+	eventSummary: function (event) {
+		const labels = {
+			'runtime.reloaded': _('Runtime configuration reloaded', 'spike'),
+			'runtime.reload-failed': _('Runtime configuration reload failed', 'spike'),
+			'provider.refresh-requested': _('Provider refresh started', 'spike'),
+			'provider.refresh-succeeded': _('Provider refresh completed', 'spike'),
+			'provider.refresh-failed': _('Provider refresh failed', 'spike'),
+			'group.selected': _('Policy group selection changed', 'spike'),
+			'group.selection_cleared': _('Policy group resumed automatic selection', 'spike'),
+			'group.test-completed': _('Policy group test completed', 'spike'),
+			'dns.flushed': _('DNS cache flushed', 'spike'),
+			'network.changed': _('Network environment changed', 'spike'),
+			'outbound.changed': _('Outbound mode changed', 'spike'),
+			'outbound.fallback': _('Outbound mode fell back to rule routing', 'spike'),
+			'device.override-changed': _('LAN device override changed', 'spike'),
+			'feature.changed': _('Runtime feature changed', 'spike'),
+			'script.log': _('Script log entry', 'spike'),
+			'script.logbook': _('Script log entry', 'spike'),
+			'script.notification': _('Script notification', 'spike'),
+			'rule.notification': _('Rule matched', 'spike'),
+		};
+		return Object.hasOwn(labels, event.kind) ? labels[event.kind] : event.summary === 'Runtime event'
+			? _('Runtime event', 'spike') : event.summary || event.kind;
+	},
 	serviceName: 'spike',
 	profileDir: '/etc/spike/profiles',
 
@@ -360,7 +485,7 @@ return baseclass.extend({
 		if (!result)
 			return fallback || _('Request failed');
 		if (typeof result.error === 'string' && result.error)
-			return result.error;
+			return messageText(result.error, fallback);
 		if (result.ok === false)
 			return fallback || _('Request failed');
 		return null;

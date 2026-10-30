@@ -201,7 +201,7 @@ return view.extend({
       E("tr", { class: "tr cbi-rowstyle-%d".format((index % 2) + 1) }, [
         E("td", { class: "td" }, module.name),
         E("td", { class: "td" }, module.source || "—"),
-        E("td", { class: "td" }, module.enabled ? _("Enabled") : _("Disabled")),
+        E("td", { class: "td" }, module.enabled ? _("Enabled") : _("Disabled", 'spike')),
         E("td", { class: "td" }, module.url || "—"),
         E("td", { class: "td" }, [
           E(
@@ -211,7 +211,7 @@ return view.extend({
               disabled: this.locked() ? "" : null,
               click: ui.createHandlerFn(this, "handleToggle", module.name, !module.enabled),
             },
-            module.enabled ? _("Disable") : _("Enable"),
+            module.enabled ? _("Disable", 'spike') : _("Enable"),
           ),
           " ",
           E(
@@ -246,7 +246,7 @@ return view.extend({
         ? E("table", { class: "table spike-data-table" }, [
             E("tr", { class: "tr table-titles" }, [
               E("th", { class: "th" }, _("Name")),
-              E("th", { class: "th" }, _("Source")),
+              E("th", { class: "th" }, _("Source", 'spike')),
               E("th", { class: "th" }, _("State")),
               E("th", { class: "th" }, _("URL")),
               E("th", { class: "th" }, _("Action")),

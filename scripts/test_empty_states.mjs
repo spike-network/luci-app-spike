@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -19,6 +20,7 @@ const read = (data) => async () => {
   return data;
 };
 const api = {
+  ...presentation,
   dnsCache: read({ dnsCache: [{ domain: 'mock.example.test', address: '192.0.2.1' }] }),
   modules: read({ modules: [{ name: 'mock-module' }] }),
   providers: read({ providers: [{ id: 'mock-resource', source: 'mock-source' }] }),

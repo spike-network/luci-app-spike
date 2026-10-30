@@ -80,7 +80,7 @@ return view.extend({
 					if (operation?.result === 'succeeded')
 						ui.addNotification(null, E('p', _('Subscription downloaded and applied.')), 'info');
 					else
-						ui.addNotification(null, E('p', operation?.message || _('Subscription update failed')), 'danger');
+						ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription update failed'))), 'danger');
 				});
 			});
 		};
@@ -98,7 +98,7 @@ return view.extend({
 				spike.formatBytes(item.total)) : '';
 			return quota ? '%s · %s'.format(result, quota) : result;
 		};
-		const inspect = sub.option(form.Button, '_inspect', _('Changes'));
+		const inspect = sub.option(form.Button, '_inspect', _('Changes', 'spike'));
 		inspect.inputstyle = 'neutral';
 		inspect.onclick = function () {
 			return spike.subscriptionDiff(this.section.section).then((result) => {
@@ -138,7 +138,7 @@ return view.extend({
 									if (operation?.result === 'succeeded')
 										window.location.reload();
 									else
-										ui.addNotification(null, E('p', operation?.message || _('Subscription rollback failed')), 'danger');
+										ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription rollback failed'))), 'danger');
 								});
 							});
 						}
@@ -322,7 +322,7 @@ return view.extend({
 			this.editorOriginal = '';
 			this.editorDirty = false;
 			this.setEditorState(_('Profile unavailable'), 'is-bad');
-			ui.addNotification(null, E('p', error.message || String(error)), 'danger');
+			ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');
 		}).finally(() => this.setEditorBusy(false));
 	},
 
@@ -348,11 +348,11 @@ return view.extend({
 			}
 			else {
 				this.setEditorState(_('Save failed'), 'is-bad');
-				ui.addNotification(null, E('p', operation.message || _('Profile save failed')), 'danger');
+				ui.addNotification(null, E('p', spike.messageText(operation.message, _('Profile save failed'))), 'danger');
 			}
 		}).catch((error) => {
 			this.setEditorState(_('Save failed'), 'is-bad');
-			ui.addNotification(null, E('p', error.message || String(error)), 'danger');
+			ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');
 		}).finally(() => this.setEditorBusy(false));
 	},
 
@@ -373,8 +373,8 @@ return view.extend({
 					}
 				}
 				else
-					ui.addNotification(null, E('p', operation?.message || _('Profile creation failed')), 'danger');
-			}).catch((error) => ui.addNotification(null, E('p', error.message || String(error)), 'danger'));
+					ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Profile creation failed'))), 'danger');
+			}).catch((error) => ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger'));
 	},
 
 	handleDelete: function () {
@@ -400,10 +400,10 @@ return view.extend({
 									}
 								}
 								else
-									ui.addNotification(null, E('p', operation?.message || _('Profile deletion failed')), 'danger');
+									ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Profile deletion failed'))), 'danger');
 							}).catch((error) => {
 								ui.hideModal();
-								ui.addNotification(null, E('p', error.message || String(error)), 'danger');
+								ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');
 							});
 					})
 				}, _('Delete'))
@@ -435,7 +435,7 @@ return view.extend({
 				ok ? 'is-good' : 'is-warn'
 			);
 		}).catch((error) => {
-			out.replaceChildren(E('div', { 'class': 'alert-message warning' }, error.message || String(error)));
+			out.replaceChildren(E('div', { 'class': 'alert-message warning' }, spike.messageText(error.message)));
 			this.setEditorState(_('Draft check failed'), 'is-bad');
 		}).finally(() => this.setEditorBusy(false));
 	}

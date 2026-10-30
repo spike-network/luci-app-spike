@@ -26,11 +26,11 @@ function operationTable(operations) {
 	(operations || []).forEach((operation, index) => {
 		table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td', 'data-title': _('Started') }, displayTime(operation.started_at)),
-			E('td', { 'class': 'td', 'data-title': _('Action') }, operation.action || '—'),
-			E('td', { 'class': 'td', 'data-title': _('Phase') }, operation.phase || '—'),
-			E('td', { 'class': 'td', 'data-title': _('Result') }, operation.result || '—'),
-			E('td', { 'class': 'td', 'data-title': _('Runtime action') }, operation.action_taken || 'none'),
-			E('td', { 'class': 'td', 'data-title': _('Message') }, operation.message || '—')
+			E('td', { 'class': 'td', 'data-title': _('Action') }, spike.stateLabel(operation.action)),
+			E('td', { 'class': 'td', 'data-title': _('Phase') }, spike.stateLabel(operation.phase)),
+			E('td', { 'class': 'td', 'data-title': _('Result') }, spike.stateLabel(operation.result)),
+			E('td', { 'class': 'td', 'data-title': _('Runtime action') }, spike.stateLabel(operation.action_taken || 'none')),
+			E('td', { 'class': 'td', 'data-title': _('Message') }, spike.messageText(operation.message, spike.stateLabel(operation.phase)))
 		]));
 	});
 	return table;
@@ -64,7 +64,7 @@ function backgroundTable(groupTasks, providerTasks) {
 			target: task.provider_id || _('All providers'),
 			status: task.status || '—',
 			detail: providerTaskSummary(task),
-			detailTitle: task.error || '',
+			detailTitle: task.error ? spike.messageText(task.error) : '',
 			page: 'providers'
 		}))
 	].sort((a, b) => {
@@ -88,7 +88,7 @@ function backgroundTable(groupTasks, providerTasks) {
 		E('td', { 'class': 'td', 'data-title': _('Task') }, '#%d'.format(task.id)),
 		E('td', { 'class': 'td', 'data-title': _('Type') }, task.kind),
 		E('td', { 'class': 'td', 'data-title': _('Target') }, task.target),
-		E('td', { 'class': 'td', 'data-title': _('Status') }, task.status),
+		E('td', { 'class': 'td', 'data-title': _('Status') }, spike.stateLabel(task.status)),
 		E('td', { 'class': 'td', 'data-title': _('Detail'), 'title': task.detailTitle || '' }, task.detail),
 		E('td', { 'class': 'td', 'data-title': _('Open') }, E('a', {
 			'href': L.url('admin/services/spike/' + (task.page === 'groups' ? 'groups' : 'resources/providers'))
@@ -134,15 +134,15 @@ return view.extend({
 				_('Operations'),
 				_('One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement.'),
 				[
-					spike.signal(statusError ? _('Unavailable') : transitioning ? current.phase : _('Idle'), _('Transaction'), statusError || transitioning ? 'is-warn' : 'is-good'),
-					spike.signal(readiness?.status || '—', _('Readiness'), readiness?.ok ? 'is-good' : 'is-warn'),
+					spike.signal(statusError ? _('Unavailable') : transitioning ? spike.stateLabel(current.phase) : _('Idle'), _('Transaction'), statusError || transitioning ? 'is-warn' : 'is-good'),
+					spike.signal(spike.stateLabel(readiness?.status), _('Readiness'), readiness?.ok ? 'is-good' : 'is-warn'),
 					spike.signal(diff?.in_sync ? _('In sync') : _('Pending'), _('Configuration'), diff?.in_sync ? 'is-good' : 'is-warn')
 				]
 			),
 			E('div', { 'class': 'cbi-section spike-operation-card' }, [
 				E('h3', transitioning ? _('Active operation') : _('Lifecycle control')),
 				statusError ? E('p', { 'class': 'alert-message warning', 'role': 'alert' }, _('Request failed'))
-					: transitioning ? E('p', '%s · %s'.format(current.action || 'apply', current.message || current.phase)) : E('p', _('No transition currently owns the operation lock.')),
+					: transitioning ? E('p', '%s · %s'.format(spike.stateLabel(current.action || 'apply'), spike.messageText(current.message, spike.stateLabel(current.phase)))) : E('p', _('No transition currently owns the operation lock.')),
 				E('div', { 'class': 'cbi-page-actions spike-action-row' }, [
 					E('a', {
 						'class': 'btn spike-button cbi-button-action',

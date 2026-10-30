@@ -17,7 +17,7 @@ return view.extend({
 
     const s = m.section(form.NamedSection, "main", "spike", _("Runtime settings"));
     s.addremove = false;
-    s.tab("startup", _("Startup"));
+    s.tab("startup", _("Startup", 'spike'));
     s.tab("listeners", _("Listeners"));
     s.tab("logging", _("Logging"));
     s.tab("advanced", _("Advanced"));
@@ -119,10 +119,10 @@ return view.extend({
       _("Controls runtime tracing after Apply restarts Spike. Lifecycle logs are kept separately."),
     );
     logLevel.value("", _("Profile default"));
-    logLevel.value("verbose", "verbose");
-    logLevel.value("info", "info");
-    logLevel.value("notify", "notify");
-    logLevel.value("warning", "warning");
+    logLevel.value("verbose", spike.stateLabel("verbose"));
+    logLevel.value("info", spike.stateLabel("info"));
+    logLevel.value("notify", spike.stateLabel("notify"));
+    logLevel.value("warning", spike.stateLabel("warning"));
 
     const generalOverrides = s.taboption(
       "advanced",

@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/events.js', import.meta.url), 'utf8');
@@ -5,8 +6,8 @@ const E = (tag, attrs = {}, children) => {
   if (typeof attrs !== 'object' || Array.isArray(attrs) || attrs.tag) { children = attrs; attrs = {}; }
   return { tag, attrs, children };
 };
-const row = new Function('E', '_', 'L', source.slice(0, source.indexOf('return view.extend')) + '\nreturn eventRow;')(
-  E, value => `translated:${value}`, { url: (...parts) => '/cgi-bin/luci/' + parts.join('/') });
+const row = new Function('spike', 'E', '_', 'L', source.slice(0, source.indexOf('return view.extend')) + '\nreturn eventRow;')(
+  presentation, E, value => `translated:${value}`, { url: (...parts) => '/cgi-bin/luci/' + parts.join('/') });
 const descendants = node => !node || typeof node !== 'object' ? [] : [node, ...[node.children].flat().flatMap(descendants)];
 const destinations = {
   overview: 'status', groups: 'groups', providers: 'resources/providers', config: 'resources/profile',

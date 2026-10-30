@@ -85,7 +85,7 @@ function sessionPoolTable(pools) {
     E("tr", { class: "tr table-titles" }, [
       E("th", { class: "th left" }, [safeNode(_("Pool"))]),
       E("th", { class: "th left" }, [safeNode(_("Occupancy"))]),
-      E("th", { class: "th left" }, [safeNode(_("Active"))]),
+      E("th", { class: "th left" }, [safeNode(_("Active", 'spike'))]),
       E("th", { class: "th left" }, [safeNode(_("Reuse / miss"))]),
       E("th", { class: "th left" }, [safeNode(_("Created / rebuilt / evicted"))]),
       E("th", { class: "th left" }, [safeNode(_("Failures"))]),
@@ -103,7 +103,7 @@ function sessionPoolTable(pools) {
           E("td", { class: "td left" }, [safeNode(pool.name)]),
           E("td", { class: "td left" }, [
             safeNode(
-              "%s/%s keys · %s sessions · %s/key".format(
+              _("%s/%s keys · %s sessions · %s/key", "spike").format(
                 pool.keys ?? 0,
                 pool.max_keys ?? "—",
                 pool.sessions ?? 0,
@@ -195,7 +195,7 @@ function attentionPanel(running, enabled, readiness, operation, configDiff) {
     items.push(
       E("li", { class: "is-progress" }, [
         E("strong", _("Operation in progress")),
-        E("span", "%s · %s".format(operation.action || "apply", operation.message || operation.phase || "—")),
+        E("span", "%s · %s".format(spike.stateLabel(operation.action || "apply"), spike.messageText(operation.message, spike.stateLabel(operation.phase)))),
         navLink("troubleshooting/operations", _("View activity")),
       ]),
     );
@@ -221,7 +221,7 @@ function attentionPanel(running, enabled, readiness, operation, configDiff) {
     items.push(
       E("li", { class: "is-error" }, [
         E("strong", _("Operation failed")),
-        E("span", operation.message || operation.phase || _("Review the failed or incomplete step before applying.")),
+        E("span", spike.messageText(operation.message, _("Review the failed or incomplete step before applying."))),
         navLink("troubleshooting/operations", _("View activity")),
       ]),
     );
@@ -381,7 +381,7 @@ return view.extend({
           spike.signal(capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
           spike.signal(
             transitioning
-              ? operation.phase
+              ? spike.stateLabel(operation.phase)
               : configDiff?.in_sync === true
                 ? _("In sync")
                 : configDiff
@@ -425,7 +425,7 @@ return view.extend({
               : actionButton.call(
                   this,
                   "btn-start",
-                  _("Start"),
+                  _("Start", 'spike'),
                   "handleStart",
                   "cbi-button-save",
                   lifecycleBlocked,
@@ -501,7 +501,7 @@ return view.extend({
         ),
         summaryCard(
           _("Policy"),
-          outbound?.mode || "—",
+          spike.stateLabel(outbound?.mode),
           outbound?.mode === "global"
             ? outbound.global_policy || _("No global policy selected")
             : _("Open policy groups"),
@@ -573,7 +573,7 @@ return view.extend({
           E("section", [
             E("h3", _("Runtime")),
             kvTable([
-              [_("Uptime"), E("span", { id: "spike-runtime-uptime" }, humanDuration(metrics?.uptime_seconds))],
+              [_("Uptime", 'spike'), E("span", { id: "spike-runtime-uptime" }, humanDuration(metrics?.uptime_seconds))],
               [_("Started / finished"), "%s / %s".format(
                 metrics?.connections?.started_total ?? "—",
                 metrics?.connections?.finished_total ?? "—",
@@ -589,8 +589,8 @@ return view.extend({
           E("section", [
             E("h3", _("Configuration")),
             kvTable([
-              [_("Enabled at boot"), enabled ? _("Yes") : _("No")],
-              [_("Revision"), status?.revision != null ? String(status.revision) : "—"],
+              [_("Enabled at boot"), enabled ? _("Yes") : _("No", 'spike')],
+              [_("Revision", 'spike'), status?.revision != null ? String(status.revision) : "—"],
               [_("Groups / leaves / rules"), status
                 ? "%d / %d / %d".format(status.groups || 0, status.leaves || 0, status.rules || 0)
                 : "—"],
@@ -598,9 +598,9 @@ return view.extend({
               [_("Last operation"), operation.phase === "idle"
                 ? _("Idle")
                 : "%s · %s · %s".format(
-                    operation.action || "apply",
-                    operation.phase || "—",
-                    operation.result || "—",
+                    spike.stateLabel(operation.action || "apply"),
+                    spike.stateLabel(operation.phase),
+                    spike.stateLabel(operation.result),
                   )],
             ]),
           ]),
@@ -679,7 +679,7 @@ return view.extend({
       const uptime = document.getElementById("spike-runtime-uptime");
       if (uptime) uptime.textContent = humanDuration(metrics?.uptime_seconds);
       const mode = document.getElementById("spike-summary-outbound");
-      if (mode) mode.textContent = outbound?.mode || "—";
+      if (mode) mode.textContent = spike.stateLabel(outbound?.mode);
     });
   },
 

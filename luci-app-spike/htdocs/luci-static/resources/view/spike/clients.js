@@ -85,7 +85,7 @@ return view.extend({
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Device')),
 				E('th', { 'class': 'th' }, _('MAC / IP')),
-				E('th', { 'class': 'th' }, _('Source')),
+				E('th', { 'class': 'th' }, _('Source', 'spike')),
 				E('th', { 'class': 'th' }, _('Connections')),
 				E('th', { 'class': 'th' }, _('Traffic')),
 				E('th', { 'class': 'th' }, _('Action'))
@@ -94,7 +94,7 @@ return view.extend({
 		rows.forEach((row, index) => table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td', 'data-title': _('Device') }, row.name || _('Unnamed device')),
 			E('td', { 'class': 'td', 'data-title': _('MAC / IP') }, [ row.mac, E('small', row.ips.size ? Array.from(row.ips).join(', ') : '—') ]),
-			E('td', { 'class': 'td', 'data-title': _('Source') }, row.source || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Source', 'spike') }, row.source || '—'),
 			E('td', { 'class': 'td', 'data-title': _('Connections') }, [
 				E('a', {
 					'href': L.url('admin/services/spike/traffic/connections') + '?client=' + encodeURIComponent(row.mac)

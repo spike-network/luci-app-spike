@@ -45,10 +45,10 @@ function eventRow(event) {
 	return E('tr', { 'class': 'spike-event-' + (event.severity || 'info') }, [
 		E('td', { 'data-title': _('Time') }, occurred),
 		E('td', { 'data-title': _('Severity') },
-			E('span', { 'class': 'spike-status-pill ' + (event.severity === 'error' ? 'is-bad' : event.severity === 'warning' ? 'is-warn' : 'is-ok') }, event.severity || 'info')),
-		E('td', { 'data-title': _('Category') }, event.category || 'runtime'),
+			E('span', { 'class': 'spike-status-pill ' + (event.severity === 'error' ? 'is-bad' : event.severity === 'warning' ? 'is-warn' : 'is-ok') }, spike.stateLabel(event.severity || 'info'))),
+		E('td', { 'data-title': _('Category') }, spike.stateLabel(event.category || 'runtime')),
 		E('td', { 'data-title': _('Event') }, [
-			E('strong', event.summary || event.kind),
+			E('strong', spike.eventSummary(event)),
 			E('div', { 'class': 'spike-event-kind' }, event.kind || '—'),
 			technical ? E('details', { 'class': 'spike-event-details' }, [
 				E('summary', _('Details')),

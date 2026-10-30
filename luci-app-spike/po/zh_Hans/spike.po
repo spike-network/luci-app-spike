@@ -10,6 +10,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #, javascript-format
+msgctxt "spike"
+msgid "%d (minimum %d)"
+msgstr "%d（最低 %d）"
+
+#, javascript-format
 msgid "%d / %d finished"
 msgstr "已完成 %d / %d"
 
@@ -65,6 +70,11 @@ msgstr "%s 接管"
 msgid "%s live connection(s)"
 msgstr "%s 个活动连接"
 
+#, javascript-format
+msgctxt "spike"
+msgid "%s/%s keys · %s sessions · %s/key"
+msgstr "%s/%s 个密钥 · %s 个会话 · 每个密钥 %s"
+
 msgid "A DNS cache flush is already in progress."
 msgstr "已有 DNS 缓存清空操作正在进行。"
 
@@ -80,9 +90,14 @@ msgstr "已下载脱敏支持包。"
 msgid "Action"
 msgstr "操作"
 
+msgctxt "spike"
+msgid "Action"
+msgstr "操作"
+
 msgid "Activation"
 msgstr "启用配置"
 
+msgctxt "spike"
 msgid "Active"
 msgstr "活跃"
 
@@ -98,9 +113,17 @@ msgstr "当前配置"
 msgid "Activity"
 msgstr "活动"
 
+msgctxt "spike"
+msgid "Additional detail"
+msgstr "其他详情"
+
 msgid "Address"
 msgstr "地址"
 
+msgid "Addresses"
+msgstr "地址"
+
+msgctxt "spike"
 msgid "Addresses"
 msgstr "地址"
 
@@ -143,6 +166,10 @@ msgstr "全部状态"
 msgid "An interrupted Core transition must be recovered before another installation."
 msgstr "Core 变更曾中断，必须先完成恢复才能再次安装。"
 
+msgctxt "spike"
+msgid "Another operation is in progress. Wait for it to finish."
+msgstr "另一项操作正在进行，请等待其完成。"
+
 msgid "Another operation is running. This request was not submitted."
 msgstr "其他操作正在进行，本次请求尚未提交。"
 
@@ -152,6 +179,10 @@ msgstr "任意精确语义版本"
 msgid "Applied"
 msgstr "已应用"
 
+msgid "Apply configuration"
+msgstr "应用配置"
+
+msgctxt "spike"
 msgid "Apply configuration"
 msgstr "应用配置"
 
@@ -169,6 +200,10 @@ msgstr "需要应用"
 
 msgid "Apply the current settings once to establish a known-good baseline."
 msgstr "应用一次当前设置以建立已知可用的基线。"
+
+msgctxt "spike"
+msgid "Applying"
+msgstr "正在应用"
 
 msgid "Architecture"
 msgstr "架构"
@@ -200,6 +235,22 @@ msgstr "二进制生命周期"
 msgid "Bind address for the explicit mixed, HTTP, and SOCKS listeners."
 msgstr "显式 Mixed、HTTP 和 SOCKS 监听器的绑定地址。"
 
+msgctxt "spike"
+msgid "Blocked by encrypted DNS policy"
+msgstr "已被加密 DNS 策略阻止"
+
+msgctxt "spike"
+msgid "Cache"
+msgstr "缓存"
+
+msgctxt "spike"
+msgid "Cache entries removed"
+msgstr "已清除缓存条目"
+
+msgid "Cached"
+msgstr "已缓存"
+
+msgctxt "spike"
 msgid "Cached"
 msgstr "已缓存"
 
@@ -224,6 +275,14 @@ msgstr "任务启动后将发送取消请求。"
 msgid "Cancelled"
 msgstr "已取消"
 
+msgctxt "spike"
+msgid "Cancelled"
+msgstr "已取消"
+
+msgid "Capture"
+msgstr "接管"
+
+msgctxt "spike"
 msgid "Capture"
 msgstr "接管"
 
@@ -236,6 +295,15 @@ msgstr "接管计划"
 msgid "Category"
 msgstr "分类"
 
+msgctxt "spike"
+msgid "Certificate"
+msgstr "证书"
+
+msgctxt "spike"
+msgid "Changed"
+msgstr "已变更"
+
+msgctxt "spike"
 msgid "Changes"
 msgstr "变更"
 
@@ -251,8 +319,16 @@ msgstr "无需在设置中查找，即可检查服务健康、切换活动策略
 msgid "Check task status"
 msgstr "查询任务状态"
 
+msgctxt "spike"
+msgid "Checking capture plan"
+msgstr "正在检查捕获计划"
+
 msgid "Checking draft…"
 msgstr "正在校验草稿…"
+
+msgctxt "spike"
+msgid "Checking host prerequisites"
+msgstr "正在检查主机前提条件"
 
 msgid "Choose a global policy to continue."
 msgstr "请选择全局策略后继续。"
@@ -305,9 +381,21 @@ msgstr "全部收起"
 msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
 msgstr "从运行中的 Spike 进程收集。级别、状态和字段筛选仅作用于此数据源。"
 
+msgctxt "spike"
+msgid "Committed"
+msgstr "已提交"
+
+msgctxt "spike"
+msgid "Committing"
+msgstr "正在提交"
+
 msgid "Compatible"
 msgstr "兼容"
 
+msgid "Completed"
+msgstr "已完成"
+
+msgctxt "spike"
 msgid "Completed"
 msgstr "已完成"
 
@@ -344,9 +432,10 @@ msgstr "连接"
 msgid "Container"
 msgstr "容器"
 
-msgid "Continue"
-msgstr "继续"
+msgid "Control API"
+msgstr "控制 API"
 
+msgctxt "spike"
 msgid "Control API"
 msgstr "控制 API"
 
@@ -386,6 +475,10 @@ msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续�
 msgid "Could not bind batch tests to this runtime. Reload the group catalog."
 msgstr "无法绑定当前运行时的批量测试，请重新读取组目录。"
 
+msgctxt "spike"
+msgid "Count"
+msgstr "数量"
+
 msgid "Created / rebuilt / evicted"
 msgstr "创建 / 重建 / 淘汰"
 
@@ -407,17 +500,29 @@ msgstr "循环替代项"
 msgid "DNS"
 msgstr "DNS"
 
+msgctxt "spike"
+msgid "DNS"
+msgstr "DNS"
+
 msgid "DNS cache"
 msgstr "DNS 缓存"
 
 msgid "DNS cache / fake-IP"
 msgstr "DNS 缓存 / Fake-IP"
 
+msgctxt "spike"
+msgid "DNS cache flushed"
+msgstr "DNS 缓存已清空"
+
 msgid "DNS cache is empty."
 msgstr "DNS 缓存为空。"
 
 msgid "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry."
 msgstr "DNS 缓存已清空，但无法读取当前内容。请刷新缓存以重试查询。"
+
+msgctxt "spike"
+msgid "DNS mode"
+msgstr "DNS 模式"
 
 msgid "DNS operation completed"
 msgstr "DNS 操作已完成"
@@ -434,8 +539,28 @@ msgstr "DNS 阶段"
 msgid "Daily update"
 msgstr "每日更新"
 
+msgctxt "spike"
+msgid "Data"
+msgstr "数据"
+
+msgctxt "spike"
+msgid "Debug"
+msgstr "调试"
+
 msgid "Decision"
 msgstr "决策"
+
+msgctxt "spike"
+msgid "Degraded"
+msgstr "降级"
+
+msgctxt "spike"
+msgid "Delay (ms)"
+msgstr "延迟（毫秒）"
+
+msgctxt "spike"
+msgid "Delay (µs)"
+msgstr "延迟（微秒）"
 
 msgid "Delete"
 msgstr "删除"
@@ -443,6 +568,10 @@ msgstr "删除"
 #, javascript-format
 msgid "Delete %s?"
 msgstr "删除 %s？"
+
+msgctxt "spike"
+msgid "Delete Profile"
+msgstr "删除配置文件"
 
 msgid "Delete file"
 msgstr "删除文件"
@@ -462,12 +591,21 @@ msgstr "详情"
 msgid "Device"
 msgstr "设备"
 
+msgctxt "spike"
+msgid "Device"
+msgstr "设备"
+
 msgid "Device label"
 msgstr "设备标签"
 
+msgctxt "spike"
 msgid "Diagnostics"
 msgstr "诊断"
 
+msgid "Direct"
+msgstr "直连"
+
+msgctxt "spike"
 msgid "Direct"
 msgstr "直连"
 
@@ -480,6 +618,7 @@ msgstr "直连使用 GitHub；经由 Spike 使用当前 Mixed 代理；ghfast �
 msgid "Direction"
 msgstr "方向"
 
+msgctxt "spike"
 msgid "Disable"
 msgstr "停用"
 
@@ -489,6 +628,7 @@ msgstr "忽略 skip-proxy"
 msgid "Disable transparent capture and LAN gateway admission; keep explicit listeners."
 msgstr "关闭透明接管和局域网网关准入，保留显式代理监听。"
 
+msgctxt "spike"
 msgid "Disabled"
 msgstr "已停用"
 
@@ -510,6 +650,10 @@ msgstr "诊断：%d 项通过、%d 项警告、%d 项失败"
 
 msgid "Domain"
 msgstr "域名"
+
+msgctxt "spike"
+msgid "Domain DNS server"
+msgstr "域名指定 DNS 服务器"
 
 msgid "Download"
 msgstr "下载"
@@ -533,6 +677,22 @@ msgstr "下载超时"
 msgid "Download timed out (%s)"
 msgstr "下载超时（%s）"
 
+msgctxt "spike"
+msgid "Downloading"
+msgstr "正在下载"
+
+msgctxt "spike"
+msgid "Downloading Core"
+msgstr "正在下载 Core"
+
+msgctxt "spike"
+msgid "Downloading release manifest"
+msgstr "正在下载发行清单"
+
+msgctxt "spike"
+msgid "Downloading release metadata"
+msgstr "正在下载发行元数据"
+
 msgid "Draft check failed"
 msgstr "草稿校验失败"
 
@@ -548,6 +708,10 @@ msgstr "时长"
 msgid "Edit and validate Surge profiles, choose the active file, and manage remote subscriptions."
 msgstr "编辑并校验 Surge Profile、选择活动文件，以及管理远程订阅。"
 
+msgctxt "spike"
+msgid "Elapsed (ms)"
+msgstr "耗时（毫秒）"
+
 msgid "Empty group substitute"
 msgstr "空组替代项"
 
@@ -560,8 +724,16 @@ msgstr "启用 Profile 声明的额外 0.0.0.0 HTTP/SOCKS 监听器。"
 msgid "Enabled"
 msgstr "已启用"
 
+msgctxt "spike"
+msgid "Enabled"
+msgstr "已启用"
+
 msgid "Enabled at boot"
 msgstr "开机启用"
+
+msgctxt "spike"
+msgid "Encrypted DNS"
+msgstr "加密 DNS"
 
 msgid "End reason"
 msgstr "结束原因"
@@ -584,6 +756,14 @@ msgstr "输入所配置发布渠道允许的精确版本。事务会验证发布
 msgid "Error"
 msgstr "错误"
 
+msgctxt "spike"
+msgid "Error"
+msgstr "错误"
+
+msgid "Establishing outbound connection"
+msgstr "建立出站连接"
+
+msgctxt "spike"
 msgid "Establishing outbound connection"
 msgstr "建立出站连接"
 
@@ -626,6 +806,7 @@ msgstr "展开"
 msgid "Expand all"
 msgstr "全部展开"
 
+msgctxt "spike"
 msgid "Expires"
 msgstr "过期时间"
 
@@ -653,11 +834,27 @@ msgstr "发现仅可解析或不受支持的 Profile 能力时启动失败。"
 msgid "Failed"
 msgstr "失败"
 
+msgctxt "spike"
+msgid "Failed"
+msgstr "失败"
+
 msgid "Failures"
 msgstr "失败"
 
 msgid "Fake IP"
 msgstr "Fake IP"
+
+msgctxt "spike"
+msgid "Fake IP"
+msgstr "Fake IP"
+
+msgctxt "spike"
+msgid "Fake-IP entries removed"
+msgstr "已清除 Fake-IP 条目"
+
+msgctxt "spike"
+msgid "Fallback DNS server"
+msgstr "备用 DNS 服务器"
 
 msgid "Field"
 msgstr "字段"
@@ -668,11 +865,23 @@ msgstr "文件操作"
 msgid "File stem"
 msgstr "文件名"
 
+msgctxt "spike"
+msgid "Filesystem"
+msgstr "文件系统"
+
 msgid "Final node"
 msgstr "最终节点"
 
+msgctxt "spike"
+msgid "Finalization failed"
+msgstr "收尾失败"
+
 msgid "Finished"
 msgstr "已结束"
+
+msgctxt "spike"
+msgid "Finishing"
+msgstr "正在收尾"
 
 msgid "First available member"
 msgstr "首个健康成员"
@@ -713,6 +922,10 @@ msgstr "新鲜度"
 msgid "Gateway"
 msgstr "网关"
 
+msgctxt "spike"
+msgid "Gateway"
+msgstr "网关"
+
 msgid "Gateway guard"
 msgstr "网关保护"
 
@@ -743,12 +956,20 @@ msgstr "GitHub 令牌"
 msgid "Global"
 msgstr "全局"
 
+msgctxt "spike"
+msgid "Global"
+msgstr "全局"
+
 msgid "Global policy"
 msgstr "全局策略"
 
 msgid "Grant access to Spike procedures"
 msgstr "允许访问 Spike 相关接口"
 
+msgid "Group"
+msgstr "策略组"
+
+msgctxt "spike"
 msgid "Group"
 msgstr "策略组"
 
@@ -776,14 +997,26 @@ msgstr "HTTP 端口"
 msgid "Health"
 msgstr "健康检查"
 
+msgctxt "spike"
+msgid "Healthy"
+msgstr "健康"
+
 msgid "Hidden"
 msgstr "隐藏组"
 
 msgid "Hide"
 msgstr "隐藏"
 
+msgctxt "spike"
+msgid "Hit"
+msgstr "命中"
+
 msgid "Host"
 msgstr "主机"
+
+msgctxt "spike"
+msgid "Host mapping"
+msgstr "Host 映射"
 
 msgid "Host prerequisites"
 msgstr "主机前置条件"
@@ -794,15 +1027,31 @@ msgstr "主机、策略、客户端或 ID"
 msgid "Hot applied"
 msgstr "已热应用"
 
+msgctxt "spike"
+msgid "Hot applied"
+msgstr "已热应用"
+
+msgctxt "spike"
+msgid "Hot reload"
+msgstr "热重载"
+
 msgid "Hour (0-23)"
 msgstr "小时（0-23）"
 
 msgid "ID"
 msgstr "ID"
 
+msgctxt "spike"
+msgid "IP literal"
+msgstr "IP 地址字面量"
+
 msgid "IPv4 forwarding"
 msgstr "IPv4 转发"
 
+msgid "Idle"
+msgstr "空闲"
+
+msgctxt "spike"
 msgid "Idle"
 msgstr "空闲"
 
@@ -821,6 +1070,10 @@ msgstr "不兼容或不可用"
 msgid "Info"
 msgstr "信息"
 
+msgctxt "spike"
+msgid "Info"
+msgstr "信息"
+
 msgid "Inspect API compatibility, configure verified downloads, and replace or restore the Core binary."
 msgstr "检查 API 兼容性、配置验证下载，并替换或恢复 Core 二进制。"
 
@@ -829,6 +1082,10 @@ msgstr "查看 policy-path、RULE-SET 和 DOMAIN-SET 状态。关闭此页面后
 
 msgid "Install"
 msgstr "安装"
+
+msgctxt "spike"
+msgid "Install Core"
+msgstr "安装 Core"
 
 msgid "Install TUN policy routes"
 msgstr "安装 TUN 策略路由"
@@ -848,6 +1105,26 @@ msgstr "已安装"
 msgid "Installed modules"
 msgstr "已安装模块"
 
+msgctxt "spike"
+msgid "Interface"
+msgstr "接口"
+
+msgctxt "spike"
+msgid "Interrupted"
+msgstr "已中断"
+
+msgctxt "spike"
+msgid "Invalid Core version"
+msgstr "Core 版本无效"
+
+msgctxt "spike"
+msgid "Invalid Profile name"
+msgstr "配置文件名称无效"
+
+msgctxt "spike"
+msgid "Invalid candidate"
+msgstr "候选配置无效"
+
 msgid "Invalid route context. Check the input fields."
 msgstr "路由上下文无效，请检查填写的字段。"
 
@@ -863,6 +1140,7 @@ msgstr "置顶"
 msgid "Keyword"
 msgstr "关键字"
 
+msgctxt "spike"
 msgid "Kill"
 msgstr "断开"
 
@@ -870,12 +1148,12 @@ msgid "Kill connection"
 msgstr "终止连接"
 
 #, javascript-format
-msgid "Kill connection %s?"
-msgstr "终止连接 %s？"
-
-#, javascript-format
 msgid "Kill connection %s"
 msgstr "终止连接 %s"
+
+#, javascript-format
+msgid "Kill connection %s?"
+msgstr "终止连接 %s？"
 
 msgid "Kind"
 msgstr "类型"
@@ -888,6 +1166,10 @@ msgstr "局域网客户端"
 
 msgid "LAN clients"
 msgstr "局域网客户端"
+
+msgctxt "spike"
+msgid "LAN device override changed"
+msgstr "局域网设备覆盖已变更"
 
 msgid "LAN interface"
 msgstr "局域网接口"
@@ -903,6 +1185,10 @@ msgstr "上次更新"
 
 msgid "Latency"
 msgstr "延迟"
+
+msgctxt "spike"
+msgid "Latency (ms)"
+msgstr "延迟（毫秒）"
 
 msgid "Latency test winner"
 msgstr "延迟测速胜者"
@@ -931,6 +1217,7 @@ msgstr "监听"
 msgid "Listeners, counters, configuration metadata, and session pool internals"
 msgstr "监听器、计数器、配置元数据和会话池内部指标"
 
+msgctxt "spike"
 msgid "Live"
 msgstr "活跃"
 
@@ -974,6 +1261,10 @@ msgstr "正在加载 Profile…"
 msgid "Local files"
 msgstr "本地文件"
 
+msgid "Log"
+msgstr "日志"
+
+msgctxt "spike"
 msgid "Log"
 msgstr "日志"
 
@@ -1025,12 +1316,24 @@ msgstr "测量延迟"
 msgid "Message"
 msgstr "消息"
 
+msgctxt "spike"
+msgid "Mirror"
+msgstr "镜像"
+
+msgctxt "spike"
+msgid "Miss"
+msgstr "未命中"
+
 msgid "Missing"
 msgstr "缺失"
 
 msgid "Mixed port"
 msgstr "混合端口"
 
+msgid "Mode"
+msgstr "模式"
+
+msgctxt "spike"
 msgid "Mode"
 msgstr "模式"
 
@@ -1058,6 +1361,10 @@ msgstr "模块"
 msgid "Name"
 msgstr "名称"
 
+msgctxt "spike"
+msgid "Name"
+msgstr "名称"
+
 msgid "Name and URL are required."
 msgstr "名称和 URL 为必填项。"
 
@@ -1070,8 +1377,16 @@ msgstr "名称和流量从 Core 连接元数据读取；名称覆盖保存在有
 msgid "Needs attention"
 msgstr "需要处理"
 
+msgctxt "spike"
+msgid "Network"
+msgstr "网络"
+
 msgid "Network condition"
 msgstr "网络条件"
+
+msgctxt "spike"
+msgid "Network environment changed"
+msgstr "网络环境已变更"
 
 msgid "Never updated"
 msgstr "从未更新"
@@ -1085,6 +1400,7 @@ msgstr "最新在前"
 msgid "Next: run preflight below, inspect the evidence, then Save & Apply."
 msgstr "下一步：运行下方预检，检查结果，然后保存并应用。"
 
+msgctxt "spike"
 msgid "No"
 msgstr "否"
 
@@ -1163,6 +1479,14 @@ msgstr "没有可用成员"
 msgid "None"
 msgstr "无"
 
+msgctxt "spike"
+msgid "None"
+msgstr "无"
+
+msgid "Not configured"
+msgstr "未配置"
+
+msgctxt "spike"
 msgid "Not configured"
 msgstr "未配置"
 
@@ -1178,6 +1502,11 @@ msgstr "无需恢复"
 msgid "Not run"
 msgstr "未运行"
 
+msgctxt "spike"
+msgid "Notify"
+msgstr "通知"
+
+msgctxt "spike"
 msgid "OK"
 msgstr "成功"
 
@@ -1271,8 +1600,20 @@ msgstr "仅应用于运行副本的有序 key=value 条目，Profile 源文件�
 msgid "Ordered source policies are compiled into an auditable local Profile module. They affect new connections only."
 msgstr "有序源策略会编译为可审计的本地 Profile 模块，仅影响新连接。"
 
+msgctxt "spike"
+msgid "Outbound"
+msgstr "出站"
+
 msgid "Outbound mode"
 msgstr "出站模式"
+
+msgctxt "spike"
+msgid "Outbound mode changed"
+msgstr "出站模式已变更"
+
+msgctxt "spike"
+msgid "Outbound mode fell back to rule routing"
+msgstr "出站模式已回退到规则路由"
 
 msgid "Outbound mode updated."
 msgstr "出站模式已更新。"
@@ -1295,6 +1636,10 @@ msgstr "信息面板"
 msgid "Passed"
 msgstr "已通过"
 
+msgctxt "spike"
+msgid "Passed"
+msgstr "已通过"
+
 msgid "Path"
 msgstr "路径"
 
@@ -1307,12 +1652,24 @@ msgstr "对端"
 msgid "Pending"
 msgstr "等待中"
 
+msgctxt "spike"
+msgid "Pending"
+msgstr "等待中"
+
 msgid "Pending configuration"
 msgstr "待应用配置"
 
 msgid "Permanently delete the lifecycle log stored on this router?"
 msgstr "永久删除此路由器上保存的生命周期日志吗？"
 
+msgctxt "spike"
+msgid "Permission denied. Check file and service permissions."
+msgstr "权限不足，请检查文件和服务权限。"
+
+msgid "Phase"
+msgstr "阶段"
+
+msgctxt "spike"
 msgid "Phase"
 msgstr "阶段"
 
@@ -1327,6 +1684,14 @@ msgstr "已固定"
 
 msgid "Pinned route"
 msgstr "已固定"
+
+msgctxt "spike"
+msgid "Plain DNS"
+msgstr "普通 DNS"
+
+msgctxt "spike"
+msgid "Platform"
+msgstr "平台"
 
 msgid "Policies"
 msgstr "策略"
@@ -1343,6 +1708,18 @@ msgstr "策略链"
 msgid "Policy control"
 msgstr "策略控制"
 
+msgctxt "spike"
+msgid "Policy group resumed automatic selection"
+msgstr "策略组已恢复自动选择"
+
+msgctxt "spike"
+msgid "Policy group selection changed"
+msgstr "策略组选择已变更"
+
+msgctxt "spike"
+msgid "Policy group test completed"
+msgstr "策略组测试已完成"
+
 msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
 msgstr "策略探测失败，请检查 URL、所选策略与运行时后重试。"
 
@@ -1354,6 +1731,10 @@ msgstr "策略吞吐测试"
 
 msgid "Pool"
 msgstr "池"
+
+msgctxt "spike"
+msgid "Port"
+msgstr "端口"
 
 msgid "Preflight and recovery"
 msgstr "预检与恢复"
@@ -1367,8 +1748,20 @@ msgstr "预检通过"
 msgid "Preflight renders the pending UCI values and runs Core validation, capture planning and host doctor checks without activating them."
 msgstr "预检根据待应用 UCI 值生成配置，执行 Core 校验、接管规划和宿主诊断，但不激活配置。"
 
+msgctxt "spike"
+msgid "Preparing"
+msgstr "正在准备"
+
+msgctxt "spike"
+msgid "Prerelease"
+msgstr "预发行版"
+
 msgid "Preview reload"
 msgstr "预览重载"
+
+msgctxt "spike"
+msgid "Previewing reload"
+msgstr "正在预览重载"
 
 msgid "Previewing…"
 msgstr "正在预览…"
@@ -1397,6 +1790,10 @@ msgstr "进程查询"
 msgid "Process path"
 msgstr "进程路径"
 
+msgctxt "spike"
+msgid "Profile"
+msgstr "配置文件"
+
 msgid "Profile creation failed"
 msgstr "Profile 创建失败"
 
@@ -1411,6 +1808,10 @@ msgstr "Profile 编辑器"
 
 msgid "Profile file"
 msgstr "Profile 文件"
+
+msgctxt "spike"
+msgid "Profile name must end in .conf"
+msgstr "配置文件名称必须以 .conf 结尾"
 
 msgid "Profile overlays"
 msgstr "Profile 覆盖模块"
@@ -1433,17 +1834,37 @@ msgstr "Profile 校验"
 msgid "Profiles"
 msgstr "配置资源"
 
+msgctxt "spike"
+msgid "Provider"
+msgstr "外部资源"
+
 msgid "Provider inventory"
 msgstr "资源清单"
 
 msgid "Provider refresh"
 msgstr "资源刷新"
 
+msgctxt "spike"
+msgid "Provider refresh completed"
+msgstr "外部资源更新已完成"
+
+msgctxt "spike"
+msgid "Provider refresh failed"
+msgstr "外部资源更新失败"
+
 msgid "Provider refresh failed."
 msgstr "资源更新失败。"
 
+msgctxt "spike"
+msgid "Provider refresh started"
+msgstr "外部资源更新已开始"
+
 msgid "Providers"
 msgstr "资源"
+
+msgctxt "spike"
+msgid "Proxy"
+msgstr "代理"
 
 msgid "Proxy authentication"
 msgstr "代理认证"
@@ -1454,6 +1875,10 @@ msgstr "查询"
 msgid "Querying…"
 msgstr "正在查询…"
 
+msgid "Queued"
+msgstr "排队中"
+
+msgctxt "spike"
 msgid "Queued"
 msgstr "排队中"
 
@@ -1471,6 +1896,14 @@ msgstr "正在读取吞吐任务…"
 
 msgid "Ready"
 msgstr "就绪"
+
+msgctxt "spike"
+msgid "Ready"
+msgstr "就绪"
+
+msgctxt "spike"
+msgid "Real address"
+msgstr "真实地址"
 
 #, javascript-format
 msgid "Recent (%d)"
@@ -1503,14 +1936,26 @@ msgstr "推荐的透明网关方案：托管接管并返回 fake-IP DNS 响应�
 msgid "Recover"
 msgstr "恢复"
 
+msgctxt "spike"
+msgid "Recover"
+msgstr "恢复"
+
 msgid "Recover Core"
 msgstr "恢复 Core"
 
 msgid "Recover Profile"
 msgstr "恢复 Profile"
 
+msgctxt "spike"
+msgid "Recover Profile"
+msgstr "恢复 Profile"
+
 msgid "Recover Spike Core"
 msgstr "恢复 Spike Core"
+
+msgctxt "spike"
+msgid "Recover capture"
+msgstr "恢复捕获"
 
 msgid "Recover capture state"
 msgstr "恢复接管状态"
@@ -1518,8 +1963,32 @@ msgstr "恢复接管状态"
 msgid "Recover configuration"
 msgstr "恢复配置"
 
+msgctxt "spike"
+msgid "Recover configuration"
+msgstr "恢复配置"
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr "使用保留的恢复状态处理已中断的 Core 变更？"
+
+msgctxt "spike"
+msgid "Recovering"
+msgstr "正在恢复"
+
+msgctxt "spike"
+msgid "Recovering capture"
+msgstr "正在恢复捕获"
+
+msgctxt "spike"
+msgid "Recovery failed"
+msgstr "恢复失败"
+
+msgctxt "spike"
+msgid "Recovery is required. Review the operation before continuing."
+msgstr "需要恢复，请检查操作后再继续。"
+
+msgctxt "spike"
+msgid "Recovery required"
+msgstr "需要恢复"
 
 msgid "Recovery restores the previous binary and running state, or finalizes an already committed transition."
 msgstr "恢复操作将还原原有二进制文件和运行状态；若变更已提交，则仅完成收尾清理。"
@@ -1554,6 +2023,10 @@ msgstr "活动 Profile 未通过 Core 校验时拒绝启动。"
 msgid "Release channel"
 msgstr "发布渠道"
 
+msgctxt "spike"
+msgid "Reload"
+msgstr "重载"
+
 #, javascript-format
 msgid "Reload classification: %s"
 msgstr "重载分类：%s"
@@ -1569,6 +2042,10 @@ msgstr "重新读取策略列表"
 
 msgid "Reload recent tests"
 msgstr "重新读取最近任务"
+
+msgctxt "spike"
+msgid "Reloading"
+msgstr "正在重载"
 
 msgid "Remediation"
 msgstr "修复建议"
@@ -1586,6 +2063,14 @@ msgstr "移除 %s 并重新加载活动 Profile 吗？"
 msgid "Remove from top"
 msgstr "取消置顶"
 
+msgctxt "spike"
+msgid "Removed"
+msgstr "已移除"
+
+msgctxt "spike"
+msgid "Rendering"
+msgstr "正在生成配置"
+
 #, javascript-format
 msgid "Replace %s with its previous downloaded version and apply it?"
 msgstr "用上一次下载的版本替换 %s 并应用吗？"
@@ -1600,6 +2085,11 @@ msgstr "请求 URL"
 msgid "Request failed"
 msgstr "请求失败"
 
+msgctxt "spike"
+msgid "Request failed"
+msgstr "请求失败"
+
+msgctxt "spike"
 msgid "Required"
 msgstr "需要恢复"
 
@@ -1615,8 +2105,20 @@ msgstr "解析器状态"
 msgid "Restart required"
 msgstr "需要重启"
 
+msgctxt "spike"
+msgid "Restart required"
+msgstr "需要重启"
+
 msgid "Restart service"
 msgstr "重启服务"
+
+msgctxt "spike"
+msgid "Restart service"
+msgstr "重启服务"
+
+msgctxt "spike"
+msgid "Restarting"
+msgstr "正在重启"
 
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr "恢复保留的 Profile 和之前的运行状态？现有连接可能中断。已经提交的变更不会被撤销。"
@@ -1624,6 +2126,10 @@ msgstr "恢复保留的 Profile 和之前的运行状态？现有连接可能中
 msgid "Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr "恢复保留的配置和此前的运行状态？现有连接可能会中断。已经提交的更改不会被撤销。"
 
+msgid "Result"
+msgstr "结果"
+
+msgctxt "spike"
 msgid "Result"
 msgstr "结果"
 
@@ -1660,15 +2166,28 @@ msgstr "检查设置"
 msgid "Review the failed or incomplete step before applying."
 msgstr "应用前请检查失败或未完成的步骤。"
 
+msgctxt "spike"
+msgid "Review the technical details and check host prerequisites."
+msgstr "请查看技术详情并检查主机前提条件。"
+
 msgid "Review the values that differ from the last successful apply."
 msgstr "检查与上次成功应用不同的值。"
 
+msgctxt "spike"
 msgid "Revision"
 msgstr "修订"
+
+msgctxt "spike"
+msgid "Revision exhausted"
+msgstr "修订号已耗尽"
 
 msgid "Roll back"
 msgstr "回滚"
 
+msgid "Roll back Core"
+msgstr "回滚核心"
+
+msgctxt "spike"
 msgid "Roll back Core"
 msgstr "回滚核心"
 
@@ -1678,11 +2197,27 @@ msgstr "回退 Spike Core"
 msgid "Roll back subscription"
 msgstr "回退订阅"
 
+msgctxt "spike"
+msgid "Roll back subscription"
+msgstr "回退订阅"
+
 msgid "Rollback Core"
 msgstr "回滚核心"
 
+msgctxt "spike"
+msgid "Rollback failed"
+msgstr "回滚失败"
+
 msgid "Rolled back"
 msgstr "已回滚"
+
+msgctxt "spike"
+msgid "Rolled back"
+msgstr "已回滚"
+
+msgctxt "spike"
+msgid "Rolling back"
+msgstr "正在回滚"
 
 msgid "Route admitted LAN clients through the Core-managed TUN policy routes."
 msgstr "通过 Core 管理的 TUN 策略路由转发已准入的局域网客户端流量。"
@@ -1690,8 +2225,20 @@ msgstr "通过 Core 管理的 TUN 策略路由转发已准入的局域网客户�
 msgid "Rule"
 msgstr "规则"
 
+msgctxt "spike"
+msgid "Rule"
+msgstr "规则"
+
 msgid "Rule evaluation (including DNS)"
 msgstr "规则评估（含 DNS）"
+
+msgctxt "spike"
+msgid "Rule evaluation (including DNS)"
+msgstr "规则评估（含 DNS）"
+
+msgctxt "spike"
+msgid "Rule matched"
+msgstr "规则已匹配"
 
 msgid "Rule type"
 msgstr "规则类型"
@@ -1711,12 +2258,20 @@ msgstr "运行预检"
 msgid "Running"
 msgstr "运行中"
 
+msgctxt "spike"
+msgid "Running"
+msgstr "运行中"
+
 msgid "Running doctor…"
 msgstr "正在运行 doctor…"
 
 msgid "Running preflight…"
 msgstr "正在运行预检…"
 
+msgid "Runtime"
+msgstr "运行时"
+
+msgctxt "spike"
 msgid "Runtime"
 msgstr "运行时"
 
@@ -1729,8 +2284,24 @@ msgstr "运行时自动化"
 msgid "Runtime configuration"
 msgstr "运行时配置"
 
+msgctxt "spike"
+msgid "Runtime configuration reload failed"
+msgstr "运行配置重载失败"
+
+msgctxt "spike"
+msgid "Runtime configuration reloaded"
+msgstr "运行配置已重载"
+
 msgid "Runtime details"
 msgstr "运行详情"
+
+msgctxt "spike"
+msgid "Runtime event"
+msgstr "运行时事件"
+
+msgctxt "spike"
+msgid "Runtime feature changed"
+msgstr "运行时功能已变更"
 
 msgid "Runtime instruments"
 msgstr "运行时工具"
@@ -1749,6 +2320,10 @@ msgstr "安全启用网关"
 
 msgid "Save"
 msgstr "保存"
+
+msgctxt "spike"
+msgid "Save Profile"
+msgstr "保存配置文件"
 
 msgid "Save and apply"
 msgstr "保存并应用"
@@ -1779,6 +2354,22 @@ msgstr "正在保存并应用…"
 
 msgid "Schedule / event"
 msgstr "计划 / 事件"
+
+msgctxt "spike"
+msgid "Script"
+msgstr "脚本"
+
+msgctxt "spike"
+msgid "Script DNS server"
+msgstr "脚本指定 DNS 服务器"
+
+msgctxt "spike"
+msgid "Script log entry"
+msgstr "脚本日志条目"
+
+msgctxt "spike"
+msgid "Script notification"
+msgstr "脚本通知"
 
 msgid "Scripts"
 msgstr "脚本"
@@ -1816,6 +2407,10 @@ msgstr "手动选择"
 msgid "Selection changed, but status refresh failed"
 msgstr "选择已变更，但状态刷新失败"
 
+msgctxt "spike"
+msgid "Server"
+msgstr "服务器"
+
 msgid "Service"
 msgstr "服务"
 
@@ -1843,9 +2438,14 @@ msgstr "共享 HTTP Basic / SOCKS5 凭据，格式为 username:password。非本
 msgid "Show all"
 msgstr "全部显示"
 
+msgctxt "spike"
+msgid "Skipped"
+msgstr "已跳过"
+
 msgid "Smart"
 msgstr "智能"
 
+msgctxt "spike"
 msgid "Source"
 msgstr "来源"
 
@@ -1876,6 +2476,10 @@ msgstr "必须先停止 Spike。仅删除恢复日志中记录且属于本实例
 msgid "Spike will restart if the rollback passes validation."
 msgstr "回退版本通过校验后 Spike 将重新启动。"
 
+msgctxt "spike"
+msgid "Stable"
+msgstr "稳定版"
+
 msgid "Stable and pre-release"
 msgstr "稳定版和预发布版"
 
@@ -1894,6 +2498,11 @@ msgstr "暂存方案"
 msgid "Stale"
 msgstr "已过期"
 
+msgctxt "spike"
+msgid "Stale cache"
+msgstr "过期缓存"
+
+msgctxt "spike"
 msgid "Start"
 msgstr "启动"
 
@@ -1915,9 +2524,14 @@ msgstr "已开始"
 msgid "Started / finished"
 msgstr "已开始 / 已结束"
 
+msgctxt "spike"
+msgid "Starting"
+msgstr "正在启动"
+
 msgid "Starting throughput test…"
 msgstr "正在启动吞吐测试…"
 
+msgctxt "spike"
 msgid "Startup"
 msgstr "启动"
 
@@ -1930,6 +2544,14 @@ msgstr "状态"
 msgid "Status"
 msgstr "状态"
 
+msgctxt "spike"
+msgid "Status"
+msgstr "状态"
+
+msgid "Stop"
+msgstr "停止"
+
+msgctxt "spike"
 msgid "Stop"
 msgstr "停止"
 
@@ -1944,6 +2566,18 @@ msgstr "停止观察此任务？任务可能仍在 Core 中继续。"
 
 msgid "Stopped"
 msgstr "已停止"
+
+msgctxt "spike"
+msgid "Stopped"
+msgstr "已停止"
+
+msgctxt "spike"
+msgid "Stopping"
+msgstr "正在停止"
+
+msgctxt "spike"
+msgid "Stopping for preflight"
+msgstr "正在停止以执行预检"
 
 msgid "Strict compatibility"
 msgstr "严格兼容"
@@ -1972,11 +2606,35 @@ msgstr "正在更新订阅…"
 msgid "Subscriptions"
 msgstr "订阅"
 
+msgctxt "spike"
+msgid "Succeeded"
+msgstr "成功"
+
 msgid "Summary"
 msgstr "摘要"
 
+msgctxt "spike"
+msgid "Supported"
+msgstr "支持"
+
 msgid "Supported architecture"
 msgstr "支持的架构"
+
+msgctxt "spike"
+msgid "Synchronizing subscriptions"
+msgstr "正在同步订阅"
+
+msgctxt "spike"
+msgid "System DNS"
+msgstr "系统 DNS"
+
+msgctxt "spike"
+msgid "System hostname"
+msgstr "系统主机名"
+
+msgctxt "spike"
+msgid "System hosts file"
+msgstr "系统 hosts 文件"
 
 msgid "TPROXY ownership"
 msgstr "TPROXY 所有权"
@@ -2032,6 +2690,10 @@ msgstr "文本"
 msgid "Text match"
 msgstr "文本匹配"
 
+msgctxt "spike"
+msgid "The Profile changed. Reload it before retrying."
+msgstr "配置文件已变更，请重新加载后重试。"
+
 msgid "The active Profile dependencies could not be inspected."
 msgstr "无法检查当前 Profile 的依赖文件。"
 
@@ -2050,14 +2712,26 @@ msgstr "重新启用前必须再次安装该模块来源。"
 msgid "The operation response does not match this request."
 msgstr "操作响应与本次请求不匹配。"
 
+msgctxt "spike"
+msgid "The operation timed out. Check the network and retry."
+msgstr "操作超时，请检查网络后重试。"
+
 msgid "The refresh task is no longer retained. Its result is unconfirmed."
 msgstr "更新任务已不再保留，其结果尚未确认。"
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"
 
+msgctxt "spike"
+msgid "The runtime changed. Refresh its status before retrying."
+msgstr "运行时已变更，请刷新状态后重试。"
+
 msgid "The runtime changed. The original refresh result is unconfirmed."
 msgstr "运行实例已更换，原更新任务的结果尚未确认。"
+
+msgctxt "spike"
+msgid "The runtime is unavailable. Check that the service is running."
+msgstr "运行时不可用，请检查服务是否正在运行。"
 
 msgid "The stable channel only accepts stable versions."
 msgstr "稳定版渠道仅接受稳定版本。"
@@ -2097,6 +2771,10 @@ msgstr "吞吐测试失败，请检查策略及 Testing URL 配置。"
 
 msgid "Time"
 msgstr "时间"
+
+msgctxt "spike"
+msgid "Trace"
+msgstr "跟踪"
 
 msgid "Traffic"
 msgstr "流量"
@@ -2191,6 +2869,14 @@ msgstr "无法更新策略组测速进度"
 msgid "Unavailable"
 msgstr "不可用"
 
+msgctxt "spike"
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Unchanged"
+msgstr "未变更"
+
+msgctxt "spike"
 msgid "Unchanged"
 msgstr "未变更"
 
@@ -2206,6 +2892,11 @@ msgstr "卸载模块"
 msgid "Unknown"
 msgstr "未知"
 
+msgctxt "spike"
+msgid "Unknown"
+msgstr "未知"
+
+msgctxt "spike"
 msgid "Unmanaged"
 msgstr "未托管"
 
@@ -2230,6 +2921,10 @@ msgstr "更新失败"
 msgid "Update now"
 msgstr "立即更新"
 
+msgctxt "spike"
+msgid "Update subscription"
+msgstr "更新订阅"
+
 msgid "Updated"
 msgstr "已更新"
 
@@ -2242,6 +2937,7 @@ msgstr "更新中…"
 msgid "Upload"
 msgstr "上传"
 
+msgctxt "spike"
 msgid "Uptime"
 msgstr "运行时间"
 
@@ -2260,8 +2956,24 @@ msgstr "启动前校验配置"
 msgid "Validate the current draft before saving. Saving replaces the file and applies it immediately."
 msgstr "保存前可直接校验当前草稿。保存会替换文件并立即应用。"
 
+msgctxt "spike"
+msgid "Validating"
+msgstr "正在校验"
+
+msgctxt "spike"
+msgid "Validating Core"
+msgstr "正在校验 Core"
+
 msgid "Value"
 msgstr "值"
+
+msgctxt "spike"
+msgid "Verbose"
+msgstr "详细"
+
+msgctxt "spike"
+msgid "Verifying Core"
+msgstr "正在验证 Core"
 
 msgid "View activity"
 msgstr "查看活动"
@@ -2269,9 +2981,25 @@ msgstr "查看活动"
 msgid "View diagnostics"
 msgstr "查看诊断"
 
+msgctxt "spike"
+msgid "Waiting for Profile content"
+msgstr "正在等待配置文件内容"
+
+msgctxt "spike"
+msgid "Waiting for readiness"
+msgstr "正在等待就绪"
+
+msgctxt "spike"
+msgid "Waiting for settings commit"
+msgstr "正在等待设置提交"
+
 msgid "Waiting…"
 msgstr "等待中…"
 
+msgid "Warning"
+msgstr "警告"
+
+msgctxt "spike"
 msgid "Warning"
 msgstr "警告"
 
@@ -2357,6 +3085,9 @@ msgstr "未知规则"
 #~ msgid "%d resources failed; active configuration unchanged."
 #~ msgstr "%d 个资源更新失败；当前运行配置未改变。"
 
+#~ msgid "Active"
+#~ msgstr "活跃"
+
 #~ msgid "Admit forwarded clients from the selected interface. Required for other machines that use this node as gateway. Spike never changes sysctl by itself unless Ensure forwarding is enabled."
 #~ msgstr "允许所选接口的转发客户端访问。其他设备以本节点为网关时必须启用。除非启用“确保转发”，否则 Spike 不会自行修改 sysctl。"
 
@@ -2378,6 +3109,9 @@ msgstr "未知规则"
 #~ msgid "Bounded reusable sessions and lifecycle counters reported by Spike core."
 #~ msgstr "Spike core 报告的有界复用会话与生命周期计数。"
 
+#~ msgid "Changes"
+#~ msgstr "变更"
+
 #~ msgid "Check compatibility"
 #~ msgstr "兼容性检查"
 
@@ -2392,6 +3126,9 @@ msgstr "未知规则"
 
 #~ msgid "Configuration state"
 #~ msgstr "配置状态"
+
+#~ msgid "Continue"
+#~ msgstr "继续"
 
 #~ msgid "Control"
 #~ msgstr "控制"
@@ -2412,11 +3149,20 @@ msgstr "未知规则"
 #~ msgid "Desired UCI matches the last successful apply"
 #~ msgstr "待应用 UCI 与上次成功应用一致"
 
+#~ msgid "Diagnostics"
+#~ msgstr "诊断"
+
 #~ msgid "Direct uses GitHub. Through Spike sends GitHub HTTPS through the running local mixed proxy. ghfast accelerates public release archives, while the checksum manifest still comes from GitHub."
 #~ msgstr "直连模式使用 GitHub；通过 Spike 模式使用本地正在运行的 mixed 代理访问 GitHub HTTPS。ghfast 加速公开发布归档，校验清单仍从 GitHub 获取。"
 
+#~ msgid "Disable"
+#~ msgstr "停用"
+
 #~ msgid "Disable profile file watch"
 #~ msgstr "关闭配置文件监视"
+
+#~ msgid "Disabled"
+#~ msgstr "已停用"
 
 #~ msgid "Download failed"
 #~ msgstr "下载失败"
@@ -2429,6 +3175,9 @@ msgstr "未知规则"
 
 #~ msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners from the profile."
 #~ msgstr "启用 Profile 中的额外 0.0.0.0 HTTP/SOCKS 监听。"
+
+#~ msgid "Expires"
+#~ msgstr "过期时间"
 
 #~ msgid "Fail startup on parse-only or unsupported profile capabilities."
 #~ msgstr "遇到仅解析或不支持的能力时阻止启动。"
@@ -2455,6 +3204,9 @@ msgstr "未知规则"
 #~ msgid "Ignore [General] skip-proxy so captured traffic still hits rules. Recommended for TUN/TPROXY."
 #~ msgstr "忽略 [General] skip-proxy，让接管流量仍走规则。TUN/TPROXY 建议打开。"
 
+#~ msgid "Kill"
+#~ msgstr "断开"
+
 #~ msgid "LAN client policies"
 #~ msgstr "局域网客户端策略"
 
@@ -2463,6 +3215,9 @@ msgstr "未知规则"
 
 #~ msgid "Let Spike install its IPv4/IPv6 policy routes. Required for gateway mode."
 #~ msgstr "由 Spike 安装 IPv4/IPv6 策略路由。网关模式需要打开。"
+
+#~ msgid "Live"
+#~ msgstr "活跃"
 
 #~ msgid "Load"
 #~ msgstr "加载"
@@ -2485,6 +3240,9 @@ msgstr "未知规则"
 #~ msgid "More"
 #~ msgstr "更多"
 
+#~ msgid "No"
+#~ msgstr "否"
+
 #~ msgid "No API log entries."
 #~ msgstr "没有 API 日志。"
 
@@ -2499,6 +3257,9 @@ msgstr "未知规则"
 
 #~ msgid "No successful apply baseline is available yet."
 #~ msgstr "暂无成功应用的配置基线。"
+
+#~ msgid "OK"
+#~ msgstr "成功"
 
 #~ msgid "Optional key=value entries applied to the runtime copy of the active Profile. Core validation and reload preview still decide whether each value is valid and whether a restart is required. Listener keys managed below are not accepted."
 #~ msgstr "可选的 key=value 条目，应用于活动 Profile 的运行时副本。值是否合法、是否需要重启，仍由 Core 校验和重载预览决定。不接受下方专用字段管理的监听键。"
@@ -2555,11 +3316,17 @@ msgstr "未知规则"
 #~ msgid "Remove all cached DNS answers from the running Core?"
 #~ msgstr "移除当前 Core 中缓存的全部 DNS 应答吗？"
 
+#~ msgid "Required"
+#~ msgstr "需要恢复"
+
 #~ msgid "Restart"
 #~ msgstr "重启"
 
 #~ msgid "Results"
 #~ msgstr "结果"
+
+#~ msgid "Revision"
+#~ msgstr "修订"
 
 #~ msgid "Run a Surge profile as an OpenWrt proxy. UCI only stores service options; routing still comes from the profile."
 #~ msgstr "把 Surge Profile 当成 OpenWrt 代理来跑。UCI 只保存运维参数，路由仍来自 Profile。"
@@ -2582,8 +3349,17 @@ msgstr "未知规则"
 #~ msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the profile sets proxy-restricted-to-lan."
 #~ msgstr "共享 HTTP Basic / SOCKS5 凭据，格式 username:password。非本机监听必须设置，除非 Profile 打开了 proxy-restricted-to-lan。"
 
+#~ msgid "Source"
+#~ msgstr "来源"
+
 #~ msgid "Spike reads a Surge .conf. This page does not invent a second policy format."
 #~ msgstr "Spike 读取 Surge .conf。本页不会发明第二套策略格式。"
+
+#~ msgid "Start"
+#~ msgstr "启动"
+
+#~ msgid "Startup"
+#~ msgstr "启动"
 
 #~ msgid "Subscription downloaded."
 #~ msgstr "订阅已下载。"
@@ -2618,11 +3394,17 @@ msgstr "未知规则"
 #~ msgid "Unable to save profile"
 #~ msgstr "无法保存配置"
 
+#~ msgid "Unmanaged"
+#~ msgstr "未托管"
+
 #~ msgid "Unpin"
 #~ msgstr "取消置顶"
 
 #~ msgid "Upload rate"
 #~ msgstr "上传速率"
+
+#~ msgid "Uptime"
+#~ msgstr "运行时间"
 
 #~ msgid "Use only when another process writes Profile files in incomplete steps."
 #~ msgstr "仅在其他进程会分步写入未完成的 Profile 文件时使用。"

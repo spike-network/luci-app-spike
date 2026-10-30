@@ -208,14 +208,14 @@ function paintLatency(button, result, info, pending) {
   const udpLatency = useResultUdp ? result?.udp_latency_ms : info?.last_udp_test_ms;
   const udpSummary =
     udpOk === true
-      ? " · UDP " + (udpLatency != null ? "%d ms".format(Number(udpLatency)) : "ok")
+      ? " · UDP " + (udpLatency != null ? "%d ms".format(Number(udpLatency)) : _("OK", "spike"))
       : udpOk === false
         ? " · UDP " + _("fail")
         : "";
   if (outcome === false) {
     button.className = "spike-member-latency is-failed";
     button.title = ((useResult ? result?.error : null) || _("fail")) + udpSummary;
-    button.textContent = "F";
+    button.textContent = _("fail");
     return;
   }
 

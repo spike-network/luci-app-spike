@@ -140,7 +140,7 @@ String.prototype.format = function (...values) {
   let index = 0;
   return this.replace(/%[sd]/g, () => String(values[index++]));
 };
-let killed;
+let killed, confirmation;
 const connections = new Function(
   "view",
   "ui",
@@ -153,6 +153,8 @@ const connections = new Function(
 )(
   { extend: (value) => value },
   {
+    showModal: (_title, children) => { confirmation = E('div', {}, children); },
+    hideModal() {},
     createHandlerFn:
       (owner, method, ...args) =>
       () =>
@@ -207,5 +209,7 @@ assert.ok(all.some((node) => node.attrs.colspan === 4));
 await all
   .find((node) => node.attrs["aria-label"] === "Kill connection 42")
   .attrs.click();
+assert.equal(killed, undefined, 'opening confirmation preserves the connection');
+await nodes(confirmation).find((node) => node.tag === 'button' && node.children.includes('Kill connection')).attrs.click();
 assert.equal(killed, 42, "compact row retains the kill target");
 console.log("ok  compact connection details and action binding");

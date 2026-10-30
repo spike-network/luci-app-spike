@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -29,7 +30,7 @@ function fixture() {
   const submit = async (...args) => { calls.push(args); return await admission; };
   const page = new Function("view", "ui", "spike", "document", "window", "E", "_", source)(
     { extend: (value) => value }, ui,
-    { writeProfile: submit, deleteProfile: submit,
+    { ...presentation, writeProfile: submit, deleteProfile: submit,
       waitApply: async (id) => { waits.push(id); return await completion; },
       errorText: (result, fallback) => result?.error || fallback },
     { getElementById: (id) => controls[id] },

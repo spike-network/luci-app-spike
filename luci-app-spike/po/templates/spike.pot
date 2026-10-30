@@ -3,6 +3,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 #, javascript-format
+msgctxt "spike"
+msgid "%d (minimum %d)"
+msgstr ""
+
+#, javascript-format
 msgid "%d / %d finished"
 msgstr ""
 
@@ -58,6 +63,11 @@ msgstr ""
 msgid "%s live connection(s)"
 msgstr ""
 
+#, javascript-format
+msgctxt "spike"
+msgid "%s/%s keys · %s sessions · %s/key"
+msgstr ""
+
 msgid "A DNS cache flush is already in progress."
 msgstr ""
 
@@ -73,9 +83,14 @@ msgstr ""
 msgid "Action"
 msgstr ""
 
+msgctxt "spike"
+msgid "Action"
+msgstr ""
+
 msgid "Activation"
 msgstr ""
 
+msgctxt "spike"
 msgid "Active"
 msgstr ""
 
@@ -91,9 +106,17 @@ msgstr ""
 msgid "Activity"
 msgstr ""
 
+msgctxt "spike"
+msgid "Additional detail"
+msgstr ""
+
 msgid "Address"
 msgstr ""
 
+msgid "Addresses"
+msgstr ""
+
+msgctxt "spike"
 msgid "Addresses"
 msgstr ""
 
@@ -136,6 +159,10 @@ msgstr ""
 msgid "An interrupted Core transition must be recovered before another installation."
 msgstr ""
 
+msgctxt "spike"
+msgid "Another operation is in progress. Wait for it to finish."
+msgstr ""
+
 msgid "Another operation is running. This request was not submitted."
 msgstr ""
 
@@ -145,6 +172,10 @@ msgstr ""
 msgid "Applied"
 msgstr ""
 
+msgid "Apply configuration"
+msgstr ""
+
+msgctxt "spike"
 msgid "Apply configuration"
 msgstr ""
 
@@ -161,6 +192,10 @@ msgid "Apply required"
 msgstr ""
 
 msgid "Apply the current settings once to establish a known-good baseline."
+msgstr ""
+
+msgctxt "spike"
+msgid "Applying"
 msgstr ""
 
 msgid "Architecture"
@@ -193,6 +228,22 @@ msgstr ""
 msgid "Bind address for the explicit mixed, HTTP, and SOCKS listeners."
 msgstr ""
 
+msgctxt "spike"
+msgid "Blocked by encrypted DNS policy"
+msgstr ""
+
+msgctxt "spike"
+msgid "Cache"
+msgstr ""
+
+msgctxt "spike"
+msgid "Cache entries removed"
+msgstr ""
+
+msgid "Cached"
+msgstr ""
+
+msgctxt "spike"
 msgid "Cached"
 msgstr ""
 
@@ -217,6 +268,14 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
+msgctxt "spike"
+msgid "Cancelled"
+msgstr ""
+
+msgid "Capture"
+msgstr ""
+
+msgctxt "spike"
 msgid "Capture"
 msgstr ""
 
@@ -229,6 +288,15 @@ msgstr ""
 msgid "Category"
 msgstr ""
 
+msgctxt "spike"
+msgid "Certificate"
+msgstr ""
+
+msgctxt "spike"
+msgid "Changed"
+msgstr ""
+
+msgctxt "spike"
 msgid "Changes"
 msgstr ""
 
@@ -244,7 +312,15 @@ msgstr ""
 msgid "Check task status"
 msgstr ""
 
+msgctxt "spike"
+msgid "Checking capture plan"
+msgstr ""
+
 msgid "Checking draft…"
+msgstr ""
+
+msgctxt "spike"
+msgid "Checking host prerequisites"
 msgstr ""
 
 msgid "Choose a global policy to continue."
@@ -298,9 +374,21 @@ msgstr ""
 msgid "Collected from the running Spike process. Level, status and field filters apply only to this source."
 msgstr ""
 
+msgctxt "spike"
+msgid "Committed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Committing"
+msgstr ""
+
 msgid "Compatible"
 msgstr ""
 
+msgid "Completed"
+msgstr ""
+
+msgctxt "spike"
 msgid "Completed"
 msgstr ""
 
@@ -337,9 +425,10 @@ msgstr ""
 msgid "Container"
 msgstr ""
 
-msgid "Continue"
+msgid "Control API"
 msgstr ""
 
+msgctxt "spike"
 msgid "Control API"
 msgstr ""
 
@@ -379,6 +468,10 @@ msgstr ""
 msgid "Could not bind batch tests to this runtime. Reload the group catalog."
 msgstr ""
 
+msgctxt "spike"
+msgid "Count"
+msgstr ""
+
 msgid "Created / rebuilt / evicted"
 msgstr ""
 
@@ -400,16 +493,28 @@ msgstr ""
 msgid "DNS"
 msgstr ""
 
+msgctxt "spike"
+msgid "DNS"
+msgstr ""
+
 msgid "DNS cache"
 msgstr ""
 
 msgid "DNS cache / fake-IP"
 msgstr ""
 
+msgctxt "spike"
+msgid "DNS cache flushed"
+msgstr ""
+
 msgid "DNS cache is empty."
 msgstr ""
 
 msgid "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry."
+msgstr ""
+
+msgctxt "spike"
+msgid "DNS mode"
 msgstr ""
 
 msgid "DNS operation completed"
@@ -427,7 +532,27 @@ msgstr ""
 msgid "Daily update"
 msgstr ""
 
+msgctxt "spike"
+msgid "Data"
+msgstr ""
+
+msgctxt "spike"
+msgid "Debug"
+msgstr ""
+
 msgid "Decision"
+msgstr ""
+
+msgctxt "spike"
+msgid "Degraded"
+msgstr ""
+
+msgctxt "spike"
+msgid "Delay (ms)"
+msgstr ""
+
+msgctxt "spike"
+msgid "Delay (µs)"
 msgstr ""
 
 msgid "Delete"
@@ -435,6 +560,10 @@ msgstr ""
 
 #, javascript-format
 msgid "Delete %s?"
+msgstr ""
+
+msgctxt "spike"
+msgid "Delete Profile"
 msgstr ""
 
 msgid "Delete file"
@@ -455,12 +584,21 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
+msgctxt "spike"
+msgid "Device"
+msgstr ""
+
 msgid "Device label"
 msgstr ""
 
+msgctxt "spike"
 msgid "Diagnostics"
 msgstr ""
 
+msgid "Direct"
+msgstr ""
+
+msgctxt "spike"
 msgid "Direct"
 msgstr ""
 
@@ -473,6 +611,7 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+msgctxt "spike"
 msgid "Disable"
 msgstr ""
 
@@ -482,7 +621,11 @@ msgstr ""
 msgid "Disable transparent capture and LAN gateway admission; keep explicit listeners."
 msgstr ""
 
+msgctxt "spike"
 msgid "Disabled"
+msgstr ""
+
+msgid "Discard draft"
 msgstr ""
 
 msgid "Discard the unsaved draft and load another file?"
@@ -499,6 +642,10 @@ msgid "Doctor: %d passed, %d warnings, %d failures"
 msgstr ""
 
 msgid "Domain"
+msgstr ""
+
+msgctxt "spike"
+msgid "Domain DNS server"
 msgstr ""
 
 msgid "Download"
@@ -523,6 +670,22 @@ msgstr ""
 msgid "Download timed out (%s)"
 msgstr ""
 
+msgctxt "spike"
+msgid "Downloading"
+msgstr ""
+
+msgctxt "spike"
+msgid "Downloading Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Downloading release manifest"
+msgstr ""
+
+msgctxt "spike"
+msgid "Downloading release metadata"
+msgstr ""
+
 msgid "Draft check failed"
 msgstr ""
 
@@ -538,6 +701,10 @@ msgstr ""
 msgid "Edit and validate Surge profiles, choose the active file, and manage remote subscriptions."
 msgstr ""
 
+msgctxt "spike"
+msgid "Elapsed (ms)"
+msgstr ""
+
 msgid "Empty group substitute"
 msgstr ""
 
@@ -550,7 +717,15 @@ msgstr ""
 msgid "Enabled"
 msgstr ""
 
+msgctxt "spike"
+msgid "Enabled"
+msgstr ""
+
 msgid "Enabled at boot"
+msgstr ""
+
+msgctxt "spike"
+msgid "Encrypted DNS"
 msgstr ""
 
 msgid "End reason"
@@ -574,6 +749,14 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
+msgctxt "spike"
+msgid "Error"
+msgstr ""
+
+msgid "Establishing outbound connection"
+msgstr ""
+
+msgctxt "spike"
 msgid "Establishing outbound connection"
 msgstr ""
 
@@ -616,6 +799,7 @@ msgstr ""
 msgid "Expand all"
 msgstr ""
 
+msgctxt "spike"
 msgid "Expires"
 msgstr ""
 
@@ -643,10 +827,26 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Failed"
+msgstr ""
+
 msgid "Failures"
 msgstr ""
 
 msgid "Fake IP"
+msgstr ""
+
+msgctxt "spike"
+msgid "Fake IP"
+msgstr ""
+
+msgctxt "spike"
+msgid "Fake-IP entries removed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Fallback DNS server"
 msgstr ""
 
 msgid "Field"
@@ -658,10 +858,22 @@ msgstr ""
 msgid "File stem"
 msgstr ""
 
+msgctxt "spike"
+msgid "Filesystem"
+msgstr ""
+
 msgid "Final node"
 msgstr ""
 
+msgctxt "spike"
+msgid "Finalization failed"
+msgstr ""
+
 msgid "Finished"
+msgstr ""
+
+msgctxt "spike"
+msgid "Finishing"
 msgstr ""
 
 msgid "First available member"
@@ -703,6 +915,10 @@ msgstr ""
 msgid "Gateway"
 msgstr ""
 
+msgctxt "spike"
+msgid "Gateway"
+msgstr ""
+
 msgid "Gateway guard"
 msgstr ""
 
@@ -733,12 +949,20 @@ msgstr ""
 msgid "Global"
 msgstr ""
 
+msgctxt "spike"
+msgid "Global"
+msgstr ""
+
 msgid "Global policy"
 msgstr ""
 
 msgid "Grant access to Spike procedures"
 msgstr ""
 
+msgid "Group"
+msgstr ""
+
+msgctxt "spike"
 msgid "Group"
 msgstr ""
 
@@ -766,13 +990,25 @@ msgstr ""
 msgid "Health"
 msgstr ""
 
+msgctxt "spike"
+msgid "Healthy"
+msgstr ""
+
 msgid "Hidden"
 msgstr ""
 
 msgid "Hide"
 msgstr ""
 
+msgctxt "spike"
+msgid "Hit"
+msgstr ""
+
 msgid "Host"
+msgstr ""
+
+msgctxt "spike"
+msgid "Host mapping"
 msgstr ""
 
 msgid "Host prerequisites"
@@ -784,15 +1020,31 @@ msgstr ""
 msgid "Hot applied"
 msgstr ""
 
+msgctxt "spike"
+msgid "Hot applied"
+msgstr ""
+
+msgctxt "spike"
+msgid "Hot reload"
+msgstr ""
+
 msgid "Hour (0-23)"
 msgstr ""
 
 msgid "ID"
 msgstr ""
 
+msgctxt "spike"
+msgid "IP literal"
+msgstr ""
+
 msgid "IPv4 forwarding"
 msgstr ""
 
+msgid "Idle"
+msgstr ""
+
+msgctxt "spike"
 msgid "Idle"
 msgstr ""
 
@@ -811,6 +1063,10 @@ msgstr ""
 msgid "Info"
 msgstr ""
 
+msgctxt "spike"
+msgid "Info"
+msgstr ""
+
 msgid "Inspect API compatibility, configure verified downloads, and replace or restore the Core binary."
 msgstr ""
 
@@ -818,6 +1074,10 @@ msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks contin
 msgstr ""
 
 msgid "Install"
+msgstr ""
+
+msgctxt "spike"
+msgid "Install Core"
 msgstr ""
 
 msgid "Install TUN policy routes"
@@ -838,6 +1098,26 @@ msgstr ""
 msgid "Installed modules"
 msgstr ""
 
+msgctxt "spike"
+msgid "Interface"
+msgstr ""
+
+msgctxt "spike"
+msgid "Interrupted"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid Core version"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid Profile name"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid candidate"
+msgstr ""
+
 msgid "Invalid route context. Check the input fields."
 msgstr ""
 
@@ -853,11 +1133,19 @@ msgstr ""
 msgid "Keyword"
 msgstr ""
 
+msgctxt "spike"
 msgid "Kill"
+msgstr ""
+
+msgid "Kill connection"
 msgstr ""
 
 #, javascript-format
 msgid "Kill connection %s"
+msgstr ""
+
+#, javascript-format
+msgid "Kill connection %s?"
 msgstr ""
 
 msgid "Kind"
@@ -870,6 +1158,10 @@ msgid "LAN Clients"
 msgstr ""
 
 msgid "LAN clients"
+msgstr ""
+
+msgctxt "spike"
+msgid "LAN device override changed"
 msgstr ""
 
 msgid "LAN interface"
@@ -885,6 +1177,10 @@ msgid "Last updated"
 msgstr ""
 
 msgid "Latency"
+msgstr ""
+
+msgctxt "spike"
+msgid "Latency (ms)"
 msgstr ""
 
 msgid "Latency test winner"
@@ -914,6 +1210,7 @@ msgstr ""
 msgid "Listeners, counters, configuration metadata, and session pool internals"
 msgstr ""
 
+msgctxt "spike"
 msgid "Live"
 msgstr ""
 
@@ -957,6 +1254,10 @@ msgstr ""
 msgid "Local files"
 msgstr ""
 
+msgid "Log"
+msgstr ""
+
+msgctxt "spike"
 msgid "Log"
 msgstr ""
 
@@ -1008,12 +1309,24 @@ msgstr ""
 msgid "Message"
 msgstr ""
 
+msgctxt "spike"
+msgid "Mirror"
+msgstr ""
+
+msgctxt "spike"
+msgid "Miss"
+msgstr ""
+
 msgid "Missing"
 msgstr ""
 
 msgid "Mixed port"
 msgstr ""
 
+msgid "Mode"
+msgstr ""
+
+msgctxt "spike"
 msgid "Mode"
 msgstr ""
 
@@ -1041,6 +1354,10 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
+msgctxt "spike"
+msgid "Name"
+msgstr ""
+
 msgid "Name and URL are required."
 msgstr ""
 
@@ -1053,7 +1370,15 @@ msgstr ""
 msgid "Needs attention"
 msgstr ""
 
+msgctxt "spike"
+msgid "Network"
+msgstr ""
+
 msgid "Network condition"
+msgstr ""
+
+msgctxt "spike"
+msgid "Network environment changed"
 msgstr ""
 
 msgid "Never updated"
@@ -1068,6 +1393,7 @@ msgstr ""
 msgid "Next: run preflight below, inspect the evidence, then Save & Apply."
 msgstr ""
 
+msgctxt "spike"
 msgid "No"
 msgstr ""
 
@@ -1146,6 +1472,14 @@ msgstr ""
 msgid "None"
 msgstr ""
 
+msgctxt "spike"
+msgid "None"
+msgstr ""
+
+msgid "Not configured"
+msgstr ""
+
+msgctxt "spike"
 msgid "Not configured"
 msgstr ""
 
@@ -1161,6 +1495,11 @@ msgstr ""
 msgid "Not run"
 msgstr ""
 
+msgctxt "spike"
+msgid "Notify"
+msgstr ""
+
+msgctxt "spike"
 msgid "OK"
 msgstr ""
 
@@ -1254,7 +1593,19 @@ msgstr ""
 msgid "Ordered source policies are compiled into an auditable local Profile module. They affect new connections only."
 msgstr ""
 
+msgctxt "spike"
+msgid "Outbound"
+msgstr ""
+
 msgid "Outbound mode"
+msgstr ""
+
+msgctxt "spike"
+msgid "Outbound mode changed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Outbound mode fell back to rule routing"
 msgstr ""
 
 msgid "Outbound mode updated."
@@ -1278,6 +1629,10 @@ msgstr ""
 msgid "Passed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Passed"
+msgstr ""
+
 msgid "Path"
 msgstr ""
 
@@ -1290,12 +1645,24 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
+msgctxt "spike"
+msgid "Pending"
+msgstr ""
+
 msgid "Pending configuration"
 msgstr ""
 
 msgid "Permanently delete the lifecycle log stored on this router?"
 msgstr ""
 
+msgctxt "spike"
+msgid "Permission denied. Check file and service permissions."
+msgstr ""
+
+msgid "Phase"
+msgstr ""
+
+msgctxt "spike"
 msgid "Phase"
 msgstr ""
 
@@ -1309,6 +1676,14 @@ msgid "Pinned"
 msgstr ""
 
 msgid "Pinned route"
+msgstr ""
+
+msgctxt "spike"
+msgid "Plain DNS"
+msgstr ""
+
+msgctxt "spike"
+msgid "Platform"
 msgstr ""
 
 msgid "Policies"
@@ -1326,6 +1701,18 @@ msgstr ""
 msgid "Policy control"
 msgstr ""
 
+msgctxt "spike"
+msgid "Policy group resumed automatic selection"
+msgstr ""
+
+msgctxt "spike"
+msgid "Policy group selection changed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Policy group test completed"
+msgstr ""
+
 msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
 msgstr ""
 
@@ -1336,6 +1723,10 @@ msgid "Policy throughput test"
 msgstr ""
 
 msgid "Pool"
+msgstr ""
+
+msgctxt "spike"
+msgid "Port"
 msgstr ""
 
 msgid "Preflight and recovery"
@@ -1350,7 +1741,19 @@ msgstr ""
 msgid "Preflight renders the pending UCI values and runs Core validation, capture planning and host doctor checks without activating them."
 msgstr ""
 
+msgctxt "spike"
+msgid "Preparing"
+msgstr ""
+
+msgctxt "spike"
+msgid "Prerelease"
+msgstr ""
+
 msgid "Preview reload"
+msgstr ""
+
+msgctxt "spike"
+msgid "Previewing reload"
 msgstr ""
 
 msgid "Previewing…"
@@ -1380,6 +1783,10 @@ msgstr ""
 msgid "Process path"
 msgstr ""
 
+msgctxt "spike"
+msgid "Profile"
+msgstr ""
+
 msgid "Profile creation failed"
 msgstr ""
 
@@ -1393,6 +1800,10 @@ msgid "Profile editor"
 msgstr ""
 
 msgid "Profile file"
+msgstr ""
+
+msgctxt "spike"
+msgid "Profile name must end in .conf"
 msgstr ""
 
 msgid "Profile overlays"
@@ -1416,16 +1827,36 @@ msgstr ""
 msgid "Profiles"
 msgstr ""
 
+msgctxt "spike"
+msgid "Provider"
+msgstr ""
+
 msgid "Provider inventory"
 msgstr ""
 
 msgid "Provider refresh"
 msgstr ""
 
+msgctxt "spike"
+msgid "Provider refresh completed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Provider refresh failed"
+msgstr ""
+
 msgid "Provider refresh failed."
 msgstr ""
 
+msgctxt "spike"
+msgid "Provider refresh started"
+msgstr ""
+
 msgid "Providers"
+msgstr ""
+
+msgctxt "spike"
+msgid "Proxy"
 msgstr ""
 
 msgid "Proxy authentication"
@@ -1437,6 +1868,10 @@ msgstr ""
 msgid "Querying…"
 msgstr ""
 
+msgid "Queued"
+msgstr ""
+
+msgctxt "spike"
 msgid "Queued"
 msgstr ""
 
@@ -1453,6 +1888,14 @@ msgid "Reading throughput tasks…"
 msgstr ""
 
 msgid "Ready"
+msgstr ""
+
+msgctxt "spike"
+msgid "Ready"
+msgstr ""
+
+msgctxt "spike"
+msgid "Real address"
 msgstr ""
 
 #, javascript-format
@@ -1486,13 +1929,25 @@ msgstr ""
 msgid "Recover"
 msgstr ""
 
+msgctxt "spike"
+msgid "Recover"
+msgstr ""
+
 msgid "Recover Core"
 msgstr ""
 
 msgid "Recover Profile"
 msgstr ""
 
+msgctxt "spike"
+msgid "Recover Profile"
+msgstr ""
+
 msgid "Recover Spike Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recover capture"
 msgstr ""
 
 msgid "Recover capture state"
@@ -1501,7 +1956,31 @@ msgstr ""
 msgid "Recover configuration"
 msgstr ""
 
+msgctxt "spike"
+msgid "Recover configuration"
+msgstr ""
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recovering"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recovering capture"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recovery failed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recovery is required. Review the operation before continuing."
+msgstr ""
+
+msgctxt "spike"
+msgid "Recovery required"
 msgstr ""
 
 msgid "Recovery restores the previous binary and running state, or finalizes an already committed transition."
@@ -1537,6 +2016,10 @@ msgstr ""
 msgid "Release channel"
 msgstr ""
 
+msgctxt "spike"
+msgid "Reload"
+msgstr ""
+
 #, javascript-format
 msgid "Reload classification: %s"
 msgstr ""
@@ -1551,6 +2034,10 @@ msgid "Reload policy list"
 msgstr ""
 
 msgid "Reload recent tests"
+msgstr ""
+
+msgctxt "spike"
+msgid "Reloading"
 msgstr ""
 
 msgid "Remediation"
@@ -1569,6 +2056,14 @@ msgstr ""
 msgid "Remove from top"
 msgstr ""
 
+msgctxt "spike"
+msgid "Removed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rendering"
+msgstr ""
+
 #, javascript-format
 msgid "Replace %s with its previous downloaded version and apply it?"
 msgstr ""
@@ -1583,6 +2078,11 @@ msgstr ""
 msgid "Request failed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Request failed"
+msgstr ""
+
+msgctxt "spike"
 msgid "Required"
 msgstr ""
 
@@ -1598,7 +2098,19 @@ msgstr ""
 msgid "Restart required"
 msgstr ""
 
+msgctxt "spike"
+msgid "Restart required"
+msgstr ""
+
 msgid "Restart service"
+msgstr ""
+
+msgctxt "spike"
+msgid "Restart service"
+msgstr ""
+
+msgctxt "spike"
+msgid "Restarting"
 msgstr ""
 
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
@@ -1607,6 +2119,10 @@ msgstr ""
 msgid "Restore the retained configuration and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr ""
 
+msgid "Result"
+msgstr ""
+
+msgctxt "spike"
 msgid "Result"
 msgstr ""
 
@@ -1643,15 +2159,28 @@ msgstr ""
 msgid "Review the failed or incomplete step before applying."
 msgstr ""
 
+msgctxt "spike"
+msgid "Review the technical details and check host prerequisites."
+msgstr ""
+
 msgid "Review the values that differ from the last successful apply."
 msgstr ""
 
+msgctxt "spike"
 msgid "Revision"
+msgstr ""
+
+msgctxt "spike"
+msgid "Revision exhausted"
 msgstr ""
 
 msgid "Roll back"
 msgstr ""
 
+msgid "Roll back Core"
+msgstr ""
+
+msgctxt "spike"
 msgid "Roll back Core"
 msgstr ""
 
@@ -1661,10 +2190,26 @@ msgstr ""
 msgid "Roll back subscription"
 msgstr ""
 
+msgctxt "spike"
+msgid "Roll back subscription"
+msgstr ""
+
 msgid "Rollback Core"
 msgstr ""
 
+msgctxt "spike"
+msgid "Rollback failed"
+msgstr ""
+
 msgid "Rolled back"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rolled back"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rolling back"
 msgstr ""
 
 msgid "Route admitted LAN clients through the Core-managed TUN policy routes."
@@ -1673,7 +2218,19 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
+msgctxt "spike"
+msgid "Rule"
+msgstr ""
+
 msgid "Rule evaluation (including DNS)"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rule evaluation (including DNS)"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rule matched"
 msgstr ""
 
 msgid "Rule type"
@@ -1694,12 +2251,20 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
+msgctxt "spike"
+msgid "Running"
+msgstr ""
+
 msgid "Running doctor…"
 msgstr ""
 
 msgid "Running preflight…"
 msgstr ""
 
+msgid "Runtime"
+msgstr ""
+
+msgctxt "spike"
 msgid "Runtime"
 msgstr ""
 
@@ -1712,7 +2277,23 @@ msgstr ""
 msgid "Runtime configuration"
 msgstr ""
 
+msgctxt "spike"
+msgid "Runtime configuration reload failed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Runtime configuration reloaded"
+msgstr ""
+
 msgid "Runtime details"
+msgstr ""
+
+msgctxt "spike"
+msgid "Runtime event"
+msgstr ""
+
+msgctxt "spike"
+msgid "Runtime feature changed"
 msgstr ""
 
 msgid "Runtime instruments"
@@ -1731,6 +2312,10 @@ msgid "Safe gateway activation"
 msgstr ""
 
 msgid "Save"
+msgstr ""
+
+msgctxt "spike"
+msgid "Save Profile"
 msgstr ""
 
 msgid "Save and apply"
@@ -1761,6 +2346,22 @@ msgid "Saving and applying…"
 msgstr ""
 
 msgid "Schedule / event"
+msgstr ""
+
+msgctxt "spike"
+msgid "Script"
+msgstr ""
+
+msgctxt "spike"
+msgid "Script DNS server"
+msgstr ""
+
+msgctxt "spike"
+msgid "Script log entry"
+msgstr ""
+
+msgctxt "spike"
+msgid "Script notification"
 msgstr ""
 
 msgid "Scripts"
@@ -1799,6 +2400,10 @@ msgstr ""
 msgid "Selection changed, but status refresh failed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Server"
+msgstr ""
+
 msgid "Service"
 msgstr ""
 
@@ -1826,9 +2431,14 @@ msgstr ""
 msgid "Show all"
 msgstr ""
 
+msgctxt "spike"
+msgid "Skipped"
+msgstr ""
+
 msgid "Smart"
 msgstr ""
 
+msgctxt "spike"
 msgid "Source"
 msgstr ""
 
@@ -1859,6 +2469,10 @@ msgstr ""
 msgid "Spike will restart if the rollback passes validation."
 msgstr ""
 
+msgctxt "spike"
+msgid "Stable"
+msgstr ""
+
 msgid "Stable and pre-release"
 msgstr ""
 
@@ -1877,6 +2491,11 @@ msgstr ""
 msgid "Stale"
 msgstr ""
 
+msgctxt "spike"
+msgid "Stale cache"
+msgstr ""
+
+msgctxt "spike"
 msgid "Start"
 msgstr ""
 
@@ -1898,9 +2517,14 @@ msgstr ""
 msgid "Started / finished"
 msgstr ""
 
+msgctxt "spike"
+msgid "Starting"
+msgstr ""
+
 msgid "Starting throughput test…"
 msgstr ""
 
+msgctxt "spike"
 msgid "Startup"
 msgstr ""
 
@@ -1913,6 +2537,14 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
+msgctxt "spike"
+msgid "Status"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+msgctxt "spike"
 msgid "Stop"
 msgstr ""
 
@@ -1926,6 +2558,18 @@ msgid "Stop observing this task? It may continue in Core."
 msgstr ""
 
 msgid "Stopped"
+msgstr ""
+
+msgctxt "spike"
+msgid "Stopped"
+msgstr ""
+
+msgctxt "spike"
+msgid "Stopping"
+msgstr ""
+
+msgctxt "spike"
+msgid "Stopping for preflight"
 msgstr ""
 
 msgid "Strict compatibility"
@@ -1955,10 +2599,34 @@ msgstr ""
 msgid "Subscriptions"
 msgstr ""
 
+msgctxt "spike"
+msgid "Succeeded"
+msgstr ""
+
 msgid "Summary"
 msgstr ""
 
+msgctxt "spike"
+msgid "Supported"
+msgstr ""
+
 msgid "Supported architecture"
+msgstr ""
+
+msgctxt "spike"
+msgid "Synchronizing subscriptions"
+msgstr ""
+
+msgctxt "spike"
+msgid "System DNS"
+msgstr ""
+
+msgctxt "spike"
+msgid "System hostname"
+msgstr ""
+
+msgctxt "spike"
+msgid "System hosts file"
 msgstr ""
 
 msgid "TPROXY ownership"
@@ -2015,6 +2683,10 @@ msgstr ""
 msgid "Text match"
 msgstr ""
 
+msgctxt "spike"
+msgid "The Profile changed. Reload it before retrying."
+msgstr ""
+
 msgid "The active Profile dependencies could not be inspected."
 msgstr ""
 
@@ -2033,13 +2705,25 @@ msgstr ""
 msgid "The operation response does not match this request."
 msgstr ""
 
+msgctxt "spike"
+msgid "The operation timed out. Check the network and retry."
+msgstr ""
+
 msgid "The refresh task is no longer retained. Its result is unconfirmed."
 msgstr ""
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr ""
 
+msgctxt "spike"
+msgid "The runtime changed. Refresh its status before retrying."
+msgstr ""
+
 msgid "The runtime changed. The original refresh result is unconfirmed."
+msgstr ""
+
+msgctxt "spike"
+msgid "The runtime is unavailable. Check that the service is running."
 msgstr ""
 
 msgid "The stable channel only accepts stable versions."
@@ -2079,6 +2763,10 @@ msgid "Throughput test failed. Check the policy and configured Testing URL."
 msgstr ""
 
 msgid "Time"
+msgstr ""
+
+msgctxt "spike"
+msgid "Trace"
 msgstr ""
 
 msgid "Traffic"
@@ -2174,6 +2862,14 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
+msgctxt "spike"
+msgid "Unavailable"
+msgstr ""
+
+msgid "Unchanged"
+msgstr ""
+
+msgctxt "spike"
 msgid "Unchanged"
 msgstr ""
 
@@ -2189,6 +2885,11 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
+msgctxt "spike"
+msgid "Unknown"
+msgstr ""
+
+msgctxt "spike"
 msgid "Unmanaged"
 msgstr ""
 
@@ -2213,6 +2914,10 @@ msgstr ""
 msgid "Update now"
 msgstr ""
 
+msgctxt "spike"
+msgid "Update subscription"
+msgstr ""
+
 msgid "Updated"
 msgstr ""
 
@@ -2225,6 +2930,7 @@ msgstr ""
 msgid "Upload"
 msgstr ""
 
+msgctxt "spike"
 msgid "Uptime"
 msgstr ""
 
@@ -2243,7 +2949,23 @@ msgstr ""
 msgid "Validate the current draft before saving. Saving replaces the file and applies it immediately."
 msgstr ""
 
+msgctxt "spike"
+msgid "Validating"
+msgstr ""
+
+msgctxt "spike"
+msgid "Validating Core"
+msgstr ""
+
 msgid "Value"
+msgstr ""
+
+msgctxt "spike"
+msgid "Verbose"
+msgstr ""
+
+msgctxt "spike"
+msgid "Verifying Core"
 msgstr ""
 
 msgid "View activity"
@@ -2252,9 +2974,25 @@ msgstr ""
 msgid "View diagnostics"
 msgstr ""
 
+msgctxt "spike"
+msgid "Waiting for Profile content"
+msgstr ""
+
+msgctxt "spike"
+msgid "Waiting for readiness"
+msgstr ""
+
+msgctxt "spike"
+msgid "Waiting for settings commit"
+msgstr ""
+
 msgid "Waiting…"
 msgstr ""
 
+msgid "Warning"
+msgstr ""
+
+msgctxt "spike"
 msgid "Warning"
 msgstr ""
 

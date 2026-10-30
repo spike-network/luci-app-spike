@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -68,13 +69,14 @@ function fixture() {
   const output = E("div", {}, "mock-old.example.test");
   function page(name) {
     const view = new Function(
+      "spike",
       "view",
       "dnsActions",
       "document",
       "E",
       "_",
       readFileSync(new URL(`view/spike/${name}.js`, resources), "utf8"),
-    )({ extend: (value) => value }, actions, { getElementById: () => output }, E, (value) => value);
+    )(presentation, { extend: (value) => value }, actions, { getElementById: () => output }, E, (value) => value);
     view.resultBox = output;
     view.cacheBox = E("div", {}, "mock-old.example.test");
     return view;

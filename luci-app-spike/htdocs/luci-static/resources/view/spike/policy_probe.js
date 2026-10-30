@@ -28,13 +28,13 @@ return view.extend({
 		this.start = E('button', { 'class': 'btn cbi-button-action', 'click': () => this.runProbe() }, _('Probe selected policies'));
 		this.reload = E('button', { 'class': 'btn', 'click': () => this.reloadCatalog() }, _('Reload policy list'));
 		this.root = E('div', { 'class': 'cbi-map' }, [
-			spike.pageHeader(_('Diagnostics'), _('Custom URL policy probe'), _('Probe 1–16 known policies without changing the profile test URL.')),
+			spike.pageHeader(_('Diagnostics', 'spike'), _('Custom URL policy probe'), _('Probe 1–16 known policies without changing the profile test URL.')),
 			E('div', { 'class': 'spike-filter-bar' }, [ E('label', [_('Probe URL'), this.url]), E('label', [_('Policies'), this.policies]), this.start, this.reload ]),
 			this.error, this.results
 		]);
 		if (!this.namespace || data?.ok === false) this.error.textContent = _('Unable to load probe policies. Reload the policy list to retry.');
 		this.start.disabled = !this.namespace || data?.ok === false;
-		spike.decorate(this.root, _('Diagnostics')); return this.root;
+		spike.decorate(this.root, _('Diagnostics', 'spike')); return this.root;
 	},
 
 	reloadCatalog: async function () {
@@ -74,7 +74,7 @@ return view.extend({
 				E('thead', E('tr', [_('Policy'), _('Status'), _('Latency')].map(label => E('th', label)))),
 				E('tbody', body.policy_names.map(name => {
 					const value = result.results.find(row => row.policy === name);
-					return E('tr', [ E('td', name), E('td', !value ? _('No result') : value.ok ? _('OK') : _('Failed')),
+					return E('tr', [ E('td', name), E('td', !value ? _('No result') : value.ok ? _('OK', 'spike') : _('Failed')),
 						E('td', value?.ok && Number.isFinite(value.latency_ms) ? value.latency_ms + ' ms' : '—') ]);
 				}))
 			]));

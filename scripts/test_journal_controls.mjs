@@ -1,3 +1,4 @@
+import { presentation } from './fixtures/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -32,7 +33,7 @@ const entry = (sequence, message = 'mock-keep', namespace = 'mock-a') => ({
 });
 let logData = { event_namespace: 'mock-a', entries: [entry(1), entry(2, 'mock-keep drop')] };
 let eventData = { event_namespace: 'mock-a', events: [entry(1), entry(2)] };
-const spike = { decorate() {}, pageHeader() {}, readLog: async () => ({ content: 'mock-service\n' }),
+const spike = { ...presentation, decorate() {}, pageHeader() {}, readLog: async () => ({ content: 'mock-service\n' }),
   logs: async limit => { assert.equal(limit, 500); return logData; },
   events: async limit => { assert.equal(limit, 500); return eventData; } };
 const loadPage = name => new Function('view', 'poll', 'ui', 'spike', 'journal', 'E', '_', 'L', 'document', read(`view/spike/${name}.js`))(

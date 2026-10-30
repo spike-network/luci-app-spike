@@ -86,27 +86,27 @@ return view.extend({
 		const statusTable = E('table', { 'class': 'table spike-kv-table' }, [
 			row(_('Installed'), core.installed),
 			row(_('Architecture'), core.architecture),
-			row(_('Supported architecture'), core.supported ? _('Yes') : _('No')),
-			row(_('Release channel'), core.release_channel),
-			row(_('Download path'), core.download_source),
+			row(_('Supported architecture'), core.supported ? _('Yes') : _('No', 'spike')),
+			row(_('Release channel'), ({ stable: _('Stable releases'), beta: _('Stable and pre-release'), manual: _('Any exact semantic version') })[core.release_channel] || _('Unknown', 'spike')),
+			row(_('Download path'), ({ direct: _('Direct GitHub'), spike: _('Through running Spike'), ghfast: _('ghfast public mirror') })[core.download_source] || _('Unknown', 'spike')),
 			row(_('GitHub token'), core.token_configured ? _('Configured') : _('Not configured')),
 			row(_('Control API'), core.control_api?.ok
-				? '%d (minimum %d)'.format(core.control_api.api_version, core.control_api.minimum_supported_api_version)
+				? _('%d (minimum %d)', 'spike').format(core.control_api.api_version, core.control_api.minimum_supported_api_version)
 				: _('Unavailable')),
 			row(_('LuCI API compatibility'), core.api_compatible ? _('Compatible') : _('Incompatible or unavailable')),
 			row(_('Control API features'), Object.entries(core.control_api?.features || {})
 				.map(([ name, version ]) => '%s@%s'.format(name, version)).join(', ')),
 			row(_('Rollback Core'), core.rollback || _('Unavailable')),
-			row(_('Core recovery'), core.recovery_pending ? _('Required') : _('Not required'))
+			row(_('Core recovery'), core.recovery_pending ? _('Required', 'spike') : _('Not required'))
 		]);
 		const operationBox = operation.phase === 'idle' ? '' : E('div', { 'class': 'cbi-section spike-operation-card' }, [
 			E('h3', _('Latest operation')),
 			E('table', { 'class': 'table spike-kv-table' }, [
 				row(_('Operation ID'), operation.operation_id),
-				row(_('Action'), operation.action),
-				row(_('Phase'), operation.phase),
-				row(_('Result'), operation.result),
-				row(_('Message'), operation.message)
+				row(_('Action'), spike.stateLabel(operation.action)),
+				row(_('Phase'), spike.stateLabel(operation.phase)),
+				row(_('Result'), spike.stateLabel(operation.result)),
+				row(_('Message'), spike.messageText(operation.message, spike.stateLabel(operation.phase)))
 			])
 		]);
 

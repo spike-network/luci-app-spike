@@ -39,6 +39,8 @@ try {
   const transferLog = join(temp, 'transfer.json');
   const mockCore = join(temp, 'mock-core');
   write(mockCore, '#!/bin/sh\nexit 0\n', 0o755);
+  const mockCompiler = join(temp, 'mock-po2lmo');
+  write(mockCompiler, '#!/bin/sh\n[ -s "$1" ] || exit 1\nprintf mock-language-pack > "$2"\n', 0o755);
   write(join(bin, 'ssh'), `#!${process.execPath}
 const fs = require('node:fs');
 fs.appendFileSync(process.env.UPLOAD_SSH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
@@ -66,8 +68,16 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
   const env = {
     ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp,
     SPIKE_HOST: 'mock-user@openwrt.example.test', SPIKE_PROXY: '', SPIKE_BIN: mockCore,
+    PO2LMO: mockCompiler,
     UPLOAD_STAGE: stage, UPLOAD_SSH_LOG: sshLog, UPLOAD_TRANSFER_LOG: transferLog,
   };
+  for (const compiler of [join(temp, 'missing-po2lmo'), '/usr/bin/false']) {
+    assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+      env: { ...env, PO2LMO: compiler }, stdio: 'pipe',
+    }), 'a missing compiler or failed catalog must abort locally');
+    assert(!existsSync(stage), 'language compilation failure must not transfer files');
+    assert(!existsSync(sshLog), 'language compilation must precede SSH');
+  }
   assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
     env: { ...env, UPLOAD_NO_FLOCK: '1' }, stdio: 'pipe',
   }), 'missing dependency must abort before copying runtime files');
@@ -104,6 +114,9 @@ fixture-install:
   // luci.mk installs htdocs into /www and root into / without filtering.
   cpSync(join(project, 'luci-app-spike/htdocs'), join(packaged, 'www'), { recursive: true });
   cpSync(join(project, 'luci-app-spike/root'), packaged, { recursive: true });
+  // luci.mk compiles the PO catalog during package builds.
+  write(join(packaged, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo'), 'mock-language-pack');
+  assert.equal(statSync(join(stage, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo')).mode & 0o777, 0o644);
   const packageOnly = new Set([
     // These are package-install hooks, not runtime dependencies. Upload must
     // not queue them for a later boot or execute UCI migrations implicitly.
