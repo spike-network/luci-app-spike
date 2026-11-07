@@ -477,8 +477,22 @@ return baseclass.extend({
 		return '%.1f GB'.format(value / (1024 * 1024 * 1024));
 	},
 
+	// The desktop menu bar meter's form: 1024-based from KB up, at most three
+	// significant digits and no trailing zeros.
 	formatRate: function (bytesPerSecond) {
-		return '%s/s'.format(this.formatBytes(bytesPerSecond || 0));
+		const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
+		const value = Number(bytesPerSecond);
+		let amount = (Number.isFinite(value) ? Math.max(0, value) : 0) / 1024;
+		let unit = 0;
+		while (unit < units.length - 1 && amount >= 1024) {
+			amount /= 1024;
+			unit++;
+		}
+		while (unit < units.length - 1 && Math.round(amount) >= 1000) {
+			amount /= 1024;
+			unit++;
+		}
+		return amount.toFixed(amount >= 100 ? 0 : 1).replace(/\.0$/, '') + ' ' + units[unit] + '/s';
 	},
 
 	errorText: function (result, fallback) {

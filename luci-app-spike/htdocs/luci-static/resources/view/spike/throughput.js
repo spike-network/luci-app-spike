@@ -93,7 +93,7 @@ return view.extend({
 			_('Forget the unconfirmed start? This does not cancel or confirm any Core task.'), () => transfer.dismissUnconfirmed()) }, _('Forget unconfirmed start')));
 		if (transfer.task) {
 			const task = transfer.task;
-			rows.push(E('p', stateLabel(task.status) + ' · ' + stateLabel(task.direction) + ' · ' + bytes(task.bytes_per_second) + '/s · ' + bytes(task.bytes) + ' / ' + bytes(task.byte_limit)),
+			rows.push(E('p', stateLabel(task.status) + ' · ' + stateLabel(task.direction) + ' · ' + spike.formatRate(task.bytes_per_second) + ' · ' + bytes(task.bytes) + ' / ' + bytes(task.byte_limit)),
 				E('p', task.policy), E('progress', { 'aria-label': _('Transferred bytes'), 'max': Math.max(1, task.byte_limit), 'value': Math.min(task.bytes, task.byte_limit) }));
 			if (task.status === 'failed') rows.push(E('p', { 'role': 'alert' }, _('Throughput test failed. Check the policy and configured Testing URL.')));
 			if (task.cancel_requested && ['queued', 'running'].includes(task.status)) rows.push(E('p', { 'role': 'status' }, _('Cancellation requested')));
@@ -106,7 +106,7 @@ return view.extend({
 		this.result.replaceChildren(...rows);
 		this.history.replaceChildren(...(transfer.tasks.length ? transfer.tasks.map(task => E('div', { 'class': 'cbi-section' }, [
 			E('time', new Date(task.created_at_unix_ms).toLocaleString()), E('span', ' · ' + stateLabel(task.direction) + ' · ' + stateLabel(task.status)),
-			E('p', task.policy), E('p', bytes(task.bytes) + ' · ' + bytes(task.bytes_per_second) + '/s'),
+			E('p', task.policy), E('p', bytes(task.bytes) + ' · ' + spike.formatRate(task.bytes_per_second)),
 			E('button', { 'class': 'btn', 'aria-label': _('Observe throughput task') + ' ' + task.id,
 				'disabled': transfer.reading || transfer.starting || transfer.cancelling || !transfer.namespace,
 				'click': () => transfer.observe(task) }, _('Observe'))
