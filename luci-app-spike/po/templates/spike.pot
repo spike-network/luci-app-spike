@@ -1336,6 +1336,10 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
+#, javascript-format
+msgid "Module %s"
+msgstr ""
+
 msgid "Module task storage is unavailable. No new update was submitted."
 msgstr ""
 
@@ -2234,6 +2238,9 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Rule matched"
+msgstr ""
+
+msgid "Rule source"
 msgstr ""
 
 msgid "Rule type"

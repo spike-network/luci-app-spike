@@ -34,9 +34,22 @@ function table(headers, rows) {
   return node;
 }
 
+// The declaring profile file or module, as "origin:line".
+function ruleSource(source) {
+  if (!source) return null;
+  const origin =
+    source.kind === "module"
+      ? _("Module %s").format(source.module || "")
+      : source.file
+        ? source.file.split(/[\\/]/).pop()
+        : _("Profile", "spike");
+  return "%s:%d".format(origin, source.line);
+}
+
 function renderRoute(result) {
   if (!result?.ok) return pre(result);
   const resolution = result.resolution || {};
+  const source = result.matched_rule?.source;
   return E("div", { class: "spike-diagnostic-result" }, [
     E("h4", "%s → %s".format(result.matched_rule?.id || _("Rule"), result.rule_policy || "—")),
     table(
@@ -45,6 +58,12 @@ function renderRoute(result) {
         [_("Rule type"), result.matched_rule?.kind],
         [_("Rule value"), result.matched_rule?.value],
         [_("Resolved IP"), result.matched_rule?.resolved_ip],
+        [_("Rule source"), ruleSource(source)],
+        // Set entries that led to the match, innermost first.
+        ...(source?.sets || []).map((set) => [
+          set.type,
+          "%s → %s".format(set.line ? "%s:%d".format(set.source, set.line) : set.source, set.entry),
+        ]),
         [_("Policy chain"), (resolution.policy_chain || []).join(" → ")],
         [_("Final node"), resolution.final_node],
         [_("Outbound type"), resolution.outbound_type || resolution.builtin_action],

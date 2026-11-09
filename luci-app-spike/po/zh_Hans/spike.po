@@ -1343,6 +1343,10 @@ msgstr "模式"
 msgid "Modified"
 msgstr "已修改"
 
+#, javascript-format
+msgid "Module %s"
+msgstr "模块 %s"
+
 msgid "Module task storage is unavailable. No new update was submitted."
 msgstr "无法保存模块任务信息，未提交新的更新。"
 
@@ -2242,6 +2246,9 @@ msgstr "规则评估（含 DNS）"
 msgctxt "spike"
 msgid "Rule matched"
 msgstr "规则已匹配"
+
+msgid "Rule source"
+msgstr "规则来源"
 
 msgid "Rule type"
 msgstr "规则类型"

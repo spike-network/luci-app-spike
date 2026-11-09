@@ -13,7 +13,10 @@ const block = rpcSource.slice(start,end).replace(/for \(let key in \[([\s\S]*?)\
 const requests = [];
 const rpc = new Function('req_args','sprintf','int','length','match','call_api',`return ({${block}}).route_explain;`)(
   request=>request.args,(_format,value)=>String(value),value=>Number.parseInt(value,10),value=>value.length,
-  (value,pattern)=>value.match(pattern),(method,path,body)=>{requests.push({method,path,body});return {ok:true};});
+  (value,pattern)=>value.match(pattern),(method,path,body)=>{requests.push({method,path,body});return {ok:true,rule_policy:'Mock Group',
+    matched_rule:{id:'rule#1',kind:'DOMAIN-SUFFIX',value:'example.test',source:{kind:'module',module:'Mock Feature',line:3,
+      sets:[{type:'RULE-SET',source:'https://example.test/mock.list',line:7,entry:'DOMAIN-SUFFIX,example.test'}]}},
+    resolution:{policy_chain:['Mock Group','DIRECT']}};});
 let bridge;
 const apiSource=readFileSync(new URL('htdocs/luci-static/resources/tools/spike.js',root),'utf8');
 const api = new Function('baseclass','rpc',apiSource)({extend:value=>value},{declare:spec=>(...values)=>{
@@ -37,6 +40,9 @@ await page.handleExplain();
 assert.deepEqual(requests[0],{method:'POST',path:'/spike/rules/explain',body:{host:'example.test',port:443,protocol:'TCP',
   source_ip:'192.0.2.1',source_port:5300,in_port:19001,destination_ip:'2001:db8::2',process_name:'mock-service',
   process_path:'/mock-bin/mock-service',process_cgroup:'/mock-group',url:'https://example.test/mock',user_agent:'mock-agent'}});
+const rendered=JSON.stringify(out);
+assert.ok(rendered.includes('"Rule source"]},{"tag":"td","attrs":{"class":"td"},"children":["Module Mock Feature:3"]'),rendered);
+assert.ok(rendered.includes('"RULE-SET"]},{"tag":"td","attrs":{"class":"td"},"children":["https://example.test/mock.list:7 → DOMAIN-SUFFIX,example.test"]'),rendered);
 await api.routeExplain({host:'example.test',port:443,protocol:'UDP'});
 assert.deepEqual(requests[1].body,{host:'example.test',port:443,protocol:'UDP'});
 for(const [key,value] of [['source_port','0'],['source_port',0],['in_port','65536'],['port',0],['source_port','mock-secret'],['user_agent','mock-secret\nmock-value']]){
