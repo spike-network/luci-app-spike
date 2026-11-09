@@ -44,6 +44,9 @@ function connectionDetails(row, live) {
 	add(_('Path'), process.path);
 	add(_('Container'), process.container);
 	add(_('Process lookup'), process.lookup);
+	const subRules = row.decision_trace?.matched_sub_rules;
+	if (Array.isArray(subRules) && subRules.length)
+		add(_('Matched sub-rules'), subRules.join('\n'));
 	const steps = row.decision_trace?.route?.group_steps;
 	if (Array.isArray(steps) && steps.length)
 		add(_('Group decisions'), steps.map((step) => '%s → %s%s%s'.format(step.group, step.selected,

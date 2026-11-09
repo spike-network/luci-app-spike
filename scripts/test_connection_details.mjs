@@ -21,7 +21,7 @@ const load = translate => new Function('view', 'ui', 'poll', 'spike', 'E', '_',
   {extend: value => value}, {}, {}, {formatBytes: value => `${value || 0} B`}, E, translate).__test;
 const row = {id:1,host:'example.test',peer:'192.0.2.1:4000',port:443,policy:'Mock Policy',kind:'tcp',ok:true,
   started_unix_ms:1700000000000,duration_ms:600,process:{pid:0,name:'mock-service',path:'/mock-bin/mock-service',lookup:'matched'},
-  decision_trace:{rule:'FINAL#1',dns:{mode:'resolved',addresses:['192.0.2.2']},route:{policy_chain:['Mock Outer','Mock Inner','Mock Leaf'],
+  decision_trace:{rule:'AND#1',matched_sub_rules:['DOMAIN-SUFFIX,example.test','PROCESS-NAME,mock-service'],dns:{mode:'resolved',addresses:['192.0.2.2']},route:{policy_chain:['Mock Outer','Mock Inner','Mock Leaf'],
     underlying_chain:['Mock Underlying'],group_steps:[{group:'Mock Outer',selected:'Mock Inner',stage:'selected',manual:true},{group:'Mock Inner',selected:'Mock Leaf',stage:'fallback'}]}},
   timeline:[{elapsed_us:0,phase:'rule_dns',duration_us:0,category:'route',message:'mock routed'},
     {elapsed_us:1234,phase:'establish',duration_us:1234,category:'connect',message:'mock connected'}]};
@@ -30,6 +30,7 @@ const fields = view.connectionDetails(row);
 const field = label => fields.find(([key]) => key === label)?.[1];
 assert.equal(field('PID'),'0');
 assert.equal(field('Path'),'/mock-bin/mock-service');
+assert.equal(field('Matched sub-rules'),'DOMAIN-SUFFIX,example.test\nPROCESS-NAME,mock-service');
 assert.match(field('Group decisions'),/Mock Outer → Mock Inner.*Pinned\nMock Inner → Mock Leaf/);
 assert.match(field('Phase timings'),/DNS\): 0.0 ms\nEstablishing outbound connection: 1.2 ms/);
 assert.match(field('Event timeline'),/\(\+1234 µs\) \[connect\] mock connected/);

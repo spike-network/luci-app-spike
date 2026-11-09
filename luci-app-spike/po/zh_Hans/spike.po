@@ -1304,6 +1304,9 @@ msgstr "由 Spike 管理"
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
 msgstr "托管透明接管，同时向局域网客户端返回真实 DNS 地址。"
 
+msgid "Matched sub-rules"
+msgstr "匹配的子规则"
+
 msgid "Measure Core DNS delay and inspect the bounded runtime cache."
 msgstr "测量 Core DNS 延迟并查看有界运行时缓存。"
 

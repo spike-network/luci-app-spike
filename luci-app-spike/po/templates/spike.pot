@@ -1297,6 +1297,9 @@ msgstr ""
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
 msgstr ""
 
+msgid "Matched sub-rules"
+msgstr ""
+
 msgid "Measure Core DNS delay and inspect the bounded runtime cache."
 msgstr ""
 
