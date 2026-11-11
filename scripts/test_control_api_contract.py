@@ -47,6 +47,8 @@ def main():
     assert "callProviderRefreshStart('', id)" in tools
     assert "group select ' + quote(group) + ' ' + quote(member) + ' --keep-active'" in rpc
     assert "group auto ' + quote(group) + ' --keep-active'" in rpc
+    assert "call_api('POST', '/spike/policies/avoided', { action, policies: [ policy ] })" in rpc
+    assert "callPolicyAvoid(action, policy)" in tools
 
 
 if __name__ == '__main__':

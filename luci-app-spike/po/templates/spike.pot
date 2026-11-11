@@ -207,6 +207,15 @@ msgstr ""
 msgid "Available"
 msgstr ""
 
+msgid "Avoid"
+msgstr ""
+
+msgid "Avoid in automatic groups"
+msgstr ""
+
+msgid "Avoided"
+msgstr ""
+
 msgid "Background tasks"
 msgstr ""
 
@@ -2556,6 +2565,9 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Stop"
+msgstr ""
+
+msgid "Stop avoiding in automatic groups"
 msgstr ""
 
 msgid "Stop observing"

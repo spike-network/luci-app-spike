@@ -23,7 +23,7 @@
 				"luci.spike": [
 					"start_now", "stop_now", "apply_submit", "apply_reserve", "apply_confirm",
 					"gateway_preflight", "capture_recover", "core_install", "core_rollback",
-					"api", "group_select", "group_auto", "group_test", "group_test_cancel",
+					"api", "group_select", "group_auto", "policy_avoid", "group_test", "group_test_cancel",
 					"device_set", "device_clear", "connection_kill", "outbound_set",
 					"provider_refresh", "provider_refresh_start", "module_install",
 					"module_toggle", "module_uninstall", "module_update_start", "reload", "reload_preview",

@@ -49,6 +49,13 @@ function selectedMember(group) {
   return String(group?.override_member || group?.selected || "").trim();
 }
 
+// Groups whose automatic choice honors the core's avoidance set.
+function avoidingGroup(kind) {
+  return ["url-test", "fallback", "load-balance", "smart"].includes(
+    String(kind || "").toLowerCase(),
+  );
+}
+
 function automaticGroup(kind) {
   return ["url-test", "fallback", "load-balance", "smart", "subnet"].includes(
     String(kind || "").toLowerCase(),
@@ -461,6 +468,26 @@ return view.extend({
                 ]),
                 E("div", { class: "spike-member-meta" }, [
                   E("span", { class: "spike-member-type" }, type),
+                  avoidingGroup(group.kind)
+                    ? E(
+                        "button",
+                        {
+                          type: "button",
+                          class: "spike-member-avoid%s".format(info?.avoided ? " is-avoided" : ""),
+                          "aria-pressed": info?.avoided ? "true" : "false",
+                          title: info?.avoided
+                            ? _("Stop avoiding in automatic groups")
+                            : _("Avoid in automatic groups"),
+                          click: (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            return this.handleAvoid(member, !info?.avoided);
+                          },
+                          keydown: (ev) => ev.stopPropagation(),
+                        },
+                        info?.avoided ? _("Avoided") : _("Avoid"),
+                      )
+                    : "",
                 ]),
               ]),
               latency,
@@ -835,6 +862,22 @@ return view.extend({
       .finally(() => {
         this.submittingSelections.delete(group);
         this.setSelectionBusy(group, false);
+      });
+  },
+
+  handleAvoid: function (member, avoid) {
+    if (this.submittingAvoidance) return Promise.resolve();
+    this.submittingAvoidance = true;
+    return spike
+      .policyAvoid(avoid ? "add" : "remove", member)
+      .then((result) => {
+        const err = spike.errorText(result);
+        if (err) return ui.addNotification(null, E("p", err), "danger");
+        return this.refreshGroups();
+      })
+      .catch((error) => ui.addNotification(null, E("p", String(error)), "danger"))
+      .finally(() => {
+        this.submittingAvoidance = false;
       });
   },
 

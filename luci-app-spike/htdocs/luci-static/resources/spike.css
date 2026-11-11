@@ -1029,6 +1029,30 @@
   white-space: nowrap;
 }
 
+.spike-app button.spike-member-avoid {
+  flex: 0 0 auto;
+  min-height: 0 !important;
+  margin: 0;
+  padding: 0 0.3rem !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: inherit !important;
+  font: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.spike-app button.spike-member-avoid:hover,
+.spike-app button.spike-member-avoid:focus-visible {
+  background: var(--spike-compact-surface) !important;
+  box-shadow: inset 0 0 0 1px var(--spike-compact-line) !important;
+}
+
+.spike-app button.spike-member-avoid.is-avoided {
+  color: var(--spike-orange) !important;
+}
+
 .spike-app button.spike-member-latency {
   flex: 0 0 auto;
   display: inline-grid;

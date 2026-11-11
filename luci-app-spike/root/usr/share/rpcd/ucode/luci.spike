@@ -714,6 +714,19 @@ const methods = {
 		}
 	},
 
+	policy_avoid: {
+		args: { action: 'add', policy: 'PROXY' },
+		call: function (request) {
+			const action = req_args(request).action;
+			const policy = req_args(request).policy;
+			if (action != 'add' && action != 'remove')
+				return { ok: false, error: 'action must be add or remove' };
+			if (!policy)
+				return { ok: false, error: 'policy is required' };
+			return call_api('POST', '/spike/policies/avoided', { action, policies: [ policy ] });
+		}
+	},
+
 	group_test_context: {
 		call: function () { return observed_api_request('GET', '/spike/groups'); }
 	},

@@ -38,6 +38,7 @@ const callMetrics = declareSpike('metrics');
 const callGroups = declareSpike('groups');
 const callGroupSelect = declareSpike('group_select', ['group', 'member']);
 const callGroupAuto = declareSpike('group_auto', ['group']);
+const callPolicyAvoid = declareSpike('policy_avoid', ['action', 'policy']);
 const callGroupTestContext = declareSpike('group_test_context');
 const callGroupTest = declareSpike('group_test', ['group', 'member', 'namespace']);
 const callGroupTestTask = declareSpike('group_test_task', ['id', 'namespace']);
@@ -385,6 +386,7 @@ return baseclass.extend({
 	groups: function () { return callGroups(); },
 	groupSelect: function (group, member) { return callGroupSelect(group, member); },
 	groupAuto: function (group) { return callGroupAuto(group); },
+	policyAvoid: function (action, policy) { return callPolicyAvoid(action, policy); },
 	groupTestContext: function () { return callGroupTestContext(); },
 	groupTest: function (group, member, namespace) { return callGroupTest(group, member || '', namespace || ''); },
 	groupTestTask: function (id, namespace) { return callGroupTestTask(String(id), namespace || ''); },

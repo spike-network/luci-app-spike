@@ -214,6 +214,15 @@ msgstr "可用性"
 msgid "Available"
 msgstr "可用"
 
+msgid "Avoid"
+msgstr "避开"
+
+msgid "Avoid in automatic groups"
+msgstr "在自动策略组中避开"
+
+msgid "Avoided"
+msgstr "已避开"
+
 msgid "Background tasks"
 msgstr "后台任务"
 
@@ -2564,6 +2573,9 @@ msgstr "停止"
 msgctxt "spike"
 msgid "Stop"
 msgstr "停止"
+
+msgid "Stop avoiding in automatic groups"
+msgstr "取消在自动策略组中避开"
 
 msgid "Stop observing"
 msgstr "停止观察"
