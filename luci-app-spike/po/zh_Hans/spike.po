@@ -1328,6 +1328,9 @@ msgstr "测量延迟"
 msgid "Message"
 msgstr "消息"
 
+msgid "Method"
+msgstr "方法"
+
 msgctxt "spike"
 msgid "Mirror"
 msgstr "镜像"

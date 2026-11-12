@@ -1321,6 +1321,9 @@ msgstr ""
 msgid "Message"
 msgstr ""
 
+msgid "Method"
+msgstr ""
+
 msgctxt "spike"
 msgid "Mirror"
 msgstr ""

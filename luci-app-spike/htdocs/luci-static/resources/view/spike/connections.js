@@ -24,6 +24,15 @@ function decisionTrace(row) {
 	return '%s · DNS %s%s · %s%s'.format(trace.rule || _('unknown rule'), trace.dns?.mode || _('unknown'), addresses, chain, underlying);
 }
 
+// A tunnel shows the protocol Core saw inside it once known; other flows show their
+// request method, then the detected protocol, then the transport kind.
+function connectionMethod(row) {
+	const method = row.http?.method;
+	if (method && method !== 'CONNECT')
+		return method;
+	return row.protocol || method || row.kind || '—';
+}
+
 function clientLabel(row) {
 	const client = row.client;
 	if (!client)
@@ -114,6 +123,7 @@ function renderTable(title, rows, killable) {
 			[_('ID'), String(row.id)],
 			[_('Peer'), row.peer || '—'],
 			[_('Client'), clientLabel(row)],
+			[_('Method'), connectionMethod(row)],
 			[_('Kind'), row.kind || '—'],
 			[_('Duration'), duration(row.duration_ms)],
 			[_('Decision'), decisionTrace(row)],
@@ -127,7 +137,7 @@ function renderTable(title, rows, killable) {
 		table.appendChild(E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td' }, [
 				E('div', { 'class': 'spike-connection-target' }, target),
-				E('div', { 'class': 'spike-connection-meta' }, '%s · %s'.format(row.peer || '—', row.kind || '—')),
+				E('div', { 'class': 'spike-connection-meta' }, '%s · %s'.format(row.peer || '—', connectionMethod(row))),
 				E('details', { 'class': 'spike-connection-details' }, [
 					E('summary', _('Details')), details
 				])
@@ -244,7 +254,7 @@ return view.extend({
 			return false;
 		if (!query)
 			return true;
-		return [row.id, row.host, row.peer, row.kind, row.policy, clientLabel(row)]
+		return [row.id, row.host, row.peer, connectionMethod(row), row.kind, row.policy, clientLabel(row)]
 			.some((value) => String(value || '').toLowerCase().includes(query));
 	},
 
