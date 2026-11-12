@@ -39,12 +39,13 @@ const rendered = JSON.stringify(view.renderTable('Recent',[row],false));
 for (const expected of ['mock-service','/mock-bin/mock-service','1.2 ms','mock connected','Mock Underlying']) assert.ok(rendered.includes(expected),expected);
 const methods = rows => rows.map(value => JSON.stringify(view.renderTable('Recent',[{...row,...value}],false)));
 const tunnel = {kind:'connect',http:{method:'CONNECT',url:'example.test:443'}};
-const [https, tcp, pending, post] = methods([{...tunnel,protocol:'HTTPS'},{...tunnel,protocol:'TCP'},tunnel,
-  {kind:'http',protocol:'HTTP',http:{method:'POST',url:'http://example.test/'}}]);
+const [https, tcp, pending, post, ssh] = methods([{...tunnel,protocol:'HTTPS'},{...tunnel,protocol:'TCP'},tunnel,
+  {kind:'http',protocol:'HTTP',http:{method:'POST',url:'http://example.test/'}},{...tunnel,protocol:'TCP',application:'SSH'}]);
 assert.ok(https.includes('192.0.2.1:4000 · HTTPS'), 'a tunnel shows its detected protocol');
 assert.ok(tcp.includes('192.0.2.1:4000 · TCP'));
 assert.ok(pending.includes('192.0.2.1:4000 · CONNECT'), 'an undetected tunnel stays CONNECT');
 assert.ok(post.includes('192.0.2.1:4000 · POST'), 'requests keep their method');
+assert.ok(ssh.includes('192.0.2.1:4000 · SSH'), 'a recognized application wins over the protocol');
 const legacy = view.connectionDetails({});
 assert.deepEqual(legacy,[['Phase timings','Phase timings unavailable'],['Event timeline','Event timeline unavailable']]);
 const localized = load(value => ({'Rule evaluation (including DNS)':'规则评估（含 DNS）',Pinned:'已固定'})[value] || value);

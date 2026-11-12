@@ -24,13 +24,13 @@ function decisionTrace(row) {
 	return '%s · DNS %s%s · %s%s'.format(trace.rule || _('unknown rule'), trace.dns?.mode || _('unknown'), addresses, chain, underlying);
 }
 
-// A tunnel shows the protocol Core saw inside it once known; other flows show their
-// request method, then the detected protocol, then the transport kind.
+// Requests show their method; tunnels and raw flows show the application Core
+// recognized, then the detected protocol, then the transport kind.
 function connectionMethod(row) {
 	const method = row.http?.method;
 	if (method && method !== 'CONNECT')
 		return method;
-	return row.protocol || method || row.kind || '—';
+	return row.application || row.protocol || method || row.kind || '—';
 }
 
 function clientLabel(row) {
