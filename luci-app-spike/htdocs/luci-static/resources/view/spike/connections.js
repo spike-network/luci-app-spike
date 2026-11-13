@@ -134,13 +134,17 @@ function renderTable(title, rows, killable) {
 			details.appendChild(E('dt', label));
 			details.appendChild(E('dd', { 'style': 'white-space: pre-wrap; overflow-wrap: anywhere' }, value));
 		});
+		const disclosure = E('details', {
+			'class': 'spike-connection-details',
+			'data-connection-id': String(row.id)
+		}, [E('summary', _('Details')), details]);
+		disclosure.open = this?.expandedConnectionIds?.has(String(row.id)) || false;
+		this?.detailDisclosures?.set(String(row.id), disclosure);
 		table.appendChild(E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td' }, [
 				E('div', { 'class': 'spike-connection-target' }, target),
 				E('div', { 'class': 'spike-connection-meta' }, '%s · %s'.format(row.peer || '—', connectionMethod(row))),
-				E('details', { 'class': 'spike-connection-details' }, [
-					E('summary', _('Details')), details
-				])
+				disclosure
 			]),
 			E('td', { 'class': 'td' }, row.policy || '—'),
 			E('td', { 'class': 'td' }, [
@@ -261,6 +265,19 @@ return view.extend({
 	renderConnections: function () {
 		if (!this.tablesBox)
 			return;
+		this.expandedConnectionIds ||= new Set();
+		for (const [id, details] of this.detailDisclosures || []) {
+			if (details.open)
+				this.expandedConnectionIds.add(id);
+			else
+				this.expandedConnectionIds.delete(id);
+		}
+		const currentIds = new Set([...(this.connectionData.live || []), ...(this.connectionData.recent || [])]
+			.map((row) => String(row.id)));
+		for (const id of this.expandedConnectionIds)
+			if (!currentIds.has(id))
+				this.expandedConnectionIds.delete(id);
+		this.detailDisclosures = new Map();
 		const live = (this.connectionData.live || []).filter((row) => this.matchesFilters(row));
 		const recent = (this.connectionData.recent || []).filter((row) => this.matchesFilters(row));
 		const sections = [];
