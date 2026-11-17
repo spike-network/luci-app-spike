@@ -35,6 +35,7 @@ if command -v node >/dev/null 2>&1; then
 	node "$ROOT/scripts/test_acl.mjs"
 	node "$ROOT/scripts/test_active_snapshot_rpc.mjs"
 	node "$ROOT/scripts/test_runtime_rpc.mjs"
+	node "$ROOT/scripts/test_control_schema_contract.mjs"
 	node "$ROOT/scripts/test_core_recovery_ui.mjs"
 	node "$ROOT/scripts/test_configuration_recovery_ui.mjs"
 	node "$ROOT/scripts/test_profile_recovery_ui.mjs"

@@ -489,6 +489,12 @@ rpcd 插件通过 `ucode-mod-socket` 在进程内直接访问 `/run/spike/contro
 `socket.so` 的目录）后，用本地 Unix socket 服务逐项对比进程内客户端与
 `spike-api`/curl 的结果；未设置时只运行源码检查。
 
+`node scripts/test_control_schema_contract.mjs` 用 spike-core 的
+`control-types.schema.json`（`SPIKE_CORE_DIR` 或同级 `spike-core` 目录）
+校验 rpcd 处理函数发出的请求体，以及页面读取的响应字段、类型和状态枚举；
+schema 不兼容变更时列出具体字段。找不到 schema 时跳过，设置
+`SPIKE_REQUIRE_CONTROL_SCHEMA=1` 则直接失败。
+
 ## 翻译校验
 
 开发检查需要 Python 3 和 GNU gettext（`xgettext`、`msgmerge`、`msgfmt`）。
