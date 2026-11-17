@@ -13,13 +13,12 @@ const requests = [];
 const callApi = (method, path, body, includeStatus, expected) => {
   requests.push({ method, path, body });
   if (expected && expected !== namespace) return { ok: false };
-  if (path === '/spike/events?limit=1') return { event_namespace: namespace };
   if (method === 'GET') return failList ? { ok: false, error: 'mock-secret' } : { ok: true, revision, panels: data };
   const name = decodeURIComponent(path.slice('/spike/panels/'.length, -'/refresh'.length));
   if (changing) namespace = 'mock-changed';
   return { ok: !failRefresh, revision, panel: { ...panel(name, 'mock-script'), content: failRefresh ? 'mock-secret' : 'Mock updated', error: failRefresh ? 'mock-secret' : null } };
 };
-const guarded = new Function('call_api', helper + '\nreturn panel_request;')(callApi);
+const guarded = new Function('call_api', 'runtime_namespace', helper + '\nreturn panel_request;')(callApi, () => namespace);
 const handler = name => {
   const block = rpcSource.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0];
   return new Function('req_args', 'panel_request', 'length', 'match', 'type', 'return ({' + block + '}).' + name + '.call;')(
@@ -33,20 +32,18 @@ const bridge = new Function('baseclass', 'rpc', read('htdocs/luci-static/resourc
     return structuredClone(result);
   } });
 await bridge.panels();
-assert.deepEqual(requests.splice(0).map(item => [item.method, item.path]), [
-  ['GET', '/spike/events?limit=1'], ['GET', '/spike/panels'], ['GET', '/spike/events?limit=1']
-]);
+assert.deepEqual(requests.splice(0).map(item => [item.method, item.path]), [['GET', '/spike/panels']]);
 await bridge.panelRefresh('mock / name', namespace);
-assert.deepEqual(requests[1], { method: 'POST', path: '/spike/panels/mock%20%2F%20name/refresh', body: { trigger: 'button' } });
+assert.deepEqual(requests[0], { method: 'POST', path: '/spike/panels/mock%20%2F%20name/refresh', body: { trigger: 'button' } });
 requests.length = 0;
 await bridge.panelRefresh('..', namespace);
-assert.equal(requests[1].path, '/spike/panels/%2E%2E/refresh');
+assert.equal(requests[0].path, '/spike/panels/%2E%2E/refresh');
 for (const name of ['', '..', '.', 'mock/name', 'mock?name', 'mock%GG', 3, 'x'.repeat(1537)]) {
   requests.length = 0; assert.equal(handlers.panel_refresh({ args: { name, namespace } }).ok, false); assert.equal(requests.length, 0);
 }
 requests.length = 0;
 assert.equal((await bridge.panelRefresh('mock / name', 'mock-old')).code, 'runtime_changed');
-assert.ok(requests.every(request => request.method === 'GET'));
+assert.equal(requests.length, 0);
 changing = true;
 assert.equal((await bridge.panelRefresh('mock / name', namespace)).code, 'runtime_changed'); changing = false;
 

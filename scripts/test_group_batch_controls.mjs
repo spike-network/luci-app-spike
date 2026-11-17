@@ -23,7 +23,6 @@ const groups = [
 const callApi = (method, path, body, includeStatus, expected) => {
   requests.push({ method, path, body, expected });
   if (expected && expected !== namespace) return { ok: false, http_status: 412 };
-  if (path === "/spike/events?limit=1") return { event_namespace: namespace };
   if (path === "/spike/groups") return { revision: 7, groups };
   if (method === "POST") {
     assert.equal(path, "/spike/group-tests");
@@ -62,11 +61,12 @@ const callApi = (method, path, body, includeStatus, expected) => {
 };
 const observed = new Function(
   "call_api",
+  "runtime_namespace",
   rpcSource.slice(
     rpcSource.indexOf("function observed_api_request("),
     rpcSource.indexOf("\nfunction throughput_task_id("),
   ) + "\nreturn observed_api_request;",
-)(callApi);
+)(callApi, () => namespace);
 const handlers = {};
 for (const name of ["group_test_context", "group_test", "group_test_task", "group_test_cancel"]) {
   const block = rpcSource.match(new RegExp("\\t" + name + ": \\{[\\s\\S]*?\\n\\t\\},"))[0];

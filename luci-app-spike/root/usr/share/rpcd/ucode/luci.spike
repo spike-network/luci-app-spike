@@ -203,27 +203,49 @@ function ctl_json(args) {
 	}
 }
 
+// The event namespace the managed runtime published beside its control
+// socket, or null while no runtime of the current service generation has
+// published one. Reading it starts no process.
+function runtime_namespace() {
+	try {
+		const file = SOCKET + '.client.json';
+		const info = lstat(file);
+		if (info?.type != 'file' || info.size > 65536)
+			return null;
+		const context = json(readfile('/run/spike/service-context.json') || '{}');
+		const client = json(readfile(file) || '{}');
+		if (context?.version != 1 || type(context?.generation) != 'string' ||
+			client?.startup_generation != context.generation)
+			return null;
+		const namespace = client?.event_namespace;
+		if (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/))
+			return null;
+		return namespace;
+	}
+	catch (e) {
+		return null;
+	}
+}
+
 function panel_request(method, path, body, namespace) {
-	const before = call_api('GET', '/spike/events?limit=1');
-	const expected = namespace || before.event_namespace;
-	if (!expected || before.event_namespace != expected)
+	const current = runtime_namespace();
+	const expected = namespace || current;
+	if (!expected || current != expected)
 		return { ok: false, code: 'runtime_changed' };
 	const result = call_api(method, path, body, false, expected);
-	const after = call_api('GET', '/spike/events?limit=1');
-	if (runtime_replaced(after, expected))
+	if (runtime_replaced(runtime_namespace(), expected))
 		return { ok: false, code: 'runtime_changed' };
 	result.event_namespace = expected;
 	return result;
 }
 
 function observed_api_request(method, path, body, namespace) {
-	const before = call_api('GET', '/spike/events?limit=1');
-	const expected = namespace || before.event_namespace;
-	if (!expected || before.event_namespace != expected)
+	const current = runtime_namespace();
+	const expected = namespace || current;
+	if (!expected || current != expected)
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	const result = call_api(method, path, body, true, expected);
-	const after = call_api('GET', '/spike/events?limit=1');
-	if (runtime_replaced(after, expected))
+	if (runtime_replaced(runtime_namespace(), expected))
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	result.event_namespace = expected;
 	return result;
@@ -233,7 +255,7 @@ function observed_api_request(method, path, body, namespace) {
 // Only a readable, different namespace proves the runtime was replaced; a
 // failed follow-up read leaves the request's own result authoritative.
 function runtime_replaced(after, expected) {
-	return after.event_namespace != null && after.event_namespace != expected;
+	return after != null && after != expected;
 }
 
 function throughput_task_id(id) {

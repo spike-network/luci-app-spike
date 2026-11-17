@@ -8,14 +8,13 @@ const url = 'https://example.test/mock?all=1&raw=1';
 const callApi = (method, path, body, includeStatus, expected) => {
   requests.push({ method, path, body, expected });
   if (expected && expected !== namespace) return { ok: false, http_status: 412 };
-  if (path === '/spike/events?limit=1') return { event_namespace: namespace };
   if (path === '/spike/policies') return failCatalog ? { ok: false } : { policies: names.map(name => ({ name, type: 'proxy' })) };
   assert.equal(path, '/spike/policies/test'); assert.equal(method, 'POST'); assert.equal(expected, namespace);
   return fail ? { ok: false, error: 'mock-secret', http_status: 400 } : { ok: false, results: [
     { policy: 'Mock 0', ok: true, latency_ms: 0 }, { policy: 'Mock 1', ok: false, error: 'mock-secret' }
   ], http_status: 200 };
 };
-const observed = new Function('call_api', source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction throughput_task_id(')) + '\nreturn observed_api_request;')(callApi);
+const observed = new Function('call_api', 'runtime_namespace', source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction throughput_task_id(')) + '\nreturn observed_api_request;')(callApi, () => namespace);
 const handlers = {};
 for (const name of ['policy_probe_context', 'policy_probe']) {
   const block = source.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0].replace('for (let name in args.policy_names)', 'for (const name of args.policy_names)');

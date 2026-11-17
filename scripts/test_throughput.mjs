@@ -10,25 +10,25 @@ const requests = [], effects = [];
 const callApi = (method, path, body, includeStatus, expected) => {
   requests.push({ method, path, body, expected });
   if (expected && expected !== namespace) return { ok: false, http_status: 412, error: 'mock-secret' };
-  if (path === '/spike/events?limit=1') return { event_namespace: namespace };
   if (method === 'GET' && path === '/spike/throughput-tests?limit=20') return { ok: true, tasks: structuredClone(tasks), http_status: 200 };
   assert.equal(expected, namespace, 'every task action is bound to the observed runtime');
   if (method === 'POST') { effects.push('start'); tasks = [task(body)]; return lost ? { ok: false, http_status: 500, error: 'mock-secret' } : { ...tasks[0], http_status: 202 }; }
   if (method === 'DELETE') { effects.push('cancel'); tasks[0] = { ...tasks[0], status: 'cancelled' }; return { ...tasks[0], http_status: 200 }; }
   return failing ? { ok: false, http_status: 503, error: 'mock-secret' } : { ...tasks[0], http_status: 200 };
 };
-const runtime = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn {observed_api_request,throughput_task_id};')(
-  callApi, value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
+const runtime = new Function('call_api', 'runtime_namespace', 'type', 'match', 'int', requestCode + '\nreturn {observed_api_request,throughput_task_id};')(
+  callApi, () => namespace, value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
 {
-  let after = null;
-  const observed = new Function('call_api', 'type', 'match', 'int', requestCode + '\nreturn observed_api_request;')(
-    (method, path) => path === '/spike/events?limit=1' ? after() : { ok: true, id: 7, http_status: 202 },
+  let after = null, calls = 0;
+  const observed = new Function('call_api', 'runtime_namespace', 'type', 'match', 'int', requestCode + '\nreturn observed_api_request;')(
+    () => { calls++; return { ok: true, id: 7, http_status: 202 }; }, () => after(),
     value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), Number);
-  let reads = 0; after = () => (++reads === 1 ? { event_namespace: 'mock-runtime' } : { ok: false, error: 'mock timeout' });
+  let reads = 0; after = () => (++reads === 1 ? 'mock-runtime' : null);
   const accepted = observed('POST', '/spike/throughput-tests', {}, 'mock-runtime');
   assert.equal(accepted.http_status, 202, 'a failed follow-up read does not turn an accepted start into a rejection');
   assert.equal(accepted.event_namespace, 'mock-runtime');
-  reads = 0; after = () => (++reads === 1 ? { event_namespace: 'mock-runtime' } : { event_namespace: 'mock-next' });
+  assert.equal(calls, 1, 'observing the runtime sends no request of its own');
+  reads = 0; after = () => (++reads === 1 ? 'mock-runtime' : 'mock-next');
   assert.equal(observed('POST', '/spike/throughput-tests', {}, 'mock-runtime').http_status, 412);
 }
 const handlers = {};
