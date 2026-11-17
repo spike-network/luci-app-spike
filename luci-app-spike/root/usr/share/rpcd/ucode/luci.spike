@@ -1461,7 +1461,8 @@ const methods = {
 			};
 			for (let key in [ 'source_ip', 'destination_ip', 'process_name', 'process_path', 'process_cgroup', 'url', 'user_agent' ]) {
 				const value = sprintf('%s', args[key] || '');
-				if (length(value) > (key == 'user_agent' ? 1024 : 4096) || match(value, /[\r\n\x00]/))
+				// A NUL inside a regex literal truncates the POSIX pattern, so it is checked with index().
+				if (length(value) > (key == 'user_agent' ? 1024 : 4096) || match(value, /[\r\n]/) || index(value, chr(0)) >= 0)
 					return { ok: false, error: 'invalid route context' };
 				if (value != '')
 					body[key] = value;

@@ -11,9 +11,11 @@ const start = rpcSource.indexOf('\troute_explain: {');
 const end = rpcSource.indexOf('\n\tlogs: {',start);
 const block = rpcSource.slice(start,end).replace(/for \(let key in \[([\s\S]*?)\]\)/g,'for (const key of [$1])');
 const requests = [];
-const rpc = new Function('req_args','sprintf','int','length','match','call_api',`return ({${block}}).route_explain;`)(
+// ucode hands regex literals to POSIX regcomp, which stops at NUL and has no hex escapes.
+assert.doesNotMatch(block, /match\([^,]+, \/[^/]*\\x/, 'route_explain regex literals must not use \\x escapes');
+const rpc = new Function('req_args','sprintf','int','length','match','index','chr','call_api',`return ({${block}}).route_explain;`)(
   request=>request.args,(_format,value)=>String(value),value=>Number.parseInt(value,10),value=>value.length,
-  (value,pattern)=>value.match(pattern),(method,path,body)=>{requests.push({method,path,body});return {ok:true,rule_policy:'Mock Group',
+  (value,pattern)=>value.match(pattern),(value,needle)=>value.indexOf(needle),code=>String.fromCharCode(code),(method,path,body)=>{requests.push({method,path,body});return {ok:true,rule_policy:'Mock Group',
     matched_rule:{id:'rule#1',kind:'DOMAIN-SUFFIX',value:'example.test',source:{kind:'module',module:'Mock Feature',line:3,
       sets:[{type:'RULE-SET',source:'https://example.test/mock.list',line:7,entry:'DOMAIN-SUFFIX,example.test'}]}},
     resolution:{policy_chain:['Mock Group','DIRECT']}};});
@@ -45,7 +47,7 @@ assert.ok(rendered.includes('"Rule source"]},{"tag":"td","attrs":{"class":"td"},
 assert.ok(rendered.includes('"RULE-SET"]},{"tag":"td","attrs":{"class":"td"},"children":["https://example.test/mock.list:7 → DOMAIN-SUFFIX,example.test"]'),rendered);
 await api.routeExplain({host:'example.test',port:443,protocol:'UDP'});
 assert.deepEqual(requests[1].body,{host:'example.test',port:443,protocol:'UDP'});
-for(const [key,value] of [['source_port','0'],['source_port',0],['in_port','65536'],['port',0],['source_port','mock-secret'],['user_agent','mock-secret\nmock-value']]){
+for(const [key,value] of [['source_port','0'],['source_port',0],['in_port','65536'],['port',0],['source_port','mock-secret'],['user_agent','mock-secret\nmock-value'],['process_name','mock-secret\u0000mock-value']]){
   const result=await api.routeExplain({host:'example.test',port:443,[key]:value});
   assert.equal(result.ok,false);assert.doesNotMatch(result.error,/mock-secret/);assert.equal(requests.length,2);
 }
