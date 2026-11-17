@@ -649,21 +649,6 @@ const methods = {
 		}
 	},
 
-	api: {
-		args: {
-			method: 'GET',
-			path: '/spike/status',
-			body: ''
-		},
-		call: function (request) {
-			return call_api(
-				req_args(request).method || 'GET',
-				req_args(request).path || '/spike/status',
-				req_args(request).body
-			);
-		}
-	},
-
 	status: {
 		call: function () {
 			return call_api('GET', '/spike/status');

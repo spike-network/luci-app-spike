@@ -49,12 +49,8 @@ for (let method in expected.write.ubus['luci.spike']) {
 	check(access(writer, 'ubus', 'luci.spike', method), 'writer lacks ' + method);
 	check(denied(reader, 'luci.spike', method), 'write method not denied at HTTP boundary: ' + method);
 }
-for (let verb in ['GET', 'POST', 'DELETE']) {
-	const args = { method: verb, path: '/spike/modules', body: '{}' };
-	check(denied(reader, 'luci.spike', 'api', args), 'reader reached generic API ' + verb);
-	const allowed = rpc(writer, 'luci.spike', 'api', args);
-	check(allowed[0] == 0 && allowed[1].method == verb, 'writer API forwarding failed: ' + verb);
-}
+check(!access(reader, 'ubus', 'luci.spike', 'api'), 'reader can reach removed generic API');
+check(!access(writer, 'ubus', 'luci.spike', 'api'), 'writer can reach removed generic API');
 for (let method in ['status', 'groups']) {
 	const result = rpc(reader, 'luci.spike', method);
 	check(result[0] == 0 && result[1].ok == true && result[1].method == 'GET', 'reader query failed: ' + method);

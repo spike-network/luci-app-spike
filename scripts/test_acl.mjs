@@ -16,8 +16,9 @@ assert.deepEqual(new Set([...readonly, ...write]), methods, "every new RPC needs
 assert.equal([...readonly].some((method) => write.has(method)), false);
 for (const method of ["status", "groups", "settings_summary", "group_test_task", "apply_status", "events"])
   assert.ok(readonly.has(method), method);
-for (const method of ["api", "stop_now", "write_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
+for (const method of ["stop_now", "write_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
   assert.ok(write.has(method) && !readonly.has(method), method);
+assert.ok(!readonly.has("api") && !write.has("api") && !methods.has("api"), "generic api RPC must not exist");
 assert.equal(acl.read.uci, undefined, "raw UCI may contain reusable credentials");
 assert.equal(acl.read.ubus.service, undefined, "service command lines may contain credentials");
 assert.deepEqual(acl.write.uci, { spike: ["read", "write"] });
