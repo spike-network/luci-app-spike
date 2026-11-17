@@ -9,7 +9,7 @@ const end = rpc.indexOf("\n\tcore_install:", start);
 assert.ok(start >= 0 && end > start);
 // Execute the actual JS-compatible RPC handler, not a second implementation.
 // Ucode compilation and real rpcd remain separate target-platform gates.
-const getStatus = new Function("run", "path_exists", "stat", "cursor", "call_api", "int", "trim", "match", "SPIKE_BIN", "quote",
+const getStatus = new Function("run", "path_exists", "stat", "cursor", "call_api", "int", "trim", "match", "SPIKE_BIN", "quote", "control_transport",
   "return ({" + rpc.slice(start, end) + "}).core_status.call();");
 for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
   const recovery = recoveryType !== "absent";
@@ -29,7 +29,9 @@ for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
       () => ({ load() {}, unload() {}, get() {} }),
       () => ({ ok: true, api_version: 1, minimum_supported_api_version: 1 }),
       Number, (value) => value.trim(), (value, regex) => value.match(regex), "/usr/bin/spike", (value) => "'" + value + "'",
+      () => "curl-fallback",
     );
+    assert.equal(result.control_transport, "curl-fallback", "status reports which Control API transport is in use");
     assert.equal(result.recovery_pending, recovery);
     assert.equal(result.rollback_available, recovery || rollback);
     assert.equal(result.rollback, rollback ? "mock-core" : "");

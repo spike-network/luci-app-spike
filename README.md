@@ -480,6 +480,15 @@ ACL 获得了通配权限、文件读取或 UCI 访问，单个 ACL 无法撤销
 覆盖，冲突时退出。退出时清理本次启动的进程和临时目录。
 `RPC_TEST_ACL` 可指定旧 ACL 做负对照；实际 RPC 实现与期望权限仍来自当前源码。
 
+rpcd 插件通过 `ucode-mod-socket` 在进程内直接访问 `/run/spike/control.sock`，
+每次调用不再启动 `sh` 和 `curl`；连接参数和校验规则与 `spike-runtime-context`
+一致，错误沿用 curl 的退出码。缺少该模块时退回 `spike-api`，并在 syslog
+写一条 `luci.spike` 警告，`core_status` 的 `control_transport` 显示
+`curl-fallback`。`python3 scripts/test_control_transport.py` 在设置
+`SPIKE_TEST_UCODE`（ucode 解释器）和 `SPIKE_TEST_UCODE_LIB`（含 `fs.so`、
+`socket.so` 的目录）后，用本地 Unix socket 服务逐项对比进程内客户端与
+`spike-api`/curl 的结果；未设置时只运行源码检查。
+
 ## 翻译校验
 
 开发检查需要 Python 3 和 GNU gettext（`xgettext`、`msgmerge`、`msgfmt`）。

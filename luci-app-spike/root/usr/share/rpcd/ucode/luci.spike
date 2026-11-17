@@ -144,6 +144,316 @@ function path_exists(path) {
 	return lstat(path) != null;
 }
 
+// Control API transport.
+//
+// Requests go to the managed runtime's Unix socket from this process with the
+// ucode socket module. The result is reported in the shape the spike-api/curl
+// path produced, { code, stdout, status }, with curl's exit codes, so callers
+// keep the exact error mapping: 1 connection unavailable or changed, or a reply
+// without an HTTP/1.x status line, 2 invalid authentication header, 3 malformed
+// path, 7 connect failure, 8 malformed headers, 18 truncated body, 28 timeout, 55 send failure, 56 receive failure
+// or malformed chunk, 63 response too large. Status is null when the request
+// was refused before the transfer stage and 0 when no response status arrived.
+// Headers and the bearer are never logged.
+const RUNTIME_DIR = '/run/spike';
+const PROC_SELF = '/proc/self';
+const CONTROL_TIMEOUT_MS = 15000;
+const CONTROL_HEADER_LIMIT = 65536;
+const CONTROL_BODY_LIMIT = 32 * 1024 * 1024;
+const CONTROL_FILE_MODE = 384; // 0600
+
+let control_socket_module = null;
+let control_socket_checked = false;
+let control_fallback_logged = false;
+
+function control_socket() {
+	if (!control_socket_checked) {
+		control_socket_checked = true;
+		try {
+			control_socket_module = require('socket');
+		}
+		catch (e) {
+			control_socket_module = null;
+		}
+	}
+	return control_socket_module;
+}
+
+function control_transport() {
+	return control_socket() ? 'socket' : 'curl-fallback';
+}
+
+// The fallback forks sh and curl for every call; say so once per rpcd process.
+function control_fallback_notice() {
+	if (control_fallback_logged)
+		return;
+	control_fallback_logged = true;
+	try {
+		system([ 'logger', '-t', 'luci.spike', '-p', 'daemon.warn',
+			'ucode socket module unavailable; Control API calls fall back to spike-api and curl' ]);
+	}
+	catch (e) {}
+}
+
+function control_json_file(path) {
+	const info = lstat(path);
+	if (info?.type != 'file' || info.size > 65536)
+		return { info: null, value: null };
+	const text = readfile(path, 65537);
+	if (text == null || length(text) > 65536)
+		return { info: null, value: null };
+	try {
+		const value = json(text);
+		return { info, value: type(value) == 'object' ? value : null };
+	}
+	catch (e) {
+		return { info, value: null };
+	}
+}
+
+function control_text(value) {
+	return value == null ? '' : sprintf('%s', value);
+}
+
+// Mirrors runtime_client_load in spike-runtime-context: the client file must
+// belong to the current service generation and be private to this user.
+function control_connection(expected_namespace) {
+	const context = control_json_file(RUNTIME_DIR + '/service-context.json').value;
+	if (context?.version != 1)
+		return null;
+	const generation = context.generation;
+	if (type(generation) != 'string' || !match(generation, /^[a-zA-Z0-9-]+$/))
+		return null;
+	if (index([ '0:0', '0:1', '1:0', '1:1' ], control_text(context.enabled) + ':' + control_text(context.gateway_enabled)) < 0)
+		return null;
+	if (index([ 'none', 'tun', 'tproxy' ], control_text(context.capture)) < 0)
+		return null;
+	if (control_text(context.tun_name) == '' || control_text(context.gateway_interface) == '')
+		return null;
+
+	const client_file = control_json_file(RUNTIME_DIR + '/control.sock.client.json');
+	const info = client_file.info;
+	const client = client_file.value;
+	const owner = stat(PROC_SELF)?.uid;
+	if (!info || !client || owner == null || info.mode != CONTROL_FILE_MODE ||
+		info.uid != owner || info.nlink != 1)
+		return null;
+	if (client.format != 'spike-local-control-client' || client.schema_version != 1 ||
+		control_text(client.startup_generation) != generation ||
+		client.socket != RUNTIME_DIR + '/control.sock')
+		return null;
+	const namespace = client.event_namespace;
+	if (type(namespace) != 'string' || !match(namespace, /^[a-zA-Z0-9_.-]{1,128}$/))
+		return null;
+	if (expected_namespace != null && namespace != expected_namespace)
+		return null;
+	return { socket: client.socket, namespace, bearer: control_text(client.bearer) };
+}
+
+function control_now_ms() {
+	const now = clock(true);
+	return now[0] * 1000 + int(now[1] / 1000000);
+}
+
+// One HTTP/1.1 exchange on a connected socket; returns { code, stdout, status }.
+function control_exchange(socket, conn, request, deadline) {
+	let status = 0;
+	const fail = (code, partial) => ({ code, stdout: partial || '', status });
+	const wait = (events) => {
+		const remaining = deadline - control_now_ms();
+		if (remaining <= 0)
+			return 28;
+		const ready = socket.poll(remaining, [ conn, events ]);
+		if (ready == null)
+			return events == socket.POLLOUT ? 55 : 56;
+		const revents = ready[0]?.[1] || 0;
+		if (revents == 0)
+			return 28;
+		return (revents & events) || (revents & socket.POLLHUP) ? 0 : (events == socket.POLLOUT ? 55 : 56);
+	};
+
+	while (length(request) > 0) {
+		const ready = wait(socket.POLLOUT);
+		if (ready)
+			return fail(ready);
+		const sent = conn.send(request);
+		if (sent == null || sent <= 0)
+			return fail(55);
+		request = substr(request, sent);
+	}
+
+	let pending = '';
+	let eof = false;
+	// Appends one read to pending; returns 0, or a curl code on failure.
+	const fill = () => {
+		const ready = wait(socket.POLLIN);
+		if (ready)
+			return ready;
+		const data = conn.recv(65536);
+		if (data == null)
+			return 56;
+		if (data == '')
+			eof = true;
+		else
+			pending += data;
+		return 0;
+	};
+
+	let headers;
+	while (true) {
+		const end = index(pending, '\r\n\r\n');
+		if (end >= 0) {
+			const head = substr(pending, 0, end);
+			pending = substr(pending, end + 4);
+			const lines = split(head, '\r\n');
+			const line = match(lines[0], /^HTTP\/1\.[01] ([0-9]{3})( |$)/);
+			// curl refuses a reply without an HTTP/1.x status line as HTTP/0.9.
+			if (!line)
+				return fail(1);
+			const code = int(line[1]);
+			if (code >= 100 && code < 200 && code != 101)
+				continue;
+			status = code;
+			headers = slice(lines, 1);
+			break;
+		}
+		if (length(pending) > CONTROL_HEADER_LIMIT)
+			return fail(8);
+		if (eof)
+			return fail(length(pending) ? 1 : 56);
+		const failed = fill();
+		if (failed)
+			return fail(failed);
+	}
+
+	let chunked = false;
+	let content_length = null;
+	for (let header in headers) {
+		const field = match(header, /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):(.*)$/);
+		if (!field)
+			return fail(8);
+		const name = lc(field[1]);
+		const value = trim(field[2]);
+		if (name == 'transfer-encoding')
+			chunked = match(lc(value), /(^|[ ,])chunked$/) != null;
+		else if (name == 'content-length') {
+			if (!match(value, /^[0-9]{1,12}$/) || (content_length != null && content_length != int(value)))
+				return fail(8);
+			content_length = int(value);
+		}
+	}
+	if (status == 204 || status == 304)
+		return { code: 0, stdout: '', status };
+
+	const parts = [];
+	let size = 0;
+	const take = (data) => {
+		size += length(data);
+		push(parts, data);
+		return size > CONTROL_BODY_LIMIT;
+	};
+	const body = () => join('', parts);
+
+	if (chunked) {
+		while (true) {
+			const line_end = index(pending, '\r\n');
+			if (line_end < 0) {
+				if (length(pending) > 1024)
+					return fail(56, body());
+				if (eof)
+					return fail(18, body());
+				const failed = fill();
+				if (failed)
+					return fail(failed, body());
+				continue;
+			}
+			const size_text = trim(split(substr(pending, 0, line_end), ';')[0]);
+			if (!match(size_text, /^[0-9A-Fa-f]{1,8}$/))
+				return fail(56, body());
+			const chunk = hex(size_text);
+			if (chunk == 0)
+				return { code: 0, stdout: body(), status };
+			while (length(pending) < line_end + 2 + chunk + 2) {
+				if (eof)
+					return fail(18, body() + substr(pending, line_end + 2, chunk));
+				const failed = fill();
+				if (failed)
+					return fail(failed, body() + substr(pending, line_end + 2, chunk));
+			}
+			if (substr(pending, line_end + 2 + chunk, 2) != '\r\n')
+				return fail(56, body());
+			if (take(substr(pending, line_end + 2, chunk)))
+				return fail(63);
+			pending = substr(pending, line_end + 2 + chunk + 2);
+		}
+	}
+
+	if (content_length != null) {
+		if (content_length > CONTROL_BODY_LIMIT)
+			return fail(63);
+		while (length(pending) < content_length && !eof) {
+			const failed = fill();
+			if (failed)
+				return fail(failed, pending);
+		}
+		if (length(pending) < content_length)
+			return fail(18, pending);
+		return { code: 0, stdout: substr(pending, 0, content_length), status };
+	}
+
+	// Neither length nor chunking: the body ends when the server closes.
+	while (!eof) {
+		if (length(pending) > CONTROL_BODY_LIMIT)
+			return fail(63);
+		const failed = fill();
+		if (failed)
+			return fail(failed, pending);
+	}
+	if (length(pending) > CONTROL_BODY_LIMIT)
+		return fail(63);
+	return { code: 0, stdout: pending, status };
+}
+
+function control_request(method, path, payload, namespace) {
+	const socket = control_socket();
+	const connection = control_connection(namespace);
+	if (!connection)
+		return { code: 1, stdout: '', status: null };
+	// POSIX classes, plus explicit NUL checks: regexec stops at a NUL byte.
+	if (match(connection.bearer, /[[:cntrl:]]/) || index(connection.bearer, chr(0)) >= 0)
+		return { code: 2, stdout: '', status: null };
+	if (match(path, /[[:cntrl:] ]/) || index(path, chr(0)) >= 0)
+		return { code: 3, stdout: '', status: 0 };
+
+	let request = method + ' ' + path + ' HTTP/1.1\r\n' +
+		'Host: localhost\r\n' +
+		'Accept: application/json\r\n' +
+		'Spike-Control-Api-Version: 1\r\n' +
+		'Spike-Control-Runtime-Namespace: ' + connection.namespace + '\r\n' +
+		'Connection: close\r\n';
+	if (connection.bearer != '')
+		request += 'Authorization: Bearer ' + connection.bearer + '\r\n';
+	if (payload != null)
+		request += 'Content-Type: application/json\r\nContent-Length: ' + length(payload) + '\r\n';
+	request += '\r\n';
+	if (payload != null)
+		request += payload;
+
+	const deadline = control_now_ms() + CONTROL_TIMEOUT_MS;
+	const conn = socket.connect({ path: connection.socket }, null, null, CONTROL_TIMEOUT_MS);
+	if (!conn)
+		return { code: control_now_ms() >= deadline ? 28 : 7, stdout: '', status: 0 };
+	let result;
+	try {
+		result = control_exchange(socket, conn, request, deadline);
+	}
+	catch (e) {
+		result = { code: 56, stdout: '', status: 0 };
+	}
+	conn.close();
+	return result;
+}
+
 function ctl_connection() {
 	const context = json(readfile('/run/spike/service-context.json') || '{}');
 	if (context?.version != 1 || type(context?.generation) != 'string' ||
@@ -151,6 +461,28 @@ function ctl_connection() {
 		die('managed runtime connection is unavailable');
 	return ' --client-config ' + quote(SOCKET + '.client.json') +
 		' --client-generation ' + quote(context.generation);
+}
+
+// Fallback when the socket module is missing: one sh and one curl per call.
+function legacy_api_request(method, path, payload, include_status, namespace) {
+	let command = (include_status ? 'SPIKE_API_INCLUDE_STATUS=1 ' : '') + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
+	if (namespace != null)
+		command = 'SPIKE_RUNTIME_NAMESPACE=' + quote(namespace) + ' ' + command;
+	if (payload != null)
+		command += ' ' + quote(payload);
+
+	const result = run(command);
+	let output = result.stdout;
+	let status = null;
+	if (include_status) {
+		const lines = split(output, '\n');
+		const last = pop(lines);
+		if (match(last || '', /^[0-9]{3}$/)) {
+			status = int(last);
+			output = join('\n', lines);
+		}
+	}
+	return { code: result.code, stdout: output, status };
 }
 
 function call_api(method, path, body, include_status, namespace) {
@@ -162,28 +494,20 @@ function call_api(method, path, body, include_status, namespace) {
 		if (namespace != null && (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/)))
 			return { ok: false, error: 'invalid runtime namespace' };
 
-		let command = (include_status ? 'SPIKE_API_INCLUDE_STATUS=1 ' : '') + SPIKE_API + ' ' + quote(method) + ' ' + quote(path);
-		if (namespace != null)
-			command = 'SPIKE_RUNTIME_NAMESPACE=' + quote(namespace) + ' ' + command;
-		if (body != null && body != '') {
-			const payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
-			command += ' ' + quote(payload);
-		}
+		let payload = null;
+		if (body != null && body != '')
+			payload = (type(body) == 'object') ? sprintf('%J', body) : sprintf('%s', body);
 
-		const result = run(command);
-		let output = result.stdout;
-		let status = null;
-		if (include_status) {
-			const lines = split(output, '\n');
-			const last = pop(lines);
-			if (match(last || '', /^[0-9]{3}$/)) {
-				status = int(last);
-				output = join('\n', lines);
-			}
+		let result;
+		if (control_socket())
+			result = control_request(method, path, payload, namespace);
+		else {
+			control_fallback_notice();
+			result = legacy_api_request(method, path, payload, include_status, namespace);
 		}
-		const parsed = parse_json_output(output, result.code);
+		const parsed = parse_json_output(result.stdout, result.code);
 		if (include_status)
-			parsed.http_status = status;
+			parsed.http_status = result.status;
 		if (result.code != 0 && parsed.error)
 			parsed.exit_code = result.code;
 		return parsed;
@@ -614,6 +938,7 @@ const methods = {
 				release_channel: channel,
 				token_configured,
 				control_api: api,
+				control_transport: control_transport(),
 				ui_api_version: 1,
 				api_compatible: api?.ok == true && api_minimum <= 1 && api_version >= 1,
 				recovery_pending,
