@@ -262,33 +262,6 @@ function throughput_task_id(id) {
 	return type(id) == 'string' && match(id, /^[1-9][0-9]{0,15}$/) && int(id) <= 9007199254740991;
 }
 
-function sleep_sec() {
-	const proc = popen('sleep 1', 'r');
-	if (proc)
-		proc.close();
-}
-
-function log_tail() {
-	const content = nonempty(readfile(LOG_FILE), '');
-	const lr = run('logread');
-	let syslog = '';
-	if (lr.stdout) {
-		const lines = split(lr.stdout, '\n');
-		let line;
-		for (line in lines) {
-			if (found_at(line, 'spike') != null)
-				syslog += line + '\n';
-		}
-	}
-	let text = content;
-	if (syslog != '')
-		text += '\n' + syslog;
-	const max = 2500;
-	if (length(text) <= max)
-		return text;
-	return substr(text, length(text) - max);
-}
-
 function submit_apply(action, argument) {
 	let command = SPIKE_APPLY + ' submit ' + quote(action);
 	if (argument != null && argument != '')

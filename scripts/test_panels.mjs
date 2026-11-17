@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const root = '../luci-app-spike/';
 const read = path => readFileSync(new URL(root + path, import.meta.url), 'utf8');
 const rpcSource = read('root/usr/share/rpcd/ucode/luci.spike');
-const helper = rpcSource.slice(rpcSource.indexOf('function panel_request('), rpcSource.indexOf('\nfunction sleep_sec('));
+const helper = rpcSource.slice(rpcSource.indexOf('function panel_request('), rpcSource.indexOf('\nfunction submit_apply('));
 let namespace = 'mock-a', revision = 1, failList = false, failRefresh = false, changing = false;
 let hold, release;
 const panel = (name, script = null) => ({ name, title: 'Mock ' + name, content: '<script>mock-code</script>',

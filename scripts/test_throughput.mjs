@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../luci-app-spike/' + path, import.meta.url), 'utf8');
 const source = read('root/usr/share/rpcd/ucode/luci.spike');
-const requestCode = source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction sleep_sec('));
+const requestCode = source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction submit_apply('));
 const task = values => ({ id: 1, revision: 1, direction: 'download', policy: 'Mock Policy', status: 'running', cancel_requested: false,
   created_at_unix_ms: 1000, byte_limit: 10000, bytes: 100, bytes_per_second: 50, ...values });
 let namespace = 'mock-runtime', tasks = [], hold, release, failing = false, lost = false;

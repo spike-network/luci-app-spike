@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../luci-app-spike/root/usr/share/rpcd/ucode/luci.spike", import.meta.url), "utf8");
 const start = source.indexOf("function ctl_connection() {");
-const end = source.indexOf("\nfunction sleep_sec()", start);
+const end = source.indexOf("\nfunction submit_apply(", start);
 assert(start >= 0 && end > start);
 const build = new Function("json", "readfile", "type", "match", "quote", "SOCKET", "SPIKE_CTL", "SPIKE_API", "run", "parse_json_output", "sprintf", "die", "split", "pop", "join", "int",
   source.slice(start, end) + "\nreturn { ctl_json, call_api };");
