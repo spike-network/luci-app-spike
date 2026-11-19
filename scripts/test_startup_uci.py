@@ -52,6 +52,7 @@ extra_command() { :; }
 . "$TEST_INIT"
 RUNTIME_DIR="$TEST_ROOT/runtime"
 STATE_DIR="$TEST_ROOT/state"
+CONTROL_DIR="$STATE_DIR/control"
 config_load() {
     local data
     data="$("$TEST_UCI" -c "${UCI_CONFIG_DIR:-$TEST_ROOT/desired}" -C "$TEST_ROOT/override" \
