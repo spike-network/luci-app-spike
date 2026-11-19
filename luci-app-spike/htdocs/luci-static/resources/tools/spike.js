@@ -252,6 +252,24 @@ function coreError(code, args, english) {
 	return detailCodes.has(code) && english ? text + ' (' + english + ')' : text;
 }
 
+// The desktop menu bar meter's form: 1024-based from KB up, at most three
+// significant digits and no trailing zeros.
+function formatCompactBytes(bytes, separator, suffix) {
+	const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
+	const value = Number(bytes);
+	let amount = (Number.isFinite(value) ? Math.max(0, value) : 0) / 1024;
+	let unit = 0;
+	while (unit < units.length - 1 && amount >= 1024) {
+		amount /= 1024;
+		unit++;
+	}
+	while (unit < units.length - 1 && Math.round(amount) >= 1000) {
+		amount /= 1024;
+		unit++;
+	}
+	return amount.toFixed(amount >= 100 ? 0 : 1).replace(/\.0$/, '') + (separator || '') + units[unit] + (suffix || '');
+}
+
 function statusError(record, field = 'error') {
 	return coreError(record?.[field + '_code'], record?.[field + '_args'], record?.[field]);
 }
@@ -556,23 +574,8 @@ return baseclass.extend({
 		return '%.1f GB'.format(value / (1024 * 1024 * 1024));
 	},
 
-	// The desktop menu bar meter's form: 1024-based from KB up, at most three
-	// significant digits and no trailing zeros.
-	formatRate: function (bytesPerSecond) {
-		const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
-		const value = Number(bytesPerSecond);
-		let amount = (Number.isFinite(value) ? Math.max(0, value) : 0) / 1024;
-		let unit = 0;
-		while (unit < units.length - 1 && amount >= 1024) {
-			amount /= 1024;
-			unit++;
-		}
-		while (unit < units.length - 1 && Math.round(amount) >= 1000) {
-			amount /= 1024;
-			unit++;
-		}
-		return amount.toFixed(amount >= 100 ? 0 : 1).replace(/\.0$/, '') + ' ' + units[unit] + '/s';
-	},
+	formatCompactBytes,
+	formatRate: bytesPerSecond => formatCompactBytes(bytesPerSecond, ' ', '/s'),
 
 	coreError,
 	statusError,

@@ -80,6 +80,51 @@ function connectionDetails(row, live) {
 	return fields;
 }
 
+// Upload and download as the desktop connection lists show them, e.g. `↑34.3MB ↓345MB`.
+function formatTraffic(row) {
+	return '↑%s ↓%s'.format(spike.formatCompactBytes(row.upload_bytes), spike.formatCompactBytes(row.download_bytes));
+}
+
+// Upload and download speed, `—` when unknown. An idle live connection shows nothing.
+function formatSpeed(rate, live) {
+	if (!rate)
+		return '—';
+	if (live && rate.upload === 0 && rate.download === 0)
+		return '';
+	return '↑%s ↓%s'.format(spike.formatCompactBytes(rate.upload, '', '/s'), spike.formatCompactBytes(rate.download, '', '/s'));
+}
+
+function averageRate(upload, download, milliseconds) {
+	if (!(milliseconds > 0))
+		return null;
+	const seconds = milliseconds / 1000;
+	return { upload: Math.round((Number(upload) || 0) / seconds), download: Math.round((Number(download) || 0) / seconds) };
+}
+
+// Live connection speeds from the byte counts of successive snapshots. A
+// connection first seen in a snapshot is credited with its average since it opened.
+function trackRates(tracker, live, now) {
+	const elapsed = tracker.sampledAt == null ? 0 : (now - tracker.sampledAt) / 1000;
+	if (tracker.sampledAt != null && elapsed <= 0)
+		return tracker.rates;
+	const rates = new Map();
+	const totals = new Map();
+	for (const row of live) {
+		const upload = Number(row.upload_bytes) || 0;
+		const download = Number(row.download_bytes) || 0;
+		const previous = tracker.totals?.get(row.id);
+		const rate = previous && elapsed > 0
+			? { upload: Math.round(Math.max(0, upload - previous.upload) / elapsed),
+				download: Math.round(Math.max(0, download - previous.download) / elapsed) }
+			: averageRate(upload, download, Math.max(0, now - Number(row.started_unix_ms)));
+		if (rate)
+			rates.set(row.id, rate);
+		totals.set(row.id, { upload, download });
+	}
+	Object.assign(tracker, { totals, rates, sampledAt: now });
+	return rates;
+}
+
 // Merges an incremental response (recent_ids set) into the previous recent list.
 // Returns null when a listed record is unknown, so the caller refetches in full.
 function mergeRecentConnections(previous, result) {
@@ -106,18 +151,22 @@ function renderTable(title, rows, killable) {
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
 		E('th', { 'class': 'th', 'scope': 'col' }, _('Connection')),
 		E('th', { 'class': 'th', 'scope': 'col' }, _('Policy')),
+		E('th', { 'class': 'th', 'scope': 'col' }, _('Traffic')),
+		E('th', { 'class': 'th', 'scope': 'col' }, _('Speed')),
 		E('th', { 'class': 'th', 'scope': 'col' }, _('Status')),
 		E('th', { 'class': 'th', 'scope': 'col' }, killable ? _('Action') : '')
 	]));
 
 	if (!rows.length)
 		table.appendChild(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td', 'colspan': 4 }, _('None'))
+			E('td', { 'class': 'td', 'colspan': 6 }, _('None'))
 		]));
 
 	rows.forEach((row) => {
 		const host = row.host || '';
 		const target = '%s:%s'.format(host.includes(':') ? '[' + host + ']' : host, row.port || '');
+		// Live connections show their current speed, finished ones their average.
+		const rate = killable ? this?.rates?.get(row.id) : averageRate(row.upload_bytes, row.download_bytes, row.duration_ms);
 		const details = E('dl', {}, []);
 		[
 			[_('ID'), String(row.id)],
@@ -147,6 +196,8 @@ function renderTable(title, rows, killable) {
 				disclosure
 			]),
 			E('td', { 'class': 'td' }, row.policy || '—'),
+			E('td', { 'class': 'td spike-connection-number' }, formatTraffic(row)),
+			E('td', { 'class': 'td spike-connection-number' }, formatSpeed(rate, killable)),
 			E('td', { 'class': 'td' }, [
 				E('span', { 'class': 'spike-status-pill ' + (row.ok === false ? 'is-bad' : 'is-ok') },
 					row.ok === false ? _('Failed') : killable ? _('Live', 'spike') : _('Finished')),
@@ -176,6 +227,8 @@ return view.extend({
 	render: function (data) {
 		const requestedClient = new URLSearchParams(window.location.search).get('client') || '';
 		this.connectionData = data || { live: [], recent: [] };
+		this.rateTracker = {};
+		this.rates = trackRates(this.rateTracker, this.connectionData.live || [], Date.now());
 		this.filters = { query: '', state: 'all', policy: '', client: requestedClient };
 
 		const box = E('div', { 'class': 'cbi-map' }, [
@@ -300,6 +353,8 @@ return view.extend({
 		});
 		this.refreshPromise = fetch(this.connectionData?.recent_cursor || '').then((result) => {
 			this.connectionData = result;
+			this.rateTracker ||= {};
+			this.rates = trackRates(this.rateTracker, result.live || [], Date.now());
 			this.updateFilterOptions();
 			this.renderConnections();
 			this.refreshFailed = false;

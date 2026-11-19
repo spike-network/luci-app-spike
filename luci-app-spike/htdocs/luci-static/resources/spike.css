@@ -1518,6 +1518,10 @@
 .spike-app .spike-connection-target {
   font-weight: 600;
 }
+.spike-app .spike-connection-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .spike-app .spike-connection-meta {
   color: var(--spike-ink-soft);
   font-size: 0.8125rem;

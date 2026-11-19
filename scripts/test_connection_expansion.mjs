@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { presentation } from './fixtures/presentation.mjs';
 
 String.prototype.format ??= function (...values) {
   let index = 0;
@@ -23,7 +24,7 @@ let response;
 const view = new Function('view', 'ui', 'poll', 'spike', 'E', '_', source)(
   { extend: value => value },
   { createHandlerFn() { return () => {}; }, addNotification() { assert.fail('Unexpected refresh error'); } },
-  {}, { formatBytes: value => `${value || 0} B`, statusError: (record, field = 'error') => record?.[field], errorText: () => '', connections: async () => response },
+  {}, { formatBytes: value => `${value || 0} B`, formatCompactBytes: presentation.formatCompactBytes, statusError: (record, field = 'error') => record?.[field], errorText: () => '', connections: async () => response },
   E, value => value,
 );
 const row = id => ({ id, host: 'example.test', peer: '192.0.2.1', port: 443 });

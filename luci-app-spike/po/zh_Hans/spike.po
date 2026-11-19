@@ -2545,6 +2545,9 @@ msgstr "源 IP / CIDR"
 msgid "Source policies"
 msgstr "源策略"
 
+msgid "Speed"
+msgstr "速度"
+
 msgid "Spike"
 msgstr "Spike"
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { presentation } from "./fixtures/presentation.mjs";
 
 const assets = fileURLToPath(
   new URL("../luci-app-spike/htdocs/luci-static/resources/", import.meta.url),
@@ -167,6 +168,7 @@ const connections = new Function(
   {
     decorate() {},
     formatBytes: String,
+    formatCompactBytes: presentation.formatCompactBytes,
     statusError: (record, field = 'error') => record?.[field], errorText: () => "",
     connectionKill: async (id) => {
       killed = id;
@@ -205,7 +207,7 @@ for (const value of [
 ])
   assert.ok(text.includes(value), value);
 assert.equal(all.filter((node) => node.tag === "details").length, 1);
-assert.ok(all.some((node) => node.attrs.colspan === 4));
+assert.ok(all.some((node) => node.attrs.colspan === 6));
 await all
   .find((node) => node.attrs["aria-label"] === "Kill connection 42")
   .attrs.click();
