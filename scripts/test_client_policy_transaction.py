@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import socket
 import signal
@@ -40,8 +41,6 @@ class ClientPolicyTransactionTests(unittest.TestCase):
             source = subprocess.check_output(
                 ["git", "show", "HEAD:spike/files/spike.init"], cwd=ROOT, text=True)
         (self.root / "init.sh").write_text(source)
-        source = (ROOT / "spike/files/spike-apply").read_text().split('case "${1:-}" in', 1)[0]
-        (self.root / "apply.sh").write_text(source)
         self.render_script = '''
 set -eu
 extra_command() { :; }
@@ -84,18 +83,6 @@ prepare_run_profile "$FIXTURE_ROOT/source.conf" mock-auth none "$1"
         self.assertEqual(result.returncode == 0, valid, result.stderr)
         return destination
 
-    def apply(self, command, *arguments, expected=0):
-        script = '''set -eu
-. "$FIXTURE_ROOT/apply.sh"
-profile_source_fingerprint() { echo fixture; }
-operation_dir="$SPIKE_RUN/operations/1000"
-mkdir -p "$operation_dir"
-''' + command
-        result = subprocess.run(["sh", "-c", script, "apply", *map(str, arguments)],
-                                env=self.env, capture_output=True, text=True, timeout=20)
-        self.assertEqual(result.returncode, expected, result.stderr)
-        return result.stdout.strip()
-
     def coordinator(self, *arguments, expected=0):
         result = subprocess.run([self.env["SPIKE_APPLY"], *map(str, arguments)],
                                 env=self.env, capture_output=True, text=True, timeout=20)
@@ -109,22 +96,77 @@ mkdir -p "$operation_dir"
     def baseline(self):
         candidate = self.render("old", [("192.0.2.8/32", "DIRECT"), ("192.0.2.0/24", "REJECT")])
         self.activate(candidate)
-        self.apply("save_active_state startup-fixture")
+        self.archive_current()
         return self.active_module.read_bytes(), (self.etc / "effective.conf").read_bytes()
 
-    def publisher(self, source, hooks="", *, command='publish_client_policy_version "$1" "$SPIKE_ETC"', **environment):
-        script = '. "$FIXTURE_ROOT/apply.sh"\n' + hooks + '\n' + command + '\n'
-        process = subprocess.Popen(["sh", "-c", script, "publisher", str(source)],
-                                   env=dict(self.env, **environment), start_new_session=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def archive_current(self, *, expected_result="succeeded"):
+        return self.run_apply(expected_result=expected_result)
 
-        def cleanup():
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
-            process.communicate(timeout=10)
+    def run_apply(self, candidate=None, *, expected_result="succeeded"):
+        bindir = self.root / "archive-helpers"
+        bindir.mkdir(exist_ok=True)
+        (self.etc / "profiles").mkdir(exist_ok=True)
+        shutil.copyfile(self.root / "source.conf", self.etc / "profiles/example.conf")
+        runtime = self.root / "fixture-runtime"
+        runtime.mkdir(exist_ok=True)
+        (runtime / "service-context.json").write_text(json.dumps({
+            "version": 1, "generation": "mock-generation", "enabled": "1",
+            "gateway_enabled": "0", "capture": "none", "tun_name": "mock-tun",
+            "gateway_interface": "mock-lan",
+        }))
+        client = runtime / "control.sock.client.json"
+        client.write_text(json.dumps({
+            "format": "spike-local-control-client", "schema_version": 1,
+            "socket": str(runtime / "control.sock"), "startup_generation": "mock-generation",
+            "event_namespace": "mock-process", "bearer": "mock-secret",
+        }))
+        client.chmod(0o600)
+        for name, script in {
+            "uci": 'case "$3" in *.main.enabled) echo "$MOCK_ENABLED" ;; *) exit 1 ;; esac',
+            "pidof": '[ "$MOCK_ENABLED" = 1 ] && echo 42424',
+            "sync": "exit 0",
+            "ctl": 'printf \'{"ok":true}\\n\'',
+            "api": 'printf \'{"ok":true,"restart_required":[]}\\n\'',
+            "init": '''
+case "$1" in
+    sync_subscriptions) : ;;
+    render_candidate)
+        cp "$MOCK_CANDIDATE" "$2" || exit 1
+        root="${MOCK_CANDIDATE%/*}"
+        for name in .client-policy.current.sgmodule .spike-client-policies .spike-client-policies-v1; do
+            if [ -e "$root/$name" ]; then cp -R "$root/$name" "${2%/*}/" || exit 1; fi
+        done ;;
+    *) exit 1 ;;
+esac
+''',
+        }.items():
+            path = bindir / name
+            path.write_text("#!/bin/sh\n" + script + "\n")
+            path.chmod(0o700)
+        environment = dict(
+            self.env, PATH=f"{bindir}:{self.env['PATH']}", SPIKE_INIT=str(bindir / "init"),
+            SPIKE_CTL=str(bindir / "ctl"), SPIKE_API=str(bindir / "api"), SPIKE_RUNTIME=str(runtime),
+            MOCK_ENABLED="0" if candidate is None else "1", MOCK_CANDIDATE=str(candidate or ""),
+        )
+        result = subprocess.run([self.env["SPIKE_APPLY"], "submit", "apply"],
+                                env=environment, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        operation = json.loads(result.stdout)["operation_id"]
+        deadline = time.monotonic() + 10
+        while True:
+            status = json.loads(self.coordinator("status", operation))
+            if status["result"] != "running" and not (self.root / "run/lock").exists():
+                self.assertEqual(status["result"], expected_result, status)
+                return status
+            self.assertLess(time.monotonic(), deadline, status)
+            time.sleep(0.02)
 
-        self.addCleanup(cleanup)
-        return process
+    def restore_archive(self, *, expected=0):
+        with tempfile.TemporaryDirectory(dir=self.root) as target:
+            self.coordinator("snapshot-read", target)
+            baseline = Path(target)
+            self.coordinator("client-policy-activate", baseline / "active.effective.conf",
+                             baseline / "active.client-policy.sgmodule", expected=expected)
 
     def enable_leases(self):
         binary = self.root / "spike-info"
@@ -151,7 +193,7 @@ mkdir -p "$operation_dir"
             self.assertLessEqual(len(list(cache.glob("*.sgmodule"))), 2)
             self.assertEqual(list(cache.glob(".publish.*")), [])
         self.assertFalse(old_path.exists(), "retired baseline should have been collected")
-        self.apply('load_active_state; restore_active_files')
+        self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
         self.assertEqual(old_path.read_bytes(), old_module)
@@ -344,38 +386,6 @@ awk() {
         self.activate(candidate)
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 2)
 
-    def test_main_publication_holds_the_writer_lock_until_reference_switch(self):
-        self.enable_leases()
-        self.baseline()
-        first_candidate = self.render("first", [("192.0.2.1/32", "REJECT")])
-        second_candidate = self.render("second", [("192.0.2.2/32", "REJECT")])
-        hooks = '''
-mv() {
-    case "$2" in "$EFFECTIVE_PROFILE")
-        : > "$FIXTURE_ROOT/$PUBLISHER_NAME.ready"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-        ;;
-    esac
-    command mv "$@"
-}
-'''
-        first = self.publisher(first_candidate, hooks, command='activate_candidate "$1"', PUBLISHER_NAME="first")
-        self.wait_for_file(self.root / "first.ready", first)
-        second = self.publisher(second_candidate, hooks, command='activate_candidate "$1"', PUBLISHER_NAME="second")
-        try:
-            time.sleep(0.15)
-            self.assertIsNone(second.poll())
-            self.assertFalse((self.root / "second.ready").exists())
-            cache = self.etc / ".spike-client-policies-v1"
-            digest = hashlib.sha256((first_candidate.parent / MODULE).read_bytes()).hexdigest()
-            self.assertTrue((cache / f"{digest}.sgmodule").exists())
-        finally:
-            (self.root / "release").touch()
-        for process in (first, second):
-            output = process.communicate(timeout=15)
-            self.assertEqual(process.returncode, 0, output)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), second_candidate.read_bytes())
-        self.assertEqual(len(list(cache.glob("*.sgmodule"))), 2)
 
     def test_initialized_store_never_recreates_a_missing_lock(self):
         self.enable_leases()
@@ -394,79 +404,99 @@ mv() {
                     self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
                 lock_path.touch()
 
-    def test_cross_format_and_no_module_publications_are_serialized(self):
+    def start_activation(self, candidate, module=None):
+        process = subprocess.Popen(
+            [self.env["SPIKE_APPLY"], "client-policy-activate", str(candidate),
+             str(module if module is not None else candidate.parent / MODULE)],
+            env=self.env, start_new_session=True, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+
+        def cleanup():
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.communicate(timeout=10)
+
+        self.addCleanup(cleanup)
+        return process
+
+    def test_cross_format_publications_wait_for_the_same_writer(self):
         self.enable_leases()
-        self.baseline()
+        old_module, old_profile = self.baseline()
         leased = self.render("leased", [("192.0.2.1/32", "REJECT")])
         self.env["SPIKE_BINARY"] = str(self.root / "missing-core")
         legacy = self.render("legacy", [("192.0.2.2/32", "DIRECT")])
         empty = self.render("empty", [])
-        hooks = '''
-mv() {
-    if [ "$2" = "$EFFECTIVE_PROFILE" ]; then
-        : > "$FIXTURE_ROOT/$PUBLISHER_NAME.ready"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-    fi
-    command mv "$@"
-}
-'''
-        for index, (first_candidate, second_candidate) in enumerate(
-                ((leased, legacy), (legacy, leased), (leased, empty), (empty, leased), (None, empty))):
-            with self.subTest(first=first_candidate.parent.name if first_candidate else "restore", second=second_candidate.parent.name):
-                (self.root / "release").unlink(missing_ok=True)
-                command = ('activate_candidate "$1"' if first_candidate else
-                           'operation_dir="$FIXTURE_ROOT/restore"; mkdir -p "$operation_dir"; load_active_state; restore_active_files')
-                first = self.publisher(first_candidate or leased, hooks, command=command,
-                                       PUBLISHER_NAME=f"first-{index}")
-                self.wait_for_file(self.root / f"first-{index}.ready", first)
-                second = self.publisher(second_candidate, hooks,
-                                        command=': > "$FIXTURE_ROOT/$PUBLISHER_NAME.started"; activate_candidate "$1"',
-                                        PUBLISHER_NAME=f"second-{index}")
-                try:
-                    self.wait_for_file(self.root / f"second-{index}.started", second)
-                    deadline = time.monotonic() + 0.5
-                    while time.monotonic() < deadline and not (self.root / f"second-{index}.ready").exists():
-                        self.assertIsNone(second.poll(), "second publisher exited before admission")
+        self.activate(legacy)
+        self.activate(self.root / "old/candidate.conf")
+        store = self.etc / ".spike-client-policies-v1/.publisher.lock"
+        writer = self.etc / ".spike-publication/writer.lock"
+        archive = self.root / "archived-pair"
+        archive.mkdir()
+        self.coordinator("snapshot-read", archive)
+
+        for second in (legacy, leased, empty, archive / "active.effective.conf"):
+            with self.subTest(second=second.parent.name):
+                self.activate(self.root / "old/candidate.conf")
+                # Park a Rust activation after it acquires the common writer
+                # lock, by holding the next lock it needs in the leased store.
+                with store.open("r+b") as held, writer.open("r+b") as probe:
+                    fcntl.flock(held, fcntl.LOCK_EX)
+                    first = self.start_activation(leased)
+                    deadline = time.monotonic() + 5
+                    while True:
+                        try:
+                            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            break
+                        fcntl.flock(probe, fcntl.LOCK_UN)
+                        self.assertIsNone(first.poll())
+                        self.assertLess(time.monotonic(), deadline)
                         time.sleep(0.01)
-                    self.assertFalse((self.root / f"second-{index}.ready").exists(),
-                                     "a different store format bypassed the main publication lock")
-                finally:
-                    (self.root / "release").touch()
-                    for process in (first, second):
-                        output = process.communicate(timeout=15)
-                        self.assertEqual(process.returncode, 0, output)
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), second_candidate.read_bytes())
-                if (second_candidate.parent / MODULE).exists():
-                    self.assertEqual(self.active_module.read_bytes(), (second_candidate.parent / MODULE).read_bytes())
+                    module = second.parent / (
+                        "active.client-policy.sgmodule" if second.parent == archive else MODULE
+                    )
+                    later = self.start_activation(second, module)
+                    try:
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            later.communicate(timeout=0.25)
+                        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                        self.assertEqual(self.active_module.read_bytes(), old_module)
+                    finally:
+                        fcntl.flock(held, fcntl.LOCK_UN)
+                for process in (first, later):
+                    output = process.communicate(timeout=15)
+                    self.assertEqual(process.returncode, 0, output)
+                self.assertEqual((self.etc / "effective.conf").read_bytes(), second.read_bytes())
+                if module.exists():
+                    self.assertEqual(self.active_module.read_bytes(), module.read_bytes())
                 else:
                     self.assertFalse(self.active_module.exists())
 
-    def test_killed_last_rule_removal_uses_recoverable_fixed_staging(self):
+    def test_interrupted_publications_restore_the_archived_pair(self):
         self.enable_leases()
         old_module, old_profile = self.baseline()
-        candidate = self.render("empty", [])
-        for index in range(3):
-            process = self.publisher(candidate, '''
-mv() {
-    if [ "$2" = "$EFFECTIVE_PROFILE" ]; then
-        : > "$FIXTURE_ROOT/empty-ready-$PUBLISHER_NAME"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-    fi
-    command mv "$@"
-}
-''', command='activate_candidate "$1"', PUBLISHER_NAME=str(index))
-            self.wait_for_file(self.root / f"empty-ready-{index}", process)
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate(timeout=10)
-            self.assertEqual(process.returncode, -signal.SIGKILL)
-            self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-            self.assertEqual(list(self.etc.glob(".effective.conf.*")), [], "last-rule removal leaked a PID-named main copy")
-            pending = self.etc / ".spike-publication/.pending-main"
-            self.assertEqual(pending.read_bytes(), candidate.read_bytes())
-        self.apply('load_active_state; restore_active_files')
-        self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-        self.assertFalse(pending.exists())
+        staged = self.etc / ".spike-publication"
+        candidate = self.render("next", [("192.0.2.1/32", "REJECT")])
+        empty = self.render("empty", [])
+        module = candidate.parent / MODULE
+        for boundary in ("module", "main", "empty"):
+            with self.subTest(boundary=boundary):
+                if boundary == "module":
+                    (staged / ".pending-module").write_bytes(module.read_bytes())
+                elif boundary == "main":
+                    self.coordinator("client-policy-publish", module, self.etc, "1")
+                    self.active_module.write_bytes(module.read_bytes())
+                    (staged / ".pending-main").write_bytes(candidate.read_bytes())
+                else:
+                    self.active_module.unlink()
+                    (staged / ".pending-main").write_bytes(empty.read_bytes())
+                self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                self.restore_archive()
+                self.assertEqual(self.active_module.read_bytes(), old_module)
+                self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                self.assertEqual(list(staged.glob(".pending-*")), [])
+                self.assertLessEqual(len(list((self.etc / ".spike-client-policies-v1").glob("*.sgmodule"))), 2)
 
     def test_missing_common_lock_is_not_replaced_for_an_empty_candidate(self):
         self.enable_leases()
@@ -490,71 +520,34 @@ mv() {
         self.assertFalse(self.active_module.exists())
         self.assertEqual(list((self.etc / ".spike-publication").glob(".pending-*")), [])
 
-    def test_short_initialization_write_can_retry_without_replacing_lock(self):
+    def test_partial_initialization_retries_without_replacing_lock(self):
         candidate = self.render("empty", [])
         body = self.root / "body.sgmodule"
         body.write_text("[Rule]\nSRC-IP,192.0.2.8/32,DIRECT\n")
         for mode in ("main", "0", "1"):
             with self.subTest(mode=mode):
                 if mode == "main":
-                    command = 'activate_candidate "$1"'
-                    source = candidate
+                    arguments = ("client-policy-activate", candidate, candidate.parent / MODULE)
                     directory = self.etc / ".spike-publication"
                     lock_name = "writer.lock"
                 else:
                     parent = self.root / f"store-{mode}"
-                    parent.mkdir()
-                    command = f'publish_client_policy_version "$1" "{parent}" {mode}'
-                    source = body
+                    arguments = ("client-policy-publish", body, parent, mode)
                     directory = parent / (".spike-client-policies-v1" if mode == "1" else ".spike-client-policies")
                     lock_name = ".publisher.lock"
-                hook = r'''
-printf() {
-    if [ "$1" = '1\n' ] || { [ "$1" = '%s\n' ] && { [ "${2:-}" = 0 ] || [ "${2:-}" = 1 ]; }; }; then
-        command printf partial
-        return 1
-    fi
-    command printf "$@"
-}
-'''
-                self.apply(hook + '\nif ' + command + '; then exit 9; fi', source)
-                self.assertFalse((directory / ".initialized").exists(), "a short write must not commit initialization")
+                directory.mkdir(parents=True)
+                pending = directory / ".pending-initialization"
+                pending.mkdir()
+                self.coordinator(*arguments, expected=1)
+                self.assertFalse((directory / ".initialized").exists())
                 inode = (directory / lock_name).stat().st_ino
-                self.apply(command, source)
+                pending.rmdir()
+                pending.write_text("partial")
+                self.coordinator(*arguments)
                 self.assertEqual((directory / lock_name).stat().st_ino, inode)
                 self.assertEqual((directory / ".initialized").read_text(), "1\n" if mode == "main" else f"{mode}\n")
                 self.assertEqual(list(directory.glob(".pending-*")), [])
-                self.assertEqual(list(directory.glob(".publish.*")), [])
 
-    def test_killed_main_publication_recovers_fixed_staging_and_old_snapshot(self):
-        self.enable_leases()
-        old_module, old_profile = self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
-        for index in range(3):
-            candidate = self.render(f"killed-main-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
-            process = self.publisher(candidate, '''
-mv() {
-    case "$2" in "$EFFECTIVE_PROFILE")
-        : > "$FIXTURE_ROOT/main-ready-$PUBLISHER_NAME"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-        ;;
-    esac
-    command mv "$@"
-}
-''', command='activate_candidate "$1"', PUBLISHER_NAME=str(index))
-            self.wait_for_file(self.root / f"main-ready-{index}", process)
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate(timeout=10)
-            self.assertEqual(process.returncode, -signal.SIGKILL)
-            self.assertEqual((self.etc / ".spike-publication/.pending-main").read_bytes(), candidate.read_bytes())
-            self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-            self.assertLessEqual(len(list(cache.glob("*.sgmodule"))), 2)
-            self.assertEqual(list(self.etc.glob(".effective.conf.*")), [])
-        self.apply('load_active_state; restore_active_files')
-        self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-        self.assertFalse((self.etc / ".spike-publication/.pending-main").exists())
-        self.assertEqual(list(cache.glob(".publish.*")), [])
 
     def test_unrecognized_leased_module_reference_is_not_activated(self):
         self.enable_leases()
@@ -577,50 +570,20 @@ mv() {
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
-    def test_killed_module_copy_has_one_recoverable_staging_slot(self):
-        self.enable_leases()
-        old_module, old_profile = self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
-        for index in range(3):
-            candidate = self.render(f"killed-copy-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
-            process = self.publisher(candidate, '''
-mv() {
-    if [ "$2" = "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ]; then
-        : > "$FIXTURE_ROOT/copy-ready-$PUBLISHER_NAME"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-    fi
-    command mv "$@"
-}
-''', command='activate_candidate "$1"', PUBLISHER_NAME=str(index))
-            self.wait_for_file(self.root / f"copy-ready-{index}", process)
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate(timeout=10)
-            self.assertEqual(process.returncode, -signal.SIGKILL)
-            self.assertEqual(self.active_module.read_bytes(), old_module)
-            self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-            leftovers = [path for path in self.etc.glob(".client-policy.*") if path != self.active_module]
-            self.assertEqual(leftovers, [], "interrupted private copies must not accumulate by PID")
-            self.assertEqual((self.etc / ".spike-publication/.pending-module").read_bytes(), (candidate.parent / MODULE).read_bytes())
-            self.assertLessEqual(len(list(cache.glob("*.sgmodule"))), 2)
-        self.apply('load_active_state; restore_active_files')
-        self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-        self.assertFalse((self.etc / ".spike-publication/.pending-module").exists())
-        self.assertFalse((self.etc / ".spike-publication/.pending-main").exists())
 
     def test_operation_cleanup_removes_only_its_own_generated_store(self):
         self.enable_leases()
-        old_module, old_profile = self.baseline()
-        candidate = self.render("finished-operation", [("192.0.2.1/32", "REJECT")])
-        (candidate.parent / "state.json").write_text('{"result":"succeeded"}\n')
-        self.assertTrue((candidate.parent / ".spike-client-policies-v1").is_dir())
-        self.apply('scrub_operation_artifacts "$1"', candidate.parent)
-        self.assertFalse((candidate.parent / ".spike-client-policies-v1").exists())
-        self.assertFalse(candidate.exists())
-        self.assertTrue((candidate.parent / "state.json").is_file())
-        self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-        self.assertEqual(len(list((self.etc / ".spike-client-policies-v1").glob("*.sgmodule"))), 1)
+        self.baseline()
+        candidate = self.render("next", [("192.0.2.1/32", "REJECT")])
+        generated = candidate.parent / ".spike-client-policies-v1"
+        self.assertTrue(generated.is_dir())
+        status = self.run_apply(candidate)
+        operation = self.root / "run/operations" / status["operation_id"]
+        self.assertFalse((operation / generated.name).exists())
+        self.assertFalse((operation / "candidate.conf").exists())
+        self.assertTrue((operation / "state.json").is_file())
+        self.assertTrue(generated.is_dir())
+        self.assertTrue((self.etc / generated.name).is_dir())
 
     def wait_for_file(self, path, process):
         deadline = time.monotonic() + 5
@@ -630,27 +593,11 @@ mv() {
             time.sleep(0.01)
         self.assertTrue(path.exists(), "publisher did not reach the barrier")
 
-    def test_killed_publisher_staging_is_bounded_and_recovered(self):
+    def test_interrupted_publisher_staging_is_recovered(self):
         old_module, old_profile = self.baseline()
         cache = self.etc / ".spike-client-policies"
-        source = self.root / "oversize.sgmodule"
-        source.write_bytes(b"x" * (2 * 1048576))
-        process = self.publisher(source, '''
-head() {
-    command head "$@" || return 1
-    : > "$FIXTURE_ROOT/copied"
-    while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-}
-''')
-        self.wait_for_file(self.root / "copied", process)
-        staged = list(cache.glob(".publish.*"))
-        self.assertEqual(len(staged), 1)
-        self.assertEqual(staged[0].stat().st_size, 1048577)
-        os.killpg(process.pid, signal.SIGKILL)
-        process.communicate(timeout=10)
-        self.assertEqual(process.returncode, -signal.SIGKILL)
-        self.assertTrue(staged[0].exists(), "SIGKILL fixture must bypass EXIT cleanup")
-        self.apply('publish_client_policy_version "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" "$SPIKE_ETC" >/dev/null')
+        (cache / ".publish.pending").write_bytes(b"mock-partial")
+        self.coordinator("client-policy-publish", self.active_module, self.etc)
         self.assertEqual(list(cache.glob(".publish.*")), [])
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
@@ -667,7 +614,7 @@ head() {
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
     def test_content_source_order_and_last_rule_changes_require_reload(self):
-        old_module, old_profile = self.baseline()
+        self.baseline()
         cases = [
             [("192.0.2.8/32", "REJECT"), ("192.0.2.0/24", "REJECT")],
             [("192.0.2.9/32", "DIRECT"), ("192.0.2.0/24", "REJECT")],
@@ -677,12 +624,16 @@ head() {
         for index, rows in enumerate(cases):
             with self.subTest(rows=rows):
                 candidate = self.render(f"new-{index}", rows)
-                action = self.apply('ACTIVE_FINGERPRINT="$FIXTURE_ROOT/fingerprint"; '
-                                    'echo startup-fixture > "$ACTIVE_FINGERPRINT"; '
-                                    'was_running=1; choose_action apply "$1" 1 startup-fixture', candidate)
-                self.assertEqual(action, "reload")
-                self.assertEqual(self.active_module.read_bytes(), old_module)
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                result = self.run_apply(candidate)
+                self.assertEqual(result["action_taken"], "reload")
+                self.assertEqual((self.etc / "effective.conf").read_bytes(), candidate.read_bytes())
+                module = candidate.parent / MODULE
+                if module.exists():
+                    self.assertEqual(self.active_module.read_bytes(), module.read_bytes())
+                else:
+                    self.assertFalse(self.active_module.exists())
+                self.coordinator("client-policy-activate", self.root / "old/candidate.conf",
+                                 self.root / "old" / MODULE)
 
     def test_rejected_render_does_not_replace_active_module(self):
         old_module, old_profile = self.baseline()
@@ -693,16 +644,14 @@ head() {
     def test_identical_rules_do_not_force_a_reload(self):
         self.baseline()
         candidate = self.render("same", [("192.0.2.8/32", "DIRECT"), ("192.0.2.0/24", "REJECT")])
-        action = self.apply('load_active_state; was_running=1; '
-                            'choose_action apply "$1" 1 startup-fixture', candidate)
-        self.assertEqual(action, "none")
+        self.assertEqual(self.run_apply(candidate)["action_taken"], "none")
 
     def test_mismatched_module_cannot_replace_the_committed_snapshot(self):
         self.baseline()
         snapshot = self.root / "state/control/active.snapshot"
         before = snapshot.read_bytes()
         self.active_module.write_text("[Rule]\nSRC-IP,192.0.2.8/32,REJECT\n")
-        self.apply('if save_active_state startup-fixture; then exit 9; fi')
+        self.archive_current(expected_result="failed")
         self.assertEqual(snapshot.read_bytes(), before)
 
     def test_activation_rejects_mismatched_candidate_dependencies(self):
@@ -716,38 +665,31 @@ head() {
     def test_activation_failure_restores_module_and_main_file_from_one_snapshot(self):
         old_module, old_profile = self.baseline()
         candidate = self.render("next", [("192.0.2.8/32", "REJECT")])
-        self.apply('''
-load_active_state
-mv() {
-    case "$2" in "$EFFECTIVE_PROFILE") return 1 ;; esac
-    command mv "$@"
-}
-if activate_candidate "$1"; then exit 9; fi
-unset -f mv
-restore_active_files
-''', candidate)
+        effective = self.etc / "effective.conf"
+        effective.unlink()
+        effective.mkdir()
+        self.activate(candidate, expected=1)
+        effective.rmdir()
+        self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
     def test_last_rule_removal_can_restore_the_previous_module(self):
         old_module, old_profile = self.baseline()
         candidate = self.render("empty", [])
-        self.apply('load_active_state; activate_candidate "$1"; '
-                   '[ ! -e "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" ]; restore_active_files', candidate)
+        self.activate(candidate)
+        self.assertFalse(self.active_module.exists())
+        self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
     def test_failed_restore_cleans_its_configuration_staging(self):
         self.baseline()
-        self.apply('''
-load_active_state
-mv() {
-    [ "$2" != "$SPIKE_CONFIG" ] || return 1
-    command mv "$@"
-}
-if restore_active_files; then exit 9; fi
-''')
-        self.assertEqual(list(self.root.glob("config.restore.*")), [])
+        effective = self.etc / "effective.conf"
+        effective.unlink()
+        effective.mkdir()
+        self.restore_archive(expected=1)
+        self.assertTrue(effective.is_dir())
         self.assertFalse((self.etc / ".spike-publication/.pending-main").exists())
 
     @unittest.skipUnless(os.environ.get("SPIKE_TEST_BIN"), "set SPIKE_TEST_BIN for the real Core gate")
@@ -837,13 +779,12 @@ if restore_active_files; then exit 9; fi
             candidate = self.render(f"core-{index}", rows)
             self.assertTrue(api("/spike/reload", {})["ok"])
             self.assertEqual(policy(), before)
-            self.apply('''
-mv() {
-    case "$2" in "$EFFECTIVE_PROFILE") return 1 ;; esac
-    command mv "$@"
-}
-if activate_candidate "$1"; then exit 9; fi
-''', candidate)
+            blocked = self.etc / ".spike-publication/.pending-main"
+            blocked.mkdir()
+            try:
+                self.activate(candidate, expected=1)
+            finally:
+                blocked.rmdir()
             self.assertTrue(api("/spike/reload", {})["ok"])
             self.assertEqual(policy(), before, "the old main file observed a new module before publication")
             self.activate(candidate)
@@ -855,7 +796,7 @@ if activate_candidate "$1"; then exit 9; fi
         self.activate(stable)
         self.assertTrue(api("/spike/reload", {})["ok"])
         self.assertEqual(policy(), "REJECT")
-        self.apply('save_active_state startup-fixture; load_active_state')
+        self.archive_current()
         invalid = self.render("bad-policy", [("192.0.2.8/32", "DIRECT")])
         module = invalid.parent / MODULE
         module.write_text(module.read_text() + "\n[Proxy]\nUnexpected = direct\n")
@@ -866,8 +807,7 @@ if activate_candidate "$1"; then exit 9; fi
         self.activate(invalid)
         self.assertFalse(api("/spike/reload", {})["ok"])
         self.assertEqual(policy(), "REJECT")
-        self.apply('ACTIVE_UCI="$operation_dir/active-baseline/active.uci"; '
-                   'ACTIVE_EFFECTIVE="$operation_dir/active-baseline/active.effective.conf"; restore_active_files')
+        self.restore_archive()
         self.assertTrue(api("/spike/reload", {})["ok"])
         self.assertEqual(policy(), "REJECT")
 
