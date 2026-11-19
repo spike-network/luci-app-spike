@@ -109,6 +109,8 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 `cross-build.sh` 从同一次构建生成 `spike` 和 `spike-apply`。默认使用相邻的 `spike-core`，用 `SPIKE_SRC` 选择包含协调器的 worktree，用 `SPIKE_OUT_DIR` 指定输出目录。检测到 `/etc/openwrt_release` 时脚本会退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
 
+包安装与上传都要求配对的协调器。上传时默认从 `SPIKE_BIN` 的同目录取 `spike-apply`，也可用 `SPIKE_APPLY_BIN` 指定。协调器在生命周期锁下激活。已有操作或待恢复日志会使激活报错，现有协调器仍可用于查询和恢复。完成操作或恢复后重试安装或上传即可。
+
 `node scripts/test_upload.mjs` 在本机空目录执行上传流程，SSH/rsync 均使用桩，
 不会连接设备。它将 staging 与实际 Core package install recipe 及 LuCI 静态文件
 逐项比较，检查内容、可执行权限、页面依赖和 procd 命令，包括 gateway guard、
@@ -117,10 +119,10 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 buildroot 里编 Rust。
 
-编译 `spike` 包时必须能找到可执行文件，按优先级：
+编译 `spike` 包时必须能找到两个配对的可执行文件，按优先级：
 
-1. `SPIKE_LOCAL_BIN=/abs/path/to/spike make package/spike/compile`
-2. `spike/files/bin/spike`（不入库，本机放置）
+1. `SPIKE_LOCAL_BIN=/abs/path/to/spike make package/spike/compile`，默认取同目录的 `spike-apply`，可用 `SPIKE_LOCAL_APPLY_BIN` 指定
+2. `spike/files/bin/` 下的 `spike` 与 `spike-apply`（不入库，本机放置）
 3. GitHub Release：`spike-v0.1.0-beta.1-<arch>-unknown-linux-musl.tar.gz`
    （下载后按 `spike/Makefile` 中的 `SPIKE_SHA256_<target>` 校验 SHA-256，摘要取自该 Release 的 `RELEASE-MANIFEST.json`；未填写摘要时拒绝使用归档，临时构建可传 `SPIKE_SHA256=<digest>`）
 
@@ -130,6 +132,7 @@ OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 b
 # 在 ~/Projects/spike 构建对应架构后：
 mkdir -p spike/files/bin
 cp /path/to/spike spike/files/bin/spike
+cp /path/to/spike-apply spike/files/bin/spike-apply
 ```
 
 OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进去。

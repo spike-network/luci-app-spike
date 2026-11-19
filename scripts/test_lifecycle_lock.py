@@ -12,6 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path(os.environ.get("SPIKE_APPLY_TEST_SOURCE", ROOT / "spike/files/spike-apply"))
+RUST_APPLY = os.environ.get("SPIKE_APPLY_TEST_BIN")
 
 
 class LifecycleLockTests(unittest.TestCase):
@@ -80,6 +81,36 @@ class LifecycleLockTests(unittest.TestCase):
     def assert_busy(self):
         code, out, err = self.shell('if acquire_lock 2000; then echo admitted; else echo busy; fi')
         self.assertEqual((code, out.strip()), (0, "busy"), err)
+
+    @unittest.skipUnless(RUST_APPLY, "native Rust coordinator not supplied")
+    def test_rust_activation_respects_the_legacy_shell_lease(self):
+        child = self.shell('''
+acquire_lock 1000
+operation_id=1000
+: > "$SPIKE_RUN/ready"
+while [ ! -e "$SPIKE_RUN/continue" ]; do sleep 0.02; done
+release_lock
+''', wait=False)
+        self.await_file("ready")
+        active = self.root / "active-coordinator"
+        active.write_text("mock legacy coordinator")
+        def activate():
+            return subprocess.run(
+                [RUST_APPLY, "activate-coordinator", str(active)],
+                env=dict(self.env, SPIKE_STATE_ROOT=str(self.root / "state-root")),
+                text=True, capture_output=True, timeout=5,
+            )
+        blocked = activate()
+        self.assertEqual(blocked.returncode, 3, blocked.stderr)
+        self.assertTrue(json.loads(blocked.stdout)["busy"])
+        self.assertEqual(active.read_text(), "mock legacy coordinator")
+
+        (self.root / "run/continue").touch()
+        child.communicate(timeout=5)
+        self.assertEqual(child.returncode, 0)
+        accepted = activate()
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual(active.read_bytes(), Path(RUST_APPLY).read_bytes())
 
     def test_unpublished_metadata_cannot_be_stolen(self):
         child = self.shell('''

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
@@ -39,6 +40,16 @@ try {
   const transferLog = join(temp, 'transfer.json');
   const mockCore = join(temp, 'mock-core');
   write(mockCore, '#!/bin/sh\nexit 0\n', 0o755);
+  const mockApply = join(temp, 'spike-apply');
+  write(mockApply, `#!/bin/sh
+set -e
+if [ "$1" = activate-coordinator ]; then
+  [ -z "$MOCK_ACTIVATION_STATUS" ] || exit "$MOCK_ACTIVATION_STATUS"
+  cp -p "$0" "$2"
+else
+  printf 'rust coordinator\n'
+fi
+`, 0o755);
   const mockCompiler = join(temp, 'mock-po2lmo');
   write(mockCompiler, '#!/bin/sh\n[ -s "$1" ] || exit 1\nprintf mock-language-pack > "$2"\n', 0o755);
   write(join(bin, 'ssh'), `#!${process.execPath}
@@ -48,6 +59,10 @@ if (process.env.UPLOAD_FAIL_FLOCK && process.argv.at(-1).includes('command -v fl
 if (process.env.UPLOAD_NO_FLOCK === '1' && process.argv.at(-1).includes('command -v flock')) process.exit(1);
 if (process.env.UPLOAD_NO_JSHN === '1' && process.argv.at(-1).includes('command -v jshn')) process.exit(1);
 if (process.env.UPLOAD_NO_RSYNC === '1' && process.argv.at(-1).includes('command -v rsync')) process.exit(1);
+if (process.env.UPLOAD_ACTIVATION_STATUS && process.argv.at(-1).includes('activate-coordinator')) {
+  console.error('error: Spike coordinator activation refused');
+  process.exit(Number(process.env.UPLOAD_ACTIVATION_STATUS));
+}
 if (process.argv.at(-1) === 'tar -xof - -C /') {
   fs.mkdirSync(process.env.UPLOAD_STAGE);
   require('node:child_process').execFileSync('tar', ['-xof', '-', '-C', process.env.UPLOAD_STAGE], { stdio: 'inherit' });
@@ -71,6 +86,10 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
     PO2LMO: mockCompiler,
     UPLOAD_STAGE: stage, UPLOAD_SSH_LOG: sshLog, UPLOAD_TRANSFER_LOG: transferLog,
   };
+  assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, SPIKE_APPLY_BIN: join(temp, 'missing-coordinator') }, stdio: 'pipe',
+  }), 'a missing coordinator must abort locally');
+  assert(!existsSync(sshLog));
   for (const compiler of [join(temp, 'missing-po2lmo'), '/usr/bin/false']) {
     assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
       env: { ...env, PO2LMO: compiler }, stdio: 'pipe',
@@ -97,19 +116,27 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
   // SDK includes avoid build/download/postinst or any host configuration writes.
   const sdk = join(temp, 'sdk');
   const packaged = join(temp, 'packaged');
+  const pair = join(temp, 'pair');
+  mkdirSync(pair);
+  cpSync(mockCore, join(pair, 'spike'));
+  cpSync(mockApply, join(pair, 'spike-apply'));
   write(join(sdk, 'rules.mk'), '');
   write(join(sdk, 'include/package.mk'), `
 INSTALL_DIR = mkdir -p
 INSTALL_BIN = install -m 0755
 INSTALL_DATA = install -m 0644
 INSTALL_CONF = install -m 0600
-.PHONY: fixture-install
+CP = cp
+TAR = tar
+.PHONY: fixture-install fixture-prepare
 fixture-install:
 \t$(call Package/spike/install,$(DESTDIR))
+fixture-prepare:
+\t$(call Build/Prepare)
 `);
   execFileSync('make', [
     '-f', 'Makefile', 'fixture-install', `TOPDIR=${sdk}`, `INCLUDE_DIR=${sdk}/include`,
-    `PKG_BUILD_DIR=${stage}/usr/bin`, `DESTDIR=${packaged}`,
+    `PKG_BUILD_DIR=${pair}`, `DESTDIR=${packaged}`,
   ], { cwd: join(project, 'spike'), stdio: 'pipe' });
   // luci.mk installs htdocs into /www and root into / without filtering.
   cpSync(join(project, 'luci-app-spike/htdocs'), join(packaged, 'www'), { recursive: true });
@@ -122,13 +149,16 @@ fixture-install:
     // not queue them for a later boot or execute UCI migrations implicitly.
     'etc/uci-defaults/99_spike', 'etc/uci-defaults/80_luci-spike',
   ]);
-  const expected = files(packaged).filter(path => !packageOnly.has(path)).map(path =>
-    path === 'etc/config/spike' ? 'etc/spike/spike.config.default' : path,
-  ).sort();
+  const uploadPath = path => ({
+    'etc/config/spike': 'etc/spike/spike.config.default',
+    'usr/bin/spike': 'usr/bin/spike.next',
+    'usr/libexec/spike-apply': 'usr/libexec/spike-apply.next',
+  })[path] ?? path;
+  const expected = files(packaged).filter(path => !packageOnly.has(path)).map(uploadPath).sort();
   assert.deepEqual(files(stage), expected, 'upload and package runtime assets differ');
   for (const path of files(packaged)) {
     if (packageOnly.has(path)) continue;
-    const uploaded = path === 'etc/config/spike' ? 'etc/spike/spike.config.default' : path;
+    const uploaded = uploadPath(path);
     assert.deepEqual(readFileSync(join(stage, uploaded)), readFileSync(join(packaged, path)), path);
     if (statSync(join(packaged, path)).mode & 0o111) {
       assert.equal(statSync(join(stage, uploaded)).mode & 0o777, 0o755, `${path} must be executable`);
@@ -147,7 +177,7 @@ fixture-install:
   for (const [, variable] of commands) {
     const match = init.match(new RegExp(`^${variable}="([^"]+)"`, 'm'));
     assert(match, `unresolved procd command ${variable}`);
-    assert(statSync(join(stage, match[1])).mode & 0o111, `${variable} is not executable`);
+    assert(statSync(join(stage, uploadPath(match[1].slice(1)))).mode & 0o111, `${variable} is not executable`);
   }
   const ssh = readFileSync(sshLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.equal(ssh.length, 5);
@@ -155,6 +185,8 @@ fixture-install:
   assert(ssh[1].at(-1).includes('command -v jshn'), 'JSON dependency check must precede transfer');
   assert(ssh[2].at(-1).includes('command -v rsync'), 'rsync probe must precede transfer');
   const postUpload = ssh.at(-1).at(-1);
+  assert.match(postUpload, /spike-apply\.pkg activate-coordinator \/usr\/libexec\/spike-apply\.active; then\s+mv -f \/usr\/libexec\/spike-apply\.next \/usr\/libexec\/spike-apply/);
+  assert.match(postUpload, /exit "\$code"/, 'an activation refusal must fail the upload');
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
   }
@@ -171,6 +203,40 @@ fixture-install:
   assert.notEqual(refused.status, 0, 'missing flock must reject deployment');
   assert(!existsSync(refusedTransfer), 'missing flock must fail before rsync');
 
+  const blocked = spawnSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, UPLOAD_ACTIVATION_STATUS: '4',
+      UPLOAD_STAGE: join(temp, 'blocked-stage'), UPLOAD_TRANSFER_LOG: join(temp, 'blocked-transfer') },
+    encoding: 'utf8',
+  });
+  assert.equal(blocked.status, 4);
+  assert.match(blocked.stderr, /activation refused/);
+  assert(!blocked.stdout.split('\n').includes('done'));
+
+  const download = join(temp, 'download');
+  const release = 'spike-v0.1.0-beta.1-aarch64-unknown-linux-musl';
+  const archive = join(download, release + '.tar.gz');
+  const prepared = join(temp, 'prepared');
+  mkdirSync(download);
+  cpSync(pair, join(temp, release), { recursive: true });
+  const makePrepare = (...args) => spawnSync('make', [
+    '-f', 'Makefile', 'fixture-prepare', `TOPDIR=${sdk}`, `INCLUDE_DIR=${sdk}/include`,
+    `PKG_BUILD_DIR=${prepared}`, `DL_DIR=${download}`, 'ARCH=aarch64',
+    `MKHASH=${join(bin, 'mock-hash')}`, ...args,
+  ], { cwd: join(project, 'spike'), encoding: 'utf8' });
+  write(join(bin, 'mock-hash'), `#!${process.execPath}
+const fs = require('node:fs');
+console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(process.argv[3])).digest('hex'));
+`, 0o755);
+  const prepareArchive = (members = [release]) => {
+    execFileSync('tar', ['-czf', archive, '-C', temp, ...members]);
+    return 'SPIKE_SHA256=' + createHash('sha256').update(readFileSync(archive)).digest('hex');
+  };
+  assert.notEqual(makePrepare(prepareArchive([release + '/spike'])).status, 0);
+  const build = makePrepare(prepareArchive());
+  assert.equal(build.status, 0, build.stderr);
+  assert.deepEqual(readFileSync(join(prepared, 'spike-apply')), readFileSync(mockApply));
+  assert.notEqual(makePrepare(`SPIKE_LOCAL_BIN=${mockCore}`, 'SPIKE_LOCAL_APPLY_BIN=/missing-spike-apply').status, 0);
+
   // Stock OpenWrt has no rsync; the same files then arrive through tar.
   const tarStage = join(temp, 'tar-stage');
   const tarTransfer = join(temp, 'tar-transfer.json');
@@ -184,6 +250,35 @@ fixture-install:
     assert.deepEqual(readFileSync(join(tarStage, path)), readFileSync(join(stage, path)), path);
     assert.equal(statSync(join(tarStage, path)).mode & 0o777, statSync(join(stage, path)).mode & 0o777, path);
   }
+
+  const recipe = readFileSync(join(project, 'spike/Makefile'), 'utf8');
+  const hook = name => recipe.split(`define Package/spike/${name}\n`)[1]
+    .split('\nendef')[0].replaceAll('$$', '$');
+  const entry = join(packaged, 'usr/libexec/spike-apply');
+  const launcher = readFileSync(entry);
+  rmSync(entry);
+  write(entry, '#!/bin/sh\nprintf "legacy coordinator\\n"\n', 0o755);
+  execFileSync('sh', ['-c', hook('preinst')], {
+    env: { ...env, IPKG_INSTROOT: packaged },
+  });
+  writeFileSync(entry, launcher);
+  assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'legacy coordinator');
+  const activation = hook('postinst').split('\n[ -n "${IPKG_INSTROOT}" ] || {')[0];
+  const live = activation.replaceAll('/usr/libexec', join(packaged, 'usr/libexec'));
+  for (const code of [3, 4]) {
+    const refused = spawnSync('sh', ['-c', live], {
+      env: { ...env, IPKG_INSTROOT: '', MOCK_ACTIVATION_STATUS: String(code) },
+      encoding: 'utf8',
+    });
+    assert.equal(refused.status, code);
+    assert.match(refused.stderr, /activation refused/);
+    assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'legacy coordinator');
+  }
+  // Image construction installs the packaged image without running its binary.
+  execFileSync('sh', ['-c', hook('postinst')], {
+    env: { ...env, IPKG_INSTROOT: packaged, MOCK_ACTIVATION_STATUS: '3' },
+  });
+  assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'rust coordinator');
   console.log(`upload staging: ${expected.length} package assets, imports, commands, modes and cleanup passed`);
 } finally {
   rmSync(temp, { recursive: true, force: true });

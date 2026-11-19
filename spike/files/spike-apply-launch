@@ -1,0 +1,9 @@
+#!/bin/sh
+# Spike coordinator launcher
+set -eu
+active="${0%/*}/spike-apply.active"
+if [ ! -f "$active" ] || [ ! -x "$active" ] || [ -L "$active" ]; then
+	echo "error: no active Spike coordinator; complete package activation" >&2
+	exit 1
+fi
+exec "$active" "$@"

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=spike
 PKG_VERSION:=0.1.0_beta1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 SPIKE_VERSION:=0.1.0-beta.1
 
@@ -20,6 +20,7 @@ endif
 # Prefer a locally supplied binary so the package can be built without a
 # GitHub Release. Set SPIKE_LOCAL_BIN or place spike/files/bin/spike.
 SPIKE_LOCAL_FILE:=$(if $(SPIKE_LOCAL_BIN),$(SPIKE_LOCAL_BIN),$(wildcard $(CURDIR)/files/bin/spike))
+SPIKE_LOCAL_APPLY_FILE:=$(if $(SPIKE_LOCAL_APPLY_BIN),$(SPIKE_LOCAL_APPLY_BIN),$(dir $(SPIKE_LOCAL_FILE))spike-apply)
 
 # Release archives are verified like any other download. When bumping
 # SPIKE_VERSION, copy the digests from the release's RELEASE-MANIFEST.json;
@@ -62,27 +63,29 @@ endef
 
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
-	if [ -n "$(SPIKE_LOCAL_BIN)" ] && [ -f "$(SPIKE_LOCAL_BIN)" ]; then \
-		$(CP) "$(SPIKE_LOCAL_BIN)" $(PKG_BUILD_DIR)/spike; \
-	elif [ -f "$(CURDIR)/files/bin/spike" ]; then \
-		$(CP) "$(CURDIR)/files/bin/spike" $(PKG_BUILD_DIR)/spike; \
+	if [ -n "$(SPIKE_LOCAL_FILE)" ]; then \
+		if [ ! -x "$(SPIKE_LOCAL_FILE)" ] || [ ! -x "$(SPIKE_LOCAL_APPLY_FILE)" ]; then \
+			echo "error: local packaging requires both spike and spike-apply" >&2; \
+			exit 1; \
+		fi; \
+		$(CP) "$(SPIKE_LOCAL_FILE)" $(PKG_BUILD_DIR)/spike; \
+		$(CP) "$(SPIKE_LOCAL_APPLY_FILE)" $(PKG_BUILD_DIR)/spike-apply; \
 	elif [ -f "$(DL_DIR)/$(PKG_SOURCE)" ]; then \
 		if ! printf '%s' "$(PKG_HASH)" | grep -Eqx '[0-9a-f]{64}' || \
 			[ "$$($(MKHASH) sha256 "$(DL_DIR)/$(PKG_SOURCE)")" != "$(PKG_HASH)" ]; then \
 			echo "error: $(PKG_SOURCE) has no matching SHA-256 digest; set SPIKE_SHA256_$(SPIKE_RUST_TARGET) in spike/Makefile." >&2; \
 			exit 1; \
 		fi; \
-		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET)/spike 2>/dev/null \
-			|| $(TAR) -C $(PKG_BUILD_DIR) -xzf "$(DL_DIR)/$(PKG_SOURCE)"; \
-		if [ ! -f "$(PKG_BUILD_DIR)/spike" ]; then \
-			found=$$(find $(PKG_BUILD_DIR) -type f -name spike | head -n1); \
-			[ -n "$$found" ] && mv "$$found" $(PKG_BUILD_DIR)/spike; \
-		fi; \
+		archive=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET); \
+		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" \
+			"$$archive/spike" "$$archive/spike-apply" || exit 1; \
 	else \
 		echo "error: no spike binary. Set SPIKE_LOCAL_BIN, place files/bin/spike, or provide a GitHub release archive." >&2; \
 		exit 1; \
 	fi
-	chmod 0755 $(PKG_BUILD_DIR)/spike
+	test -f $(PKG_BUILD_DIR)/spike -a ! -L $(PKG_BUILD_DIR)/spike
+	test -f $(PKG_BUILD_DIR)/spike-apply -a ! -L $(PKG_BUILD_DIR)/spike-apply
+	chmod 0755 $(PKG_BUILD_DIR)/spike $(PKG_BUILD_DIR)/spike-apply
 endef
 
 # Never compile Spike on the router or inside this package. Ship a
@@ -97,7 +100,8 @@ define Package/spike/install
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/spike-ctl $(1)/usr/libexec/spike-ctl
 	$(INSTALL_BIN) ./files/spike-api $(1)/usr/libexec/spike-api
-	$(INSTALL_BIN) ./files/spike-apply $(1)/usr/libexec/spike-apply
+	$(INSTALL_BIN) ./files/spike-apply-launch $(1)/usr/libexec/spike-apply
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/spike-apply $(1)/usr/libexec/spike-apply.pkg
 	$(INSTALL_BIN) ./files/spike-gateway-guard $(1)/usr/libexec/spike-gateway-guard
 	$(INSTALL_BIN) ./files/spike-runtime-context $(1)/usr/libexec/spike-runtime-context
 	$(INSTALL_BIN) ./files/spike-state-migrate $(1)/usr/libexec/spike-state-migrate
@@ -122,8 +126,49 @@ define Package/spike/install
 	$(INSTALL_DATA) ./files/spike.upgrade $(1)/lib/upgrade/keep.d/spike
 endef
 
+define Package/spike/preinst
+#!/bin/sh
+set -e
+libexec="$${IPKG_INSTROOT%/}/usr/libexec"
+entry="$$libexec/spike-apply"
+active="$$entry.active"
+# The previous executable must remain reachable after the launcher unpacks.
+if [ -L "$$active" ] || { [ -e "$$active" ] && [ ! -f "$$active" ]; }; then
+	echo 'error: invalid active Spike coordinator' >&2
+	exit 1
+fi
+if [ -e "$$entry" ] && [ ! -e "$$active" ]; then
+	if grep -qx '# Spike coordinator launcher' "$$entry"; then
+		echo 'error: Spike launcher has no active coordinator' >&2
+		exit 1
+	fi
+	tmp=$$(mktemp "$$active.XXXXXX")
+	trap 'rm -f "$$tmp"' EXIT
+	cp -p "$$entry" "$$tmp"
+	mv -f "$$tmp" "$$active"
+fi
+endef
+
 define Package/spike/postinst
 #!/bin/sh
+set -e
+libexec="$${IPKG_INSTROOT%/}/usr/libexec"
+entry="$$libexec/spike-apply"
+if [ -n "$${IPKG_INSTROOT}" ]; then
+	# Image construction has no running workers and cannot execute the target ELF.
+	tmp=$$(mktemp "$$entry.active.XXXXXX")
+	trap 'rm -f "$$tmp"' EXIT
+	cp -p "$$entry.pkg" "$$tmp"
+	mv -f "$$tmp" "$$entry.active"
+else
+	if "$$entry.pkg" activate-coordinator "$$entry.active"; then
+		:
+	else
+		code=$$?
+		echo "error: Spike coordinator activation refused (exit $$code)" >&2
+		exit "$$code"
+	fi
+fi
 [ -n "$${IPKG_INSTROOT}" ] || {
 	mkdir -p /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
 	chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike /run/spike/apply 2>/dev/null || true

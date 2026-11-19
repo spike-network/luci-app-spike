@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${SPIKE_HOST:-}"
 PROXY="${SPIKE_PROXY:-}"
 BIN="${SPIKE_BIN:-$ROOT/spike/files/bin/spike}"
+APPLY_BIN="${SPIKE_APPLY_BIN:-$(dirname "$BIN")/spike-apply}"
 
 if [ -z "$HOST" ]; then
 	echo "error: set SPIKE_HOST to the OpenWrt SSH target" >&2
@@ -29,17 +30,18 @@ if [ -f /etc/openwrt_release ]; then
 	exit 1
 fi
 
-if [ ! -x "$BIN" ]; then
-	echo "error: missing $BIN — run scripts/cross-build.sh first" >&2
-	exit 1
-fi
-
-case "$(file -b "$BIN" 2>/dev/null || true)" in
-*Mach-O*)
-	echo "error: $BIN is a macOS binary; need aarch64 musl" >&2
-	exit 1
-	;;
-esac
+for binary in "$BIN" "$APPLY_BIN"; do
+	if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+		echo "error: missing $binary — run scripts/cross-build.sh first" >&2
+		exit 1
+	fi
+	case "$(file -b "$binary" 2>/dev/null || true)" in
+	*Mach-O*)
+		echo "error: $binary is a macOS binary; need OpenWrt musl binaries" >&2
+		exit 1
+		;;
+	esac
+done
 
 SSH_WRAP="$(mktemp)"
 if [ -n "$PROXY" ]; then
@@ -106,10 +108,11 @@ mkdir -p \
 	"$STAGE/usr/share/rpcd/ucode" \
 	"$STAGE/usr/share/ucitrack"
 
-cp "$BIN" "$STAGE/usr/bin/spike"
+cp "$BIN" "$STAGE/usr/bin/spike.next"
 cp "$ROOT/spike/files/spike-ctl" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-api" "$STAGE/usr/libexec/"
-cp "$ROOT/spike/files/spike-apply" "$STAGE/usr/libexec/"
+cp "$ROOT/spike/files/spike-apply-launch" "$STAGE/usr/libexec/spike-apply.next"
+cp "$APPLY_BIN" "$STAGE/usr/libexec/spike-apply.pkg"
 cp "$ROOT/spike/files/spike-gateway-guard" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-runtime-context" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-state-migrate" "$STAGE/usr/libexec/"
@@ -127,7 +130,7 @@ cp "$ROOT/luci-app-spike/root/usr/share/luci/menu.d/luci-app-spike.json" "$STAGE
 cp "$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json" "$STAGE/usr/share/rpcd/acl.d/"
 cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$STAGE/usr/share/rpcd/ucode/"
 cp "$ROOT/luci-app-spike/root/usr/share/ucitrack/luci-app-spike.json" "$STAGE/usr/share/ucitrack/"
-chmod 0755 "$STAGE/usr/bin/spike" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spike" "$STAGE/etc/spike/scripts/"*
+chmod 0755 "$STAGE/usr/bin/spike.next" "$STAGE/usr/libexec/"* "$STAGE/etc/init.d/spike" "$STAGE/etc/spike/scripts/"*
 
 ssh_ow 'command -v flock >/dev/null 2>&1 || { echo "error: install the OpenWrt flock package before uploading Spike" >&2; exit 1; }'
 ssh_ow 'command -v jshn >/dev/null 2>&1 && test -r /usr/share/libubox/jshn.sh || { echo "error: install the OpenWrt jshn package before uploading Spike" >&2; exit 1; }'
@@ -140,10 +143,19 @@ else
 	tar_ow
 fi
 
-ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
-chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
+ssh_ow 'set -e
+chown root:root /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
+chmod 0755 /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 mkdir -p /etc/spike/profiles /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
 /usr/libexec/spike-state-migrate
+if /usr/libexec/spike-apply.pkg activate-coordinator /usr/libexec/spike-apply.active; then
+	mv -f /usr/libexec/spike-apply.next /usr/libexec/spike-apply
+else
+	code=$?
+	echo "error: Spike coordinator activation refused (exit $code)" >&2
+	exit "$code"
+fi
+mv -f /usr/bin/spike.next /usr/bin/spike
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike
 fi
