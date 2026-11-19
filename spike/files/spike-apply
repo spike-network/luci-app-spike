@@ -672,7 +672,8 @@ restart_active_runtime() {
 
 run_init_action() {
 	local action="$1" child elapsed=0 limit=45 status
-	setsid "$SPIKE_INIT" "$action" &
+	# The init script defers startup to Core recovery unless the worker owns it.
+	SPIKE_CORE_TRANSITION=1 setsid "$SPIKE_INIT" "$action" &
 	child=$!
 	while kill -0 "$child" 2>/dev/null; do
 		if [ "$elapsed" -ge "$limit" ]; then
@@ -2788,13 +2789,29 @@ run_core_install() {
 	fi
 }
 
+# Recovery started by the init script must also bring up a service which the
+# journal recorded as stopped, or whose committed transition needs no restore.
+core_start_requested_runtime() {
+	[ "${SPIKE_CORE_RECOVERY_START:-0}" = 1 ] || return 0
+	[ -x "$SPIKE_BINARY" ] || return 0
+	! is_running || return 0
+	write_state "restarting" "running" "Starting Spike after Core recovery" "restart" || return 1
+	run_init_action start >> "$operation_dir/detail.log" 2>&1 || return 1
+	wait_ready "$(ready_timeout)"
+}
+
 run_core_rollback() {
 	local candidate="$operation_dir/core/rollback-candidate"
 	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
 		write_state "rolling_back" "running" "Recovering the interrupted Core transition" "restart" || return 1
 		core_stopped=1
 		if core_restore_runtime; then
-			core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered"
+			if core_start_requested_runtime; then
+				core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered"
+			else
+				core_finish_operation "failed" "failed" "The interrupted Core transition was recovered, but Spike did not start"
+				return 1
+			fi
 			return
 		fi
 		write_state "rollback_failed" "failed" "Core recovery failed; its recovery copy was retained" "restart" || return 1

@@ -190,4 +190,34 @@ rm -f "$STOPPING_FILE"
 refresh_gateway
 grep -Fx apply "$FAKE_FIREWALL_CALLS" >/dev/null
 
+# A pending Core journal hands startup to Core recovery, except for the worker.
+cat > "$TMP/fake-apply" <<'EOF'
+#!/bin/sh
+printf '%s %s\n' "$*" "${SPIKE_CORE_RECOVERY_START:-}" >> "$FAKE_APPLY_CALLS"
+exit "${FAKE_APPLY_STATUS:-0}"
+EOF
+chmod +x "$TMP/fake-apply"
+export FAKE_APPLY_CALLS="$TMP/apply.calls"
+(
+	SPIKE_APPLY="$TMP/fake-apply"
+	if defer_to_core_recovery; then echo 'deferred without a Core journal' >&2; exit 1; fi
+	[ ! -e "$FAKE_APPLY_CALLS" ]
+	mkdir -p "$SPIKE_ETC/core/recovery"
+	: > "$LOG_FILE"
+	defer_to_core_recovery
+	grep -Fx 'submit core-rollback 1' "$FAKE_APPLY_CALLS" >/dev/null
+	grep -F 'recovering the previous Core' "$LOG_FILE" >/dev/null
+	FAKE_APPLY_STATUS=3; export FAKE_APPLY_STATUS
+	defer_to_core_recovery
+	grep -F 'owned by an active operation' "$LOG_FILE" >/dev/null
+	FAKE_APPLY_STATUS=4; export FAKE_APPLY_STATUS
+	defer_to_core_recovery
+	grep -F 'could not be recovered automatically (exit 4)' "$LOG_FILE" >/dev/null
+	unset FAKE_APPLY_STATUS
+	: > "$FAKE_APPLY_CALLS"
+	SPIKE_CORE_TRANSITION=1
+	if defer_to_core_recovery; then echo 'worker start was deferred' >&2; exit 1; fi
+	[ ! -s "$FAKE_APPLY_CALLS" ]
+	rm -rf "$SPIKE_ETC/core"
+)
 printf 'init recovery tests passed\n'

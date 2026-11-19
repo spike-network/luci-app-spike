@@ -444,9 +444,25 @@ boot() {
 	start
 }
 
+# An interrupted Core transition leaves an uncommitted binary installed. Hand
+# startup to Core recovery unless the apply worker itself is starting Spike.
+defer_to_core_recovery() {
+	local journal="$SPIKE_ETC/core/recovery" output status=0
+	[ -z "${SPIKE_CORE_TRANSITION:-}" ] || return 1
+	[ -e "$journal" ] || [ -L "$journal" ] || return 1
+	output="$(SPIKE_CORE_RECOVERY_START=1 "$SPIKE_APPLY" submit core-rollback 2>&1)" || status=$?
+	case "$status" in
+	0) log "interrupted Core transition found; recovering the previous Core before starting" ;;
+	3) log "interrupted Core transition is owned by an active operation; not starting" ;;
+	*) log "interrupted Core transition could not be recovered automatically (exit $status): $output" ;;
+	esac
+	return 0
+}
+
 start_service() {
 	prepare_dirs
 	rm -f "$STOPPING_FILE"
+	defer_to_core_recovery && return 0
 	if ! load_startup_config; then
 		log "failed to load startup configuration"
 		return 1

@@ -322,4 +322,42 @@ command cp "$TMP/old" "$OPERATIONS_DIR/100/core-previous"
 for id in $(seq 101 130); do mkdir "$OPERATIONS_DIR/$id"; done
 prune_operations 1000
 cmp -s "$TMP/old" "$OPERATIONS_DIR/100/core-previous" || fail 'legacy recovery was pruned'
+# Recovery requested by the init script starts a service the journal saw stopped.
+for journal in interrupted committed; do
+	reset_fixture
+	core_was_running=0
+	command printf '0\n' > "$TMP/running"
+	prepare_interrupted
+	[ "$journal" = interrupted ] || core_mark committed
+	core_stopped=0
+	core_replaced=0
+	operation_id=2000
+	# A prefix assignment on a function call may persist in POSIX shells.
+	SPIKE_CORE_RECOVERY_START=1
+	if run_core_rollback; then :; else fail "$journal init recovery failed"; fi
+	unset SPIKE_CORE_RECOVERY_START
+	[ "$(cat "$TMP/running")" = 1 ] || fail "$journal init recovery did not start Spike"
+	[ "$(tail -n 1 "$TMP/service-actions")" = start ] || fail "$journal init recovery did not end with start"
+	[ ! -e "$CORE_RECOVERY" ] || fail "$journal init recovery kept the journal"
+	if [ "$journal" = interrupted ]; then assert_old; else cmp -s "$TMP/new" "$SPIKE_BINARY" || fail 'committed Core was replaced'; fi
+done
+reset_fixture
+core_was_running=0
+command printf '0\n' > "$TMP/running"
+prepare_interrupted
+operation_id=2000
+if run_core_rollback; then :; else fail 'manual recovery failed'; fi
+[ "$(cat "$TMP/running")" = 0 ] || fail 'manual recovery started a service the journal saw stopped'
+reset_fixture
+core_was_running=0
+command printf '0\n' > "$TMP/running"
+prepare_interrupted
+operation_id=2000
+FAULTS=wait-ready
+SPIKE_CORE_RECOVERY_START=1
+if run_core_rollback; then fail 'unready start after recovery was reported successful'; fi
+unset SPIKE_CORE_RECOVERY_START
+grep -q '^failed failed' "$TMP/result" || fail "unready start reported: $(cat "$TMP/result")"
+assert_old
+[ ! -e "$CORE_RECOVERY" ] || fail 'restored journal was kept after an unready start'
 echo 'Core recovery tests passed'
