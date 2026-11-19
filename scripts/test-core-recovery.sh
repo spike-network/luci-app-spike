@@ -173,7 +173,7 @@ for point in prepare-directory prepare-copy prepare-mode prepare-write-1 prepare
 	assert_no_staging
 done
 
-for point in service-stop wait-stopped service-start wait-ready; do
+for point in service-stop wait-stopped; do
 	reset_fixture
 	FAULTS="$point"
 	if run_core_install 1.2.3; then fail "$point install was reported successful"; fi
@@ -185,8 +185,32 @@ for point in service-stop wait-stopped service-start wait-ready; do
 	assert_old
 done
 
+# Once the previous Core is back, a runtime which does not come up is reported,
+# but it must not keep a journal which blocks every later operation.
+for point in service-start wait-ready; do
+	reset_fixture
+	FAULTS="$point"
+	if run_core_install 1.2.3; then fail "$point install was reported successful"; fi
+	[ "$(cat "$TMP/result")" = 'rolled_back failed' ] || fail "$point reported: $(cat "$TMP/result")"
+	grep -q 'previous Core was restored, but Spike did not become ready' "$TMP/message" || fail "$point message: $(cat "$TMP/message")"
+	assert_old
+	[ ! -e "$CORE_RECOVERY" ] || fail "$point kept the journal after restoring the previous Core"
+	assert_no_staging
+
+	reset_fixture
+	prepare_interrupted
+	operation_id=2000
+	FAULTS="$point"
+	if run_core_rollback; then fail "$point recovery was reported successful"; fi
+	[ "$(cat "$TMP/result")" = 'failed failed' ] || fail "$point recovery reported: $(cat "$TMP/result")"
+	grep -q 'previous Core was restored, but Spike did not become ready' "$TMP/message" || fail "$point recovery message: $(cat "$TMP/message")"
+	assert_old
+	[ ! -e "$CORE_RECOVERY" ] || fail "$point recovery kept the journal after restoring the previous Core"
+	assert_no_staging
+done
+
 # Faults in recovery must retain the only old copy, including after history pruning.
-for point in staging-remove service-stop wait-stopped restore-copy restore-mode restore-publish service-start wait-ready; do
+for point in staging-remove service-stop wait-stopped restore-copy restore-mode restore-publish; do
 	reset_fixture
 	prepare_interrupted
 	FAULTS="$point"

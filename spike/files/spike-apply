@@ -2631,8 +2631,15 @@ core_restore_runtime() {
 		rm -f "$SPIKE_BINARY" || return 1
 	fi
 	if [ "$was_running" = 1 ]; then
-		run_init_action start >> "$operation_dir/detail.log" 2>&1 || return 1
-		wait_ready "$(ready_timeout)" || return 1
+		if ! run_init_action start >> "$operation_dir/detail.log" 2>&1 || ! wait_ready "$(ready_timeout)"; then
+			# The previous Core is back in place. A runtime which cannot start or
+			# become ready, for example on a cold cache at boot, is not a Core
+			# fault, and retrying recovery would only restart it again.
+			core_mark restored || return 1
+			core_cleanup_staging || return 1
+			core_replaced=0
+			return 2
+		fi
 	fi
 	core_mark restored || return 1
 	core_cleanup_staging || return 1
@@ -2681,8 +2688,12 @@ core_fail_after_stop() {
 		return 1
 	fi
 	write_state "rolling_back" "running" "Restoring the previous Core and runtime" "restart" || true
-	if core_restore_runtime; then
+	local status=0
+	core_restore_runtime || status=$?
+	if [ "$status" -eq 0 ]; then
 		core_finish_operation "rolled_back" "failed" "$message; the previous Core was restored" || return 1
+	elif [ "$status" -eq 2 ]; then
+		core_finish_operation "rolled_back" "failed" "$message; the previous Core was restored, but Spike did not become ready" || return 1
 	else
 		write_state "rollback_failed" "failed" "$message; Core rollback failed" "restart" || return 1
 		operation_finished=1
@@ -2821,7 +2832,13 @@ run_core_rollback() {
 	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
 		write_state "rolling_back" "running" "Recovering the interrupted Core transition" "restart" || return 1
 		core_stopped=1
-		if core_restore_runtime; then
+		local status=0
+		core_restore_runtime || status=$?
+		if [ "$status" -eq 2 ]; then
+			core_finish_operation "failed" "failed" "The previous Core was restored, but Spike did not become ready"
+			return 1
+		fi
+		if [ "$status" -eq 0 ]; then
 			if core_start_requested_runtime; then
 				core_finish_operation "committed" "succeeded" "The interrupted Core transition was recovered"
 			else
