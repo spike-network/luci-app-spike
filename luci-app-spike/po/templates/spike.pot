@@ -2,6 +2,10 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgctxt "spike"
+msgid "#!include on line {line} is outside of any section"
+msgstr ""
+
 #, javascript-format
 msgctxt "spike"
 msgid "%d (minimum %d)"
@@ -199,6 +203,10 @@ msgid "Applying"
 msgstr ""
 
 msgid "Architecture"
+msgstr ""
+
+msgctxt "spike"
+msgid "Authentication failed"
 msgstr ""
 
 msgid "Availability"
@@ -434,6 +442,10 @@ msgstr ""
 msgid "Container"
 msgstr ""
 
+msgctxt "spike"
+msgid "Content on line {line} is outside of any section"
+msgstr ""
+
 msgid "Control API"
 msgstr ""
 
@@ -598,6 +610,10 @@ msgid "Device"
 msgstr ""
 
 msgid "Device label"
+msgstr ""
+
+msgctxt "spike"
+msgid "Device {device} on line {line} is already defined"
 msgstr ""
 
 msgctxt "spike"
@@ -1130,6 +1146,10 @@ msgstr ""
 msgid "Invalid route context. Check the input fields."
 msgstr ""
 
+msgctxt "spike"
+msgid "Invalid value for {key} in [{section}] on line {line}"
+msgstr ""
+
 msgid "Inventory reference only; routing matches the source IP/CIDR."
 msgstr ""
 
@@ -1137,6 +1157,10 @@ msgid "JSON"
 msgstr ""
 
 msgid "Keep on top"
+msgstr ""
+
+msgctxt "spike"
+msgid "Key {key} in [{section}] on line {line} is already set"
 msgstr ""
 
 msgid "Keyword"
@@ -1208,6 +1232,14 @@ msgid "Lifecycle control"
 msgstr ""
 
 msgid "Lifecycle coordinator"
+msgstr ""
+
+msgctxt "spike"
+msgid "Line {line} in [Device] has an invalid MAC address"
+msgstr ""
+
+msgctxt "spike"
+msgid "Line {line} in [{section}] has an invalid format"
 msgstr ""
 
 msgid "Listen address"
@@ -1488,6 +1520,10 @@ msgstr ""
 msgid "No usable member"
 msgstr ""
 
+msgctxt "spike"
+msgid "No usable physical network is available"
+msgstr ""
+
 msgid "None"
 msgstr ""
 
@@ -1732,6 +1768,14 @@ msgctxt "spike"
 msgid "Policy group test completed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Policy group {group} is invalid"
+msgstr ""
+
+msgctxt "spike"
+msgid "Policy group {group} references unavailable policy {member}"
+msgstr ""
+
 msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
 msgstr ""
 
@@ -1879,6 +1923,10 @@ msgid "Proxy"
 msgstr ""
 
 msgid "Proxy authentication"
+msgstr ""
+
+msgctxt "spike"
+msgid "Proxy {proxy} is invalid"
 msgstr ""
 
 msgid "Query"
@@ -2252,6 +2300,18 @@ msgctxt "spike"
 msgid "Rule matched"
 msgstr ""
 
+msgctxt "spike"
+msgid "Rule on line {line} references unavailable policy {policy}"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rule on line {line} references unavailable rule script {script}"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rule set expansion failed with {count} error(s)"
+msgstr ""
+
 msgid "Rule source"
 msgstr ""
 
@@ -2458,6 +2518,14 @@ msgid "Skipped"
 msgstr ""
 
 msgid "Smart"
+msgstr ""
+
+msgctxt "spike"
+msgid "Smart group {group} references unknown proxy {member}"
+msgstr ""
+
+msgctxt "spike"
+msgid "Smart group {member} cannot be a member of automatic testing group {group}"
 msgstr ""
 
 msgctxt "spike"
@@ -2678,6 +2746,10 @@ msgstr ""
 msgid "TUN · Fake IP"
 msgstr ""
 
+msgctxt "spike"
+msgid "Tailscale without an exit node only reaches tailnet peers"
+msgstr ""
+
 msgid "Target"
 msgstr ""
 
@@ -2712,10 +2784,46 @@ msgctxt "spike"
 msgid "The Profile changed. Reload it before retrying."
 msgstr ""
 
+msgctxt "spike"
+msgid "The TLS handshake failed"
+msgstr ""
+
 msgid "The active Profile dependencies could not be inspected."
 msgstr ""
 
 msgid "The beta channel does not accept build metadata."
+msgstr ""
+
+msgctxt "spike"
+msgid "The configuration contains {count} invalid declaration(s) or reference(s)"
+msgstr ""
+
+msgctxt "spike"
+msgid "The connection was refused"
+msgstr ""
+
+msgctxt "spike"
+msgid "The connection was reset"
+msgstr ""
+
+msgctxt "spike"
+msgid "The domain name could not be resolved"
+msgstr ""
+
+msgctxt "spike"
+msgid "The file included on line {line} is outside the profile directory"
+msgstr ""
+
+msgctxt "spike"
+msgid "The file included on line {line} was not found"
+msgstr ""
+
+msgctxt "spike"
+msgid "The include on line {line} creates a cycle"
+msgstr ""
+
+msgctxt "spike"
+msgid "The include on line {line} is nested more than {max} levels deep"
 msgstr ""
 
 msgid "The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line."
@@ -2731,10 +2839,26 @@ msgid "The operation response does not match this request."
 msgstr ""
 
 msgctxt "spike"
+msgid "The operation timed out"
+msgstr ""
+
+msgctxt "spike"
 msgid "The operation timed out. Check the network and retry."
 msgstr ""
 
+msgctxt "spike"
+msgid "The policy does not support UDP"
+msgstr ""
+
+msgctxt "spike"
+msgid "The profile exceeds {limit} bytes"
+msgstr ""
+
 msgid "The refresh task is no longer retained. Its result is unconfirmed."
+msgstr ""
+
+msgctxt "spike"
+msgid "The remote file included on line {line} has not been downloaded"
 msgstr ""
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
@@ -2915,6 +3039,10 @@ msgid "Unknown"
 msgstr ""
 
 msgctxt "spike"
+msgid "Unknown key {key} in [{section}] on line {line}"
+msgstr ""
+
+msgctxt "spike"
 msgid "Unmanaged"
 msgstr ""
 
@@ -3027,6 +3155,10 @@ msgstr ""
 msgid "Wi-Fi HTTP port"
 msgstr ""
 
+msgctxt "spike"
+msgid "WireGuard without dns-server only reaches its private network"
+msgstr ""
+
 msgid "Without warnings / errors"
 msgstr ""
 
@@ -3063,6 +3195,14 @@ msgstr ""
 msgid "include gateway checks"
 msgstr ""
 
+msgctxt "spike"
+msgid "include-other-group cycle: {cycle}"
+msgstr ""
+
+msgctxt "spike"
+msgid "include-other-group references undefined policy group {group}"
+msgstr ""
+
 msgid "live"
 msgstr ""
 
@@ -3075,10 +3215,18 @@ msgstr ""
 msgid "new-name.conf"
 msgstr ""
 
+msgctxt "spike"
+msgid "no remote policy or ruleset providers are configured"
+msgstr ""
+
 msgid "policy, group or chain"
 msgstr ""
 
 msgid "process name"
+msgstr ""
+
+msgctxt "spike"
+msgid "provider not found"
 msgstr ""
 
 msgid "source IP"
@@ -3093,8 +3241,32 @@ msgstr ""
 msgid "underlying"
 msgstr ""
 
+msgctxt "spike"
+msgid "underlying-proxy cycle: {cycle}"
+msgstr ""
+
 msgid "unknown"
 msgstr ""
 
+msgctxt "spike"
+msgid "unknown external resource refresh task {id}"
+msgstr ""
+
 msgid "unknown rule"
+msgstr ""
+
+msgctxt "spike"
+msgid "{count} external resource(s) did not update"
+msgstr ""
+
+msgctxt "spike"
+msgid "{count} policy-path resource(s) could not be loaded"
+msgstr ""
+
+msgctxt "spike"
+msgid "{count} remote rule set(s) could not be loaded"
+msgstr ""
+
+msgctxt "spike"
+msgid "{count} remote rule set(s) have not been downloaded"
 msgstr ""

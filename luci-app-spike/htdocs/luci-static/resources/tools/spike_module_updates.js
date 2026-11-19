@@ -87,7 +87,7 @@ class ModuleUpdates {
     )
       throw new Error(messages.query);
     this.write({ id: task.id, namespace, phase: task.status });
-    this.error = task.status === "failed" ? messages.failed : "";
+    this.error = task.status === "failed" ? this.api.statusError?.(task) || messages.failed : "";
   }
 
   check() {
@@ -176,7 +176,7 @@ class ModuleUpdates {
         });
         if ([400, 401, 403, 404, 409, 422].includes(task?.http_status)) {
           this.write({ ...ref, phase: "failed" });
-          this.error = messages.rejected;
+          this.error = this.api.errorText?.(task, messages.rejected) || messages.rejected;
         } else {
           if (task?.id !== ref.id) throw new Error(messages.unknown);
           this.accept(task, ref.namespace);
@@ -186,7 +186,7 @@ class ModuleUpdates {
         const phase = result?.ok === true ? "succeeded" : result?.error ? "failed" : "unknown";
         this.write({ ...ref, phase });
         this.error =
-          phase === "succeeded" ? "" : phase === "failed" ? messages.failed : messages.unknown;
+          phase === "succeeded" ? "" : phase === "failed" ? this.api.errorText?.(result, messages.failed) || messages.failed : messages.unknown;
       }
     } catch {
       this.error = messages.unknown;

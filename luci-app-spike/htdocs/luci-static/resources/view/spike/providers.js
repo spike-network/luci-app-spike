@@ -195,12 +195,13 @@ return view.extend({
 			E('td', {
 				'class': 'td spike-provider-task-summary',
 				'data-title': _('Result'),
-				'title': task.error || ''
+				'title': spike.statusError(task) || ''
 			}, this.taskIssues?.has(task.id) ? [
 				E('span', { role: 'alert' }, taskIssueLabel(this.taskIssues.get(task.id))),
 				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'retryTask', task.id) }, _('Retry status query')),
 				E('button', { class: 'btn', click: ui.createHandlerFn(this, 'forgetTask', task.id) }, _('Forget task'))
-			] : taskSummary(task))
+			] : [taskSummary(task), ...(task.provider_results || []).filter(item => item.status === 'failed').map(item =>
+				E('div', [item.provider_id + ': ', spike.statusError(item) || _('Failed')]))])
 		]));
 		this.taskBox.hidden = tasks.length === 0;
 		this.taskBox.replaceChildren(

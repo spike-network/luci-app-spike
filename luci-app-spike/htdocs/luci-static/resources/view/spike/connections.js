@@ -151,7 +151,7 @@ function renderTable(title, rows, killable) {
 				E('span', { 'class': 'spike-status-pill ' + (row.ok === false ? 'is-bad' : 'is-ok') },
 					row.ok === false ? _('Failed') : killable ? _('Live', 'spike') : _('Finished')),
 				E('div', { 'class': 'spike-connection-meta' }, duration(row.duration_ms)),
-				row.error ? E('div', {}, row.error) : ''
+				E('div', {}, spike.statusError(row) || '')
 			]),
 			E('td', { 'class': 'td' }, killable ? [
 				E('button', {
@@ -185,7 +185,7 @@ return view.extend({
 		]);
 		spike.decorate(box, _('Traffic sessions'));
 		if (data?.error) {
-			box.appendChild(E('p', data.error));
+			box.appendChild(E('p', spike.errorText(data)));
 			return box;
 		}
 

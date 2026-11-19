@@ -44,7 +44,7 @@ function resultPanel(result) {
 	return E('div', { 'class': 'cbi-section spike-dns-result' }, [
 		E('div', { 'class': 'alert-message ' + (failed ? 'warning' : 'success') }, [
 			E('strong', failed ? _('DNS operation needs attention') : _('DNS operation completed')),
-			result?.error ? E('p', spike.messageText(result.error)) : ''
+			result?.error ? E('p', spike.errorText(result)) : ''
 		]),
 		facts.length ? E('table', { 'class': 'table spike-kv-table' }, facts.map(([ key, value ]) =>
 			E('tr', [E('td', key), E('td', value)]))) : '',

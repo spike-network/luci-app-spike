@@ -18,7 +18,7 @@ function E(tag, attrs, children) {
 const source = readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js', import.meta.url), 'utf8');
 const load = translate => new Function('view', 'ui', 'poll', 'spike', 'E', '_',
   source.replace('return view.extend({', 'return view.extend({ __test: { connectionDetails, renderTable },'))(
-  {extend: value => value}, {}, {}, {formatBytes: value => `${value || 0} B`}, E, translate).__test;
+  {extend: value => value}, {}, {}, {statusError: record => record?.error, formatBytes: value => `${value || 0} B`}, E, translate).__test;
 const row = {id:1,host:'example.test',peer:'192.0.2.1:4000',port:443,policy:'Mock Policy',kind:'tcp',ok:true,
   started_unix_ms:1700000000000,duration_ms:600,process:{pid:0,name:'mock-service',path:'/mock-bin/mock-service',lookup:'matched'},
   decision_trace:{rule:'AND#1',matched_sub_rules:['DOMAIN-SUFFIX,example.test','PROCESS-NAME,mock-service'],dns:{mode:'resolved',addresses:['192.0.2.2']},route:{policy_chain:['Mock Outer','Mock Inner','Mock Leaf'],

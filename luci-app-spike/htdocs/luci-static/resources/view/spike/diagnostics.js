@@ -143,7 +143,7 @@ function renderDoctor(result) {
 }
 
 function renderReload(result) {
-  if (!result?.classification) return pre(result);
+  if (!result?.classification) return E("p", spike.errorText(result) || _("Request failed"));
   const changes = [
     ...(result.hot_applied || []).map((change) => [
       change.field,
@@ -166,7 +166,7 @@ function renderReload(result) {
     (result.errors || []).length
       ? table(
           [_("Code"), _("Error")],
-          result.errors.map((error) => [error.code, spike.messageText(error.message)]),
+          result.errors.map((error) => [error.code, spike.coreError(error.code, error.args, error.message)]),
         )
       : "",
   ]);

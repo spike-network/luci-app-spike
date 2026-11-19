@@ -9,7 +9,7 @@ const connections = new Function("view", "ui", "poll", "spike", "E", "_", "windo
   { addNotification: (_, message) => { throw new Error(`unexpected notification ${JSON.stringify(message)}`); } },
   { add() {} },
   {
-    errorText: (result) => result?.ok === false ? result.error : "",
+    statusError: (record, field = 'error') => record?.[field], errorText: (result) => result?.ok === false ? result.error : "",
     connections: async (cursor) => {
       requests.push(cursor);
       return responses.shift();

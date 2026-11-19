@@ -64,7 +64,7 @@ function backgroundTable(groupTasks, providerTasks) {
 			target: task.provider_id || _('All providers'),
 			status: task.status || '—',
 			detail: providerTaskSummary(task),
-			detailTitle: task.error ? spike.messageText(task.error) : '',
+			detailTitle: spike.statusError(task) || '',
 			page: 'providers'
 		}))
 	].sort((a, b) => {

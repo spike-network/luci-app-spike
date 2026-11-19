@@ -209,6 +209,8 @@ function paintLatency(button, result, info, pending) {
 
   // Current metadata is authoritative, including an absent health observation.
   const useResult = !info && !!result;
+  const matchingResult = useResult || (result?.tested_at_unix_ms != null &&
+    result.tested_at_unix_ms === info?.last_test_at_unix_ms);
   const outcome = useResult ? result?.ok : info?.last_test_ok;
   const useResultUdp = !info && typeof result?.udp_ok === "boolean";
   const udpOk = useResultUdp ? result?.udp_ok : info?.last_udp_test_ok;
@@ -217,11 +219,13 @@ function paintLatency(button, result, info, pending) {
     udpOk === true
       ? " · UDP " + (udpLatency != null ? "%d ms".format(Number(udpLatency)) : _("OK", "spike"))
       : udpOk === false
-        ? " · UDP " + _("fail")
+        ? " · UDP " + ((matchingResult && result?.udp_ok === false &&
+            spike.statusError(result, "udp_error")) || _("fail"))
         : "";
   if (outcome === false) {
     button.className = "spike-member-latency is-failed";
-    button.title = ((useResult ? result?.error : null) || _("fail")) + udpSummary;
+    const reason = matchingResult && result?.ok === false ? spike.statusError(result) : null;
+    button.title = (reason || _("fail")) + udpSummary;
     button.textContent = _("fail");
     return;
   }

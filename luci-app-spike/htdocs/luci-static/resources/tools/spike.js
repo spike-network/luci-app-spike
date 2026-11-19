@@ -183,6 +183,79 @@ function fieldLabel(value) {
 	return Object.hasOwn(labels, value) ? labels[value] : _('Additional detail', 'spike');
 }
 
+const coreTemplates = {
+	"network_unavailable": ["No usable physical network is available", () => _("No usable physical network is available", 'spike')],
+	"provider_refresh_disabled": ["no remote policy or ruleset providers are configured", () => _("no remote policy or ruleset providers are configured", 'spike')],
+	"provider_refresh_not_found": ["provider not found", () => _("provider not found", 'spike')],
+	"provider_refresh_task_not_found": ["unknown external resource refresh task {id}", () => _("unknown external resource refresh task {id}", 'spike')],
+	"provider_refresh.incomplete": ["{count} external resource(s) did not update", () => _("{count} external resource(s) did not update", 'spike')],
+	"profile.document_too_large": ["The profile exceeds {limit} bytes", () => _("The profile exceeds {limit} bytes", 'spike')],
+	"profile.content_outside_section": ["Content on line {line} is outside of any section", () => _("Content on line {line} is outside of any section", 'spike')],
+	"profile.include_outside_section": ["#!include on line {line} is outside of any section", () => _("#!include on line {line} is outside of any section", 'spike')],
+	"profile.include_not_found": ["The file included on line {line} was not found", () => _("The file included on line {line} was not found", 'spike')],
+	"profile.include_cycle": ["The include on line {line} creates a cycle", () => _("The include on line {line} creates a cycle", 'spike')],
+	"profile.include_escapes_base": ["The file included on line {line} is outside the profile directory", () => _("The file included on line {line} is outside the profile directory", 'spike')],
+	"profile.include_depth_exceeded": ["The include on line {line} is nested more than {max} levels deep", () => _("The include on line {line} is nested more than {max} levels deep", 'spike')],
+	"profile.remote_include_unavailable": ["The remote file included on line {line} has not been downloaded", () => _("The remote file included on line {line} has not been downloaded", 'spike')],
+	"profile.section_line_invalid": ["Line {line} in [{section}] has an invalid format", () => _("Line {line} in [{section}] has an invalid format", 'spike')],
+	"profile.section_key_unknown": ["Unknown key {key} in [{section}] on line {line}", () => _("Unknown key {key} in [{section}] on line {line}", 'spike')],
+	"profile.section_key_duplicate": ["Key {key} in [{section}] on line {line} is already set", () => _("Key {key} in [{section}] on line {line} is already set", 'spike')],
+	"profile.section_value_invalid": ["Invalid value for {key} in [{section}] on line {line}", () => _("Invalid value for {key} in [{section}] on line {line}", 'spike')],
+	"profile.device_duplicate": ["Device {device} on line {line} is already defined", () => _("Device {device} on line {line} is already defined", 'spike')],
+	"profile.device_mac_invalid": ["Line {line} in [Device] has an invalid MAC address", () => _("Line {line} in [Device] has an invalid MAC address", 'spike')],
+	"profile.proxy_invalid": ["Proxy {proxy} is invalid", () => _("Proxy {proxy} is invalid", 'spike')],
+	"profile.group_invalid": ["Policy group {group} is invalid", () => _("Policy group {group} is invalid", 'spike')],
+	"profile.group_member_unavailable": ["Policy group {group} references unavailable policy {member}", () => _("Policy group {group} references unavailable policy {member}", 'spike')],
+	"profile.smart_group_member_unknown": ["Smart group {group} references unknown proxy {member}", () => _("Smart group {group} references unknown proxy {member}", 'spike')],
+	"profile.smart_group_in_auto_group": ["Smart group {member} cannot be a member of automatic testing group {group}", () => _("Smart group {member} cannot be a member of automatic testing group {group}", 'spike')],
+	"profile.include_other_group_unknown": ["include-other-group references undefined policy group {group}", () => _("include-other-group references undefined policy group {group}", 'spike')],
+	"profile.include_other_group_cycle": ["include-other-group cycle: {cycle}", () => _("include-other-group cycle: {cycle}", 'spike')],
+	"profile.underlying_proxy_cycle": ["underlying-proxy cycle: {cycle}", () => _("underlying-proxy cycle: {cycle}", 'spike')],
+	"profile.policy_path_failed": ["{count} policy-path resource(s) could not be loaded", () => _("{count} policy-path resource(s) could not be loaded", 'spike')],
+	"profile.rule_policy_unavailable": ["Rule on line {line} references unavailable policy {policy}", () => _("Rule on line {line} references unavailable policy {policy}", 'spike')],
+	"profile.rule_script_unavailable": ["Rule on line {line} references unavailable rule script {script}", () => _("Rule on line {line} references unavailable rule script {script}", 'spike')],
+	"profile.ruleset_load_failed": ["{count} remote rule set(s) could not be loaded", () => _("{count} remote rule set(s) could not be loaded", 'spike')],
+	"profile.ruleset_unfetched": ["{count} remote rule set(s) have not been downloaded", () => _("{count} remote rule set(s) have not been downloaded", 'spike')],
+	"profile.ruleset_invalid": ["Rule set expansion failed with {count} error(s)", () => _("Rule set expansion failed with {count} error(s)", 'spike')],
+	"editor.document_invalid": ["The configuration contains {count} invalid declaration(s) or reference(s)", () => _("The configuration contains {count} invalid declaration(s) or reference(s)", 'spike')],
+	"net.timeout": ["The operation timed out", () => _("The operation timed out", 'spike')],
+	"net.connection_refused": ["The connection was refused", () => _("The connection was refused", 'spike')],
+	"net.connection_reset": ["The connection was reset", () => _("The connection was reset", 'spike')],
+	"net.dns_failed": ["The domain name could not be resolved", () => _("The domain name could not be resolved", 'spike')],
+	"net.tls_failed": ["The TLS handshake failed", () => _("The TLS handshake failed", 'spike')],
+	"net.auth_failed": ["Authentication failed", () => _("Authentication failed", 'spike')],
+	"net.udp_unsupported": ["The policy does not support UDP", () => _("The policy does not support UDP", 'spike')],
+	"policy.tailscale_private_only": ["Tailscale without an exit node only reaches tailnet peers", () => _("Tailscale without an exit node only reaches tailnet peers", 'spike')],
+	"policy.wireguard_private_only": ["WireGuard without dns-server only reaches its private network", () => _("WireGuard without dns-server only reaches its private network", 'spike')],
+};
+
+const rejectPolicies = new Set([
+	'REJECT', 'REJECT-UNSUPPORTED-UDP', 'REJECT-DROP', 'REJECT-NO-DROP', 'REJECT-TINYGIF',
+	'REJECT-IMG', 'REJECT-DICT', 'REJECT-ARRAY', 'REJECT-VIDEO', 'REJECT-NOVIDEO'
+]);
+
+const detailCodes = new Set(['profile.proxy_invalid', 'profile.group_invalid', 'profile.ruleset_load_failed']);
+
+function coreError(code, args, english) {
+	const entry = Object.hasOwn(coreTemplates, code) ? coreTemplates[code] : null;
+	if (!entry) return english;
+	const [source, translate] = entry;
+	const template = translate();
+	if (template === source && english) return english;
+	let missing = false;
+	const text = template.replace(/\{([a-z0-9_]+)\}/g, (_, name) => {
+		if (args && Object.hasOwn(args, name) && typeof args[name] === 'string') return args[name];
+		missing = true;
+		return '';
+	});
+	if (missing) return english;
+	return detailCodes.has(code) && english ? text + ' (' + english + ')' : text;
+}
+
+function statusError(record, field = 'error') {
+	return coreError(record?.[field + '_code'], record?.[field + '_args'], record?.[field]);
+}
+
 function messageText(value, fallback) {
 	const text = String(value || '');
 	const known = {
@@ -497,11 +570,17 @@ return baseclass.extend({
 		return amount.toFixed(amount >= 100 ? 0 : 1).replace(/\.0$/, '') + ' ' + units[unit] + '/s';
 	},
 
+	coreError,
+	statusError,
+	isRejectPolicy: name => rejectPolicies.has(name),
+
 	errorText: function (result, fallback) {
 		if (!result)
 			return fallback || _('Request failed');
-		if (typeof result.error === 'string' && result.error)
-			return messageText(result.error, fallback);
+		const english = typeof result.error === 'string' ? result.error
+			: result instanceof Error || result.ok === false ? result.message : undefined;
+		const error = coreError(result.code, result.args, english);
+		if (error) return error;
 		if (result.ok === false)
 			return fallback || _('Request failed');
 		return null;

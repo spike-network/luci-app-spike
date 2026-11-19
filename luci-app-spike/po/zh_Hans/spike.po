@@ -9,6 +9,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgctxt "spike"
+msgid "#!include on line {line} is outside of any section"
+msgstr "第 {line} 行的 #!include 不在任何配置段内"
+
 #, javascript-format
 msgctxt "spike"
 msgid "%d (minimum %d)"
@@ -207,6 +211,10 @@ msgstr "正在应用"
 
 msgid "Architecture"
 msgstr "架构"
+
+msgctxt "spike"
+msgid "Authentication failed"
+msgstr "认证失败"
 
 msgid "Availability"
 msgstr "可用性"
@@ -441,6 +449,10 @@ msgstr "连接"
 msgid "Container"
 msgstr "容器"
 
+msgctxt "spike"
+msgid "Content on line {line} is outside of any section"
+msgstr "第 {line} 行的内容不在任何配置段内"
+
 msgid "Control API"
 msgstr "控制 API"
 
@@ -606,6 +618,10 @@ msgstr "设备"
 
 msgid "Device label"
 msgstr "设备标签"
+
+msgctxt "spike"
+msgid "Device {device} on line {line} is already defined"
+msgstr "第 {line} 行的设备 {device} 已定义过"
 
 msgctxt "spike"
 msgid "Diagnostics"
@@ -1137,6 +1153,10 @@ msgstr "候选配置无效"
 msgid "Invalid route context. Check the input fields."
 msgstr "路由上下文无效，请检查填写的字段。"
 
+msgctxt "spike"
+msgid "Invalid value for {key} in [{section}] on line {line}"
+msgstr "[{section}] 第 {line} 行的 {key} 值无效"
+
 msgid "Inventory reference only; routing matches the source IP/CIDR."
 msgstr "仅用于设备清单关联；路由按源 IP/CIDR 匹配。"
 
@@ -1145,6 +1165,10 @@ msgstr "JSON"
 
 msgid "Keep on top"
 msgstr "置顶"
+
+msgctxt "spike"
+msgid "Key {key} in [{section}] on line {line} is already set"
+msgstr "[{section}] 第 {line} 行的键 {key} 已设置过"
 
 msgid "Keyword"
 msgstr "关键字"
@@ -1216,6 +1240,14 @@ msgstr "生命周期控制"
 
 msgid "Lifecycle coordinator"
 msgstr "生命周期协调器"
+
+msgctxt "spike"
+msgid "Line {line} in [Device] has an invalid MAC address"
+msgstr "[Device] 中的第 {line} 行 MAC 地址无效"
+
+msgctxt "spike"
+msgid "Line {line} in [{section}] has an invalid format"
+msgstr "[{section}] 中的第 {line} 行格式无效"
 
 msgid "Listen address"
 msgstr "监听地址"
@@ -1495,6 +1527,10 @@ msgstr "当前没有状态切换持有操作锁。"
 msgid "No usable member"
 msgstr "没有可用成员"
 
+msgctxt "spike"
+msgid "No usable physical network is available"
+msgstr "没有可用的物理网络"
+
 msgid "None"
 msgstr "无"
 
@@ -1739,6 +1775,14 @@ msgctxt "spike"
 msgid "Policy group test completed"
 msgstr "策略组测试已完成"
 
+msgctxt "spike"
+msgid "Policy group {group} is invalid"
+msgstr "策略组 {group} 无效"
+
+msgctxt "spike"
+msgid "Policy group {group} references unavailable policy {member}"
+msgstr "策略组 {group} 引用了不可用的策略 {member}"
+
 msgid "Policy probe failed. Check the URL, policy selection and runtime, then retry."
 msgstr "策略探测失败，请检查 URL、所选策略与运行时后重试。"
 
@@ -1887,6 +1931,10 @@ msgstr "代理"
 
 msgid "Proxy authentication"
 msgstr "代理认证"
+
+msgctxt "spike"
+msgid "Proxy {proxy} is invalid"
+msgstr "代理 {proxy} 无效"
 
 msgid "Query"
 msgstr "查询"
@@ -2259,6 +2307,18 @@ msgctxt "spike"
 msgid "Rule matched"
 msgstr "规则已匹配"
 
+msgctxt "spike"
+msgid "Rule on line {line} references unavailable policy {policy}"
+msgstr "第 {line} 行的规则引用了不可用的策略 {policy}"
+
+msgctxt "spike"
+msgid "Rule on line {line} references unavailable rule script {script}"
+msgstr "第 {line} 行的规则引用了不可用的规则脚本 {script}"
+
+msgctxt "spike"
+msgid "Rule set expansion failed with {count} error(s)"
+msgstr "规则集展开失败，共 {count} 个错误"
+
 msgid "Rule source"
 msgstr "规则来源"
 
@@ -2466,6 +2526,14 @@ msgstr "已跳过"
 
 msgid "Smart"
 msgstr "智能"
+
+msgctxt "spike"
+msgid "Smart group {group} references unknown proxy {member}"
+msgstr "Smart 策略组 {group} 引用了未知的代理 {member}"
+
+msgctxt "spike"
+msgid "Smart group {member} cannot be a member of automatic testing group {group}"
+msgstr "Smart 策略组 {member} 不能作为自动测试组 {group} 的成员"
 
 msgctxt "spike"
 msgid "Source"
@@ -2685,6 +2753,10 @@ msgstr "TUN 名称"
 msgid "TUN · Fake IP"
 msgstr "TUN · 假 IP"
 
+msgctxt "spike"
+msgid "Tailscale without an exit node only reaches tailnet peers"
+msgstr "未设置出口节点的 Tailscale 只能访问 tailnet 内的设备"
+
 msgid "Target"
 msgstr "目标"
 
@@ -2719,11 +2791,47 @@ msgctxt "spike"
 msgid "The Profile changed. Reload it before retrying."
 msgstr "配置文件已变更，请重新加载后重试。"
 
+msgctxt "spike"
+msgid "The TLS handshake failed"
+msgstr "TLS 握手失败"
+
 msgid "The active Profile dependencies could not be inspected."
 msgstr "无法检查当前 Profile 的依赖文件。"
 
 msgid "The beta channel does not accept build metadata."
 msgstr "测试版渠道不接受构建元数据。"
+
+msgctxt "spike"
+msgid "The configuration contains {count} invalid declaration(s) or reference(s)"
+msgstr "配置包含 {count} 处无效的声明或引用"
+
+msgctxt "spike"
+msgid "The connection was refused"
+msgstr "连接被拒绝"
+
+msgctxt "spike"
+msgid "The connection was reset"
+msgstr "连接被重置"
+
+msgctxt "spike"
+msgid "The domain name could not be resolved"
+msgstr "无法解析域名"
+
+msgctxt "spike"
+msgid "The file included on line {line} is outside the profile directory"
+msgstr "第 {line} 行引用的文件在配置文件目录之外"
+
+msgctxt "spike"
+msgid "The file included on line {line} was not found"
+msgstr "第 {line} 行引用的文件不存在"
+
+msgctxt "spike"
+msgid "The include on line {line} creates a cycle"
+msgstr "第 {line} 行的引用形成了循环"
+
+msgctxt "spike"
+msgid "The include on line {line} is nested more than {max} levels deep"
+msgstr "第 {line} 行的引用嵌套超过 {max} 层"
 
 msgid "The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line."
 msgstr "键仅允许字母、数字、下划线和连字符，值必须保持单行。"
@@ -2738,11 +2846,27 @@ msgid "The operation response does not match this request."
 msgstr "操作响应与本次请求不匹配。"
 
 msgctxt "spike"
+msgid "The operation timed out"
+msgstr "操作超时"
+
+msgctxt "spike"
 msgid "The operation timed out. Check the network and retry."
 msgstr "操作超时，请检查网络后重试。"
 
+msgctxt "spike"
+msgid "The policy does not support UDP"
+msgstr "该策略不支持 UDP"
+
+msgctxt "spike"
+msgid "The profile exceeds {limit} bytes"
+msgstr "配置文件超过 {limit} 字节"
+
 msgid "The refresh task is no longer retained. Its result is unconfirmed."
 msgstr "更新任务已不再保留，其结果尚未确认。"
+
+msgctxt "spike"
+msgid "The remote file included on line {line} has not been downloaded"
+msgstr "第 {line} 行引用的远程文件尚未下载"
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"
@@ -2922,6 +3046,10 @@ msgid "Unknown"
 msgstr "未知"
 
 msgctxt "spike"
+msgid "Unknown key {key} in [{section}] on line {line}"
+msgstr "[{section}] 第 {line} 行包含未知的键 {key}"
+
+msgctxt "spike"
 msgid "Unmanaged"
 msgstr "未托管"
 
@@ -3034,6 +3162,10 @@ msgstr "警告 / 错误"
 msgid "Wi-Fi HTTP port"
 msgstr "Wi-Fi HTTP 端口"
 
+msgctxt "spike"
+msgid "WireGuard without dns-server only reaches its private network"
+msgstr "未设置 dns-server 的 WireGuard 只能访问其专用网络"
+
 msgid "Without warnings / errors"
 msgstr "无警告 / 错误"
 
@@ -3070,6 +3202,14 @@ msgstr "入站端口"
 msgid "include gateway checks"
 msgstr "包含网关检查"
 
+msgctxt "spike"
+msgid "include-other-group cycle: {cycle}"
+msgstr "include-other-group 存在循环：{cycle}"
+
+msgctxt "spike"
+msgid "include-other-group references undefined policy group {group}"
+msgstr "include-other-group 引用了未定义的策略组 {group}"
+
 msgid "live"
 msgstr "活动"
 
@@ -3082,11 +3222,19 @@ msgstr "消息、目标或字段"
 msgid "new-name.conf"
 msgstr "新名称.conf"
 
+msgctxt "spike"
+msgid "no remote policy or ruleset providers are configured"
+msgstr "未配置远程策略或规则集提供方"
+
 msgid "policy, group or chain"
 msgstr "策略、策略组或策略链"
 
 msgid "process name"
 msgstr "进程名"
+
+msgctxt "spike"
+msgid "provider not found"
+msgstr "未找到该提供方"
 
 msgid "source IP"
 msgstr "源 IP"
@@ -3100,11 +3248,35 @@ msgstr "源端口"
 msgid "underlying"
 msgstr "底层链路"
 
+msgctxt "spike"
+msgid "underlying-proxy cycle: {cycle}"
+msgstr "underlying-proxy 存在循环：{cycle}"
+
 msgid "unknown"
 msgstr "未知"
 
+msgctxt "spike"
+msgid "unknown external resource refresh task {id}"
+msgstr "未知的外部资源刷新任务 {id}"
+
 msgid "unknown rule"
 msgstr "未知规则"
+
+msgctxt "spike"
+msgid "{count} external resource(s) did not update"
+msgstr "有 {count} 个外部资源未能更新"
+
+msgctxt "spike"
+msgid "{count} policy-path resource(s) could not be loaded"
+msgstr "有 {count} 个策略路径资源无法加载"
+
+msgctxt "spike"
+msgid "{count} remote rule set(s) could not be loaded"
+msgstr "有 {count} 个远程规则集无法加载"
+
+msgctxt "spike"
+msgid "{count} remote rule set(s) have not been downloaded"
+msgstr "有 {count} 个远程规则集尚未下载"
 
 #, javascript-format
 #~ msgid "%d resources failed; active configuration unchanged."

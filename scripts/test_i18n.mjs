@@ -18,9 +18,44 @@ String.prototype.format ??= function (...args) {
   let index = 0;
   return this.replace(/%[sd]/g, () => String(args[index++]));
 };
-const helper = new Function('baseclass', 'rpc', readFileSync(new URL('tools/spike.js', resources), 'utf8'))(
-  { extend: value => value }, { declare: () => () => Promise.resolve({}) },
+const helperSource = readFileSync(new URL('tools/spike.js', resources), 'utf8');
+let rpcReply = {};
+const helper = new Function('baseclass', 'rpc', helperSource)(
+  { extend: value => value }, { declare: () => async () => JSON.parse(JSON.stringify(rpcReply)) },
 );
+const templates = [...helperSource.matchAll(/^\s*"([a-z_.]+)": \[(".*?"), \(\) => _\(/gm)];
+assert.equal(templates.length, 43);
+const placeholders = text => [...text.matchAll(/\{[a-z0-9_]+\}/g)].map(match => match[0]).sort();
+for (const [, code, english] of templates) {
+  const source = JSON.parse(english);
+  const chinese = translations['spike\x01' + source];
+  assert.ok(chinese && chinese !== source, code);
+  assert.deepEqual(placeholders(chinese), placeholders(source), code);
+}
+rpcReply = { ok: false, code: 'profile.group_member_unavailable',
+  args: { group: 'Mock Group', member: 'mock-node', extra: 'ignored' }, error: 'Mock English chain' };
+assert.equal(helper.errorText(await helper.groups()), '策略组 Mock Group 引用了不可用的策略 mock-node');
+assert.equal(helper.errorText({ ...rpcReply, args: { group: 'Mock Group' } }), rpcReply.error);
+assert.equal(helper.errorText({ ...rpcReply, code: 'mock.unknown' }), rpcReply.error);
+assert.equal(helper.errorText({ ok: false, error: '  Mock legacy error  ' }), '  Mock legacy error  ');
+language = 'en';
+assert.equal(helper.errorText(rpcReply), rpcReply.error);
+language = 'zh';
+for (const [code, args] of [
+  ['profile.proxy_invalid', { proxy: 'mock-node' }],
+  ['profile.group_invalid', { group: 'Mock Group' }],
+  ['profile.ruleset_load_failed', { count: '2' }],
+]) {
+  const source = JSON.parse(templates.find(row => row[1] === code)[2]);
+  assert.equal(helper.coreError(code, args, 'Mock cause'),
+    translations['spike\x01' + source].replace(/\{(\w+)\}/g, (_, key) => args[key]) + ' (Mock cause)');
+}
+assert.equal(helper.statusError({ udp_error: 'Mock UDP', udp_error_code: 'net.timeout' }, 'udp_error'), '操作超时');
+assert.equal(helper.statusError({ error: 'Mock legacy result' }), 'Mock legacy result');
+assert.ok(helper.isRejectPolicy('REJECT-DROP'));
+assert.ok(helper.isRejectPolicy('REJECT-NOVIDEO'));
+for (const name of ['reject', 'Reject-x', 'REJECT-X']) assert.equal(helper.isRejectPolicy(name), false);
+
 function E(tag, attrs, children) {
   if (children === undefined) { children = attrs; attrs = {}; }
   return { tag, attrs, children: Array.isArray(children) ? children : [children],

@@ -4,6 +4,12 @@
 'require tools.spike as spike';
 'require tools.spike_throughput as throughput';
 
+function throughputUnsupported(policy) {
+	const capability = policy?.test_capabilities;
+	if (capability?.throughput !== false) return '';
+	return spike.coreError(capability.unsupported_code, undefined, capability.unsupported_reason) || '';
+}
+
 function bytes(value) {
 	const units = ['B', 'KiB', 'MiB', 'GiB']; let amount = Math.max(0, Number(value) || 0), index = 0;
 	while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index++; }
@@ -28,7 +34,7 @@ function errorText(value) {
 }
 async function receipt(promise) {
 	const result = await promise;
-	if (result?.ok === false) throw Object.assign(new Error('Throughput request failed'), { status: result.http_status });
+	if (result?.ok === false) throw Object.assign(new Error('Throughput request failed'), { status: result.http_status, detail: spike.errorText(result) });
 	return { value: result, namespace: result?.event_namespace };
 }
 
@@ -40,8 +46,12 @@ return view.extend({
 		this.direction = E('select', { 'aria-label': _('Transfer direction') }, [
 			E('option', { value: 'download' }, _('Download')), E('option', { value: 'upload' }, _('Upload'))
 		]);
-		const names = [...new Set(['DIRECT', ...(data?.policies || []).filter(item => item.type.toLowerCase() !== 'reject').map(item => item.name)])];
-		this.policy = E('select', { 'aria-label': _('Throughput policy') }, names.map(name => E('option', { value: name }, name)));
+		const policies = (data?.policies || []).filter(item => !spike.isRejectPolicy(item.name));
+		const names = [...new Set(['DIRECT', ...policies.map(item => item.name)])];
+		this.policy = E('select', { 'aria-label': _('Throughput policy') }, names.map(name => {
+			const reason = throughputUnsupported(policies.find(item => item.name === name));
+			return E('option', { value: name, title: reason }, reason ? name + ' — ' + reason : name);
+		}));
 		this.startButton = E('button', { 'class': 'btn cbi-button-action', 'click': () => this.transfer.start(this.direction.value, this.policy.value) }, _('Start throughput test'));
 		this.cancelButton = E('button', { 'class': 'btn', 'click': () => this.transfer.cancel() }, _('Cancel throughput test'));
 		this.reloadButton = E('button', { 'class': 'btn', 'click': () => this.transfer.load() }, _('Reload recent tests'));
@@ -87,7 +97,7 @@ return view.extend({
 		this.reloadButton.disabled = transfer.reading || transfer.starting || transfer.cancelling;
 		const rows = [];
 		if (transfer.starting) rows.push(E('p', { 'role': 'status' }, transfer.cancelRequested ? _('Cancellation will be sent when the task starts.') : _('Starting throughput test…')));
-		if (transfer.error || transfer.uncertain) rows.push(E('p', { 'role': 'alert' }, errorText(transfer.error || 'Start result is unconfirmed. Check recent tasks before starting again.')));
+		if (transfer.error || transfer.uncertain) rows.push(E('p', { 'role': 'alert' }, transfer.detail || errorText(transfer.error || 'Start result is unconfirmed. Check recent tasks before starting again.')));
 		if (transfer.uncertain) rows.push(E('button', { 'class': 'btn', 'click': () => this.confirm(
 			_('Forget unconfirmed start'),
 			_('Forget the unconfirmed start? This does not cancel or confirm any Core task.'), () => transfer.dismissUnconfirmed()) }, _('Forget unconfirmed start')));
@@ -95,7 +105,7 @@ return view.extend({
 			const task = transfer.task;
 			rows.push(E('p', stateLabel(task.status) + ' · ' + stateLabel(task.direction) + ' · ' + spike.formatRate(task.bytes_per_second) + ' · ' + bytes(task.bytes) + ' / ' + bytes(task.byte_limit)),
 				E('p', task.policy), E('progress', { 'aria-label': _('Transferred bytes'), 'max': Math.max(1, task.byte_limit), 'value': Math.min(task.bytes, task.byte_limit) }));
-			if (task.status === 'failed') rows.push(E('p', { 'role': 'alert' }, _('Throughput test failed. Check the policy and configured Testing URL.')));
+			if (task.status === 'failed') rows.push(E('p', { 'role': 'alert' }, spike.statusError(task) || _('Throughput test failed. Check the policy and configured Testing URL.')));
 			if (task.cancel_requested && ['queued', 'running'].includes(task.status)) rows.push(E('p', { 'role': 'status' }, _('Cancellation requested')));
 			rows.push(E('button', { 'class': 'btn', 'disabled': transfer.polling || transfer.starting || transfer.cancelling, 'click': () => transfer.check() }, _('Check task status')),
 				E('button', { 'class': 'btn', 'disabled': transfer.starting || transfer.cancelling, 'click': () => this.confirm(

@@ -167,7 +167,7 @@ const connections = new Function(
   {
     decorate() {},
     formatBytes: String,
-    errorText: () => "",
+    statusError: (record, field = 'error') => record?.[field], errorText: () => "",
     connectionKill: async (id) => {
       killed = id;
       return {};

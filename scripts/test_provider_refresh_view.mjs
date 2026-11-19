@@ -115,7 +115,7 @@ const inventory = { providers: [
 const starts = [], forgotten = [];
 const core = {
   ...presentation,
-  pageHeader: () => element('header', {}), decorate() {}, errorText: () => '',
+  pageHeader: () => element('header', {}), decorate() {}, statusError: (record, field = 'error') => record?.[field], errorText: () => '',
   providers: async () => inventory,
   providerRefreshStart: async id => {
     starts.push(id);

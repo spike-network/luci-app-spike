@@ -192,7 +192,7 @@ const page = new Function(
   read("htdocs/luci-static/resources/view/spike/groups.js"),
 )(
   { extend: (value) => value },
-  { ...bridge, decorate() {}, errorText: (value) => value?.error || "" },
+  { ...bridge, decorate() {}, statusError: (record, field = 'error') => record?.[field], errorText: (value) => value?.error || "" },
   batchModule,
   E,
   (text) => text,

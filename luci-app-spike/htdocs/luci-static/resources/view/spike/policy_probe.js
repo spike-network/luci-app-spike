@@ -20,7 +20,7 @@ return view.extend({
 	render: function (data) {
 		this.generation = (this.generation || 0) + 1; this.busy = false; this.loading = false;
 		this.namespace = data?.event_namespace || '';
-		this.known = [...new Set(['DIRECT', ...(data?.policies || []).filter(item => item.type.toLowerCase() !== 'reject').map(item => item.name)])];
+		this.known = [...new Set(['DIRECT', ...(data?.policies || []).filter(item => !spike.isRejectPolicy(item.name)).map(item => item.name)])];
 		this.url = E('input', { 'type': 'url', 'placeholder': 'https://example.test/mock',
 			'aria-label': _('Probe URL'), 'keydown': event => { if (event.key === 'Enter') { event.preventDefault(); void this.runProbe(); } } });
 		this.policies = E('select', { 'multiple': true, 'size': 6, 'aria-label': _('Policies') }, this.known.map(name => E('option', { value: name }, name)));
@@ -46,7 +46,7 @@ return view.extend({
 			if (generation !== this.generation || !this.root.isConnected) return;
 			if (!result.event_namespace || result.ok === false || !Array.isArray(result.policies)) throw new Error();
 			this.namespace = result.event_namespace;
-			this.known = [...new Set(['DIRECT', ...result.policies.filter(item => item.type.toLowerCase() !== 'reject').map(item => item.name)])];
+			this.known = [...new Set(['DIRECT', ...result.policies.filter(item => !spike.isRejectPolicy(item.name)).map(item => item.name)])];
 			const selected = new Set(Array.from(this.policies.selectedOptions, option => option.value));
 			this.policies.replaceChildren(...this.known.map(name => E('option', { value: name, selected: selected.has(name) }, name)));
 			this.results.replaceChildren(); this.error.textContent = '';
@@ -69,18 +69,20 @@ return view.extend({
 		try {
 			const result = await spike.policyProbe(body.policy_names, body.url, namespace);
 			if (generation !== this.generation || !this.root.isConnected) return;
-			if (result.event_namespace !== namespace || !Array.isArray(result.results) || result.error || result.http_status >= 400) throw new Error();
+			if (result.event_namespace !== namespace || !Array.isArray(result.results) || result.error || result.http_status >= 400)
+				throw new Error(result.event_namespace === namespace && result.code ? spike.errorText(result) || '' : '');
 			this.results.replaceChildren(E('table', { 'class': 'table' }, [
 				E('thead', E('tr', [_('Policy'), _('Status'), _('Latency')].map(label => E('th', label)))),
 				E('tbody', body.policy_names.map(name => {
 					const value = result.results.find(row => row.policy === name);
-					return E('tr', [ E('td', name), E('td', !value ? _('No result') : value.ok ? _('OK', 'spike') : _('Failed')),
+					return E('tr', [ E('td', name), E('td', !value ? _('No result') : value.ok ? _('OK', 'spike') :
+							[_('Failed'), value.error_code && spike.statusError(value)].filter(Boolean).join(' · ')),
 						E('td', value?.ok && Number.isFinite(value.latency_ms) ? value.latency_ms + ' ms' : '—') ]);
 				}))
 			]));
-		} catch {
+		} catch (error) {
 			if (generation !== this.generation || !this.root.isConnected) return;
-			this.results.replaceChildren(); this.error.textContent = _('Policy probe failed. Check the URL, policy selection and runtime, then retry.');
+			this.results.replaceChildren(); this.error.textContent = error.message || _('Policy probe failed. Check the URL, policy selection and runtime, then retry.');
 		} finally {
 			if (generation === this.generation) {
 				this.busy = false; this.start.disabled = !this.namespace; this.reload.disabled = this.url.disabled = this.policies.disabled = false;
