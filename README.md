@@ -327,7 +327,7 @@ proc 路径 fixture。这不替代原生 OpenWrt 进程/锁工具和客户端实
 Rust worker 测试在隔离目录中注入缺失输入、非普通文件和发布锁故障，检查旧快照、
 回滚结果与 worker 清理。测试也覆盖读取期间换代、损坏归档和旧格式。
 OpenWrt 上的 rpcd/procd、掉电恢复和网关转发仍需实机验收。
-`sh scripts/test-config-commit.sh` 覆盖无变更、停止、启动、重启和热重载路径的
+`python3 scripts/test_configuration_recovery.py` 调用 Rust worker，覆盖无变更、停止、启动、重启和热重载路径的
 快照与终态写入故障，以及原子提交后、保存函数返回前的终止信号。
 提交前的可捕获信号尝试恢复旧运行配置；提交后只补记状态，不重复应用配置。
 start/stop 写入 UCI 失败会撤销本次暂存的 enabled 修改，撤销失败明确报告。
