@@ -150,6 +150,8 @@ os.execv(os.environ['CURL_BINARY'], [os.environ['CURL_BINARY'], *sys.argv[1:]])
         return subprocess.run(args, env={**self.env, **environment}, capture_output=True, text=True, timeout=8)
 
     def hold_response(self, path):
+        release = self.root / "release-response"
+        self.addCleanup(release.touch)
         curl = self.bin / "curl"
         curl.write_text('''#!/usr/bin/env python3
 import os, pathlib, subprocess, sys, time
@@ -157,7 +159,10 @@ result = subprocess.run([os.environ['CURL_BINARY'], *sys.argv[1:]],
     stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(3,))
 if result.returncode == 0 and any(arg.endswith(os.environ['HELD_PATH']) for arg in sys.argv[1:]):
     pathlib.Path(os.environ['RESPONSE_HELD']).touch()
+    deadline = time.monotonic() + 15
     while not pathlib.Path(os.environ['RELEASE_RESPONSE']).exists():
+        if time.monotonic() >= deadline:
+            sys.exit(124)
         time.sleep(0.02)
 sys.stdout.buffer.write(result.stdout)
 sys.stderr.buffer.write(result.stderr)
@@ -165,131 +170,137 @@ sys.exit(result.returncode)
 ''')
         self.env.update(
             HELD_PATH=path, RESPONSE_HELD=str(self.root / "response-held"),
-            RELEASE_RESPONSE=str(self.root / "release-response"),
+            RELEASE_RESPONSE=str(release),
         )
 
-    def await_response(self, process):
+    def await_response(self, operation):
         deadline = time.monotonic() + 10
         while not (self.root / "response-held").exists():
-            self.assertIsNone(process.poll(), f"operation exited with {process.returncode}")
+            state = self.apply_command("status", operation)
+            self.assertEqual(state["result"], "running", state)
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.02)
 
+    def apply_command(self, *arguments):
+        result = subprocess.run([os.environ["SPIKE_APPLY_TEST_BIN"], *arguments], env=self.apply_env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def finish_operation(self, operation):
+        deadline = time.monotonic() + 10
+        while True:
+            state = self.apply_command("status", operation)
+            if state["result"] != "running" and not (self.root / "apply-run/lock").exists():
+                return state
+            self.assertLess(time.monotonic(), deadline, state)
+            time.sleep(0.02)
+
     def start_reload_operation(self):
-        source = (ROOT / "spike/files/spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
-        (self.root / "apply-functions.sh").write_text(source)
-        init = self.bin / "init"
-        init.write_text("#!/bin/sh\nexit 0\n")
-        init.chmod(0o755)
-        (self.root / "desired-uci").write_text("fixture\n")
-        process = subprocess.Popen(["sh", "-c", '''
-. "$FIXTURE/apply-functions.sh"
-operation_dir="$FIXTURE/operation"
-mkdir "$operation_dir"
-ACTIVE_UCI="$SPIKE_CONFIG"
-profile_recovery_owned() { return 1; }
-is_running() { return 0; }
-uci() {
-    case "${3:-}" in
-        spike.main.enabled|/proc/self/fd/3.main.enabled|/dev/fd/3.main.enabled) echo 1 ;;
-        *) return 1 ;;
-    esac
-}
-profile_source_fingerprint() { echo source-fixture; }
-validate_candidate() { printf 'fixture\\n' > "$1"; }
-startup_fingerprint() { echo startup-fixture; }
-choose_action() { echo reload; }
-activate_candidate() { echo activated >> "$FIXTURE/steps"; }
-record_active_state() { echo committed >> "$FIXTURE/steps"; }
-finish_active_operation() { echo succeeded >> "$FIXTURE/steps"; }
-restore_active_files() { echo restored >> "$FIXTURE/steps"; }
-restore_profile_target() { :; }
-write_state() { printf '%s:%s\\n' "$1" "$2" >> "$FIXTURE/steps"; }
-run_operation reload
-'''], env={
+        etc = self.root / "etc"
+        (etc / "profiles").mkdir(parents=True)
+        self.effective = etc / "effective.conf"
+        self.effective.write_text("[Rule]\nFINAL,DIRECT\n")
+        self.desired = "[Rule]\nDOMAIN,example.test,REJECT\nFINAL,DIRECT\n"
+        (etc / "profiles/example.conf").write_text(self.desired)
+        config = self.root / "desired-uci"
+        config.write_text("0\n")
+        self.apply_env = {
             **self.env, "FIXTURE": str(self.root), "SPIKE_RUNTIME": str(self.runtime),
-            "SPIKE_API": str(ROOT / "spike/files/spike-api"), "SPIKE_INIT": str(init),
-            "SPIKE_CONFIG": str(self.root / "desired-uci"), "SPIKE_ETC": str(self.root),
-        }, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
-
-        def cleanup():
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.communicate(timeout=5)
-
-        self.addCleanup(cleanup)
+            "SPIKE_API": str(ROOT / "spike/files/spike-api"),
+            "SPIKE_INIT": str(self.bin / "init"), "SPIKE_CTL": str(self.bin / "ctl"),
+            "SPIKE_CONFIG": str(config), "SPIKE_ETC": str(etc),
+            "SPIKE_BINARY": str(self.bin / "mock-core"), "SPIKE_PROC": str(self.root / "proc"),
+            "SPIKE_STATE_ROOT": str(self.root / "state-root"),
+            "SPIKE_STATE": str(self.root / "control"), "SPIKE_RUN": str(self.root / "apply-run"),
+        }
+        self.apply_env.pop("SPIKE_APPLY_LEASE_FD", None)
+        for name, commands in {
+            "init": '''case "$1" in
+                render_candidate) cp "$SPIKE_ETC/profiles/example.conf" "$2" ;;
+                sync_subscriptions) : ;;
+                *) exit 1 ;;
+            esac''',
+            "ctl": 'printf \'{"ok":true}\\n\'',
+            "uci": '''case "$3" in
+                *.main.enabled) cat "${3%.main.enabled}" ;;
+                *) exit 1 ;;
+            esac''',
+            "pidof": 'test -f "$FIXTURE/running" && echo 42424',
+        }.items():
+            helper = self.bin / name
+            helper.write_text("#!/bin/sh\nset -eu\n" + commands + "\n")
+            helper.chmod(0o755)
+        baseline = self.apply_command("submit", "apply")["operation_id"]
+        self.assertEqual(self.finish_operation(baseline)["result"], "succeeded")
+        self.snapshot = self.root / "control/active.snapshot"
+        self.original_snapshot = self.snapshot.read_bytes()
+        config.write_text("1\n")
+        (self.root / "running").touch()
+        return self.apply_command("submit", "reload")["operation_id"]
         return process
 
     def test_reload_transaction_cannot_retarget_a_new_process_after_preview(self):
         server = self.start_server()
         self.hold_response("/spike/reload/preview")
-        process = self.start_reload_operation()
-        self.await_response(process)
+        operation = self.start_reload_operation()
+        self.await_response(operation)
         self.write_client(event_namespace="process-two")
         server.namespace = "process-two"
         (self.root / "release-response").touch()
-        _, error = process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0, error)
+        self.assertEqual(self.finish_operation(operation)["phase"], "rollback_failed")
         self.assertEqual([request[1] for request in server.requests], ["/spike/reload/preview"])
-        self.assertNotIn("committed", (self.root / "steps").read_text())
-        self.assertIn("rollback_failed", (self.root / "steps").read_text())
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
 
     def test_reload_transaction_still_applies_to_its_original_process(self):
         server = self.start_server()
-        process = self.start_reload_operation()
-        _, error = process.communicate(timeout=10)
-        self.assertEqual(process.returncode, 0, error)
+        operation = self.start_reload_operation()
+        self.assertEqual(self.finish_operation(operation)["result"], "succeeded")
         self.assertEqual([request[1] for request in server.requests], ["/spike/reload/preview", "/spike/reload"])
-        self.assertIn("committed", (self.root / "steps").read_text())
+        self.assertNotEqual(self.snapshot.read_bytes(), self.original_snapshot)
+        self.assertEqual(self.effective.read_text(), self.desired)
 
     def test_reload_transaction_does_not_commit_a_late_reload_response(self):
         server = self.start_server()
         self.hold_response("/spike/reload")
-        process = self.start_reload_operation()
-        self.await_response(process)
+        operation = self.start_reload_operation()
+        self.await_response(operation)
         self.write_client(event_namespace="process-two")
         server.namespace = "process-two"
         (self.root / "release-response").touch()
-        process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0)
-        self.assertNotIn("committed", (self.root / "steps").read_text())
-        self.assertIn("rollback_failed", (self.root / "steps").read_text())
+        self.assertEqual(self.finish_operation(operation)["phase"], "rollback_failed")
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
         self.assertEqual([request[1] for request in server.requests], ["/spike/reload/preview", "/spike/reload"])
 
     def test_stopping_after_preview_prevents_reload_and_commit(self):
         server = self.start_server()
         self.hold_response("/spike/reload/preview")
-        process = self.start_reload_operation()
-        self.await_response(process)
+        operation = self.start_reload_operation()
+        self.await_response(operation)
         (self.runtime / "service-stopping").touch()
         (self.root / "release-response").touch()
-        process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(self.finish_operation(operation)["result"], "failed")
         self.assertEqual([request[1] for request in server.requests], ["/spike/reload/preview"])
-        self.assertNotIn("committed", (self.root / "steps").read_text())
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
 
     def test_unavailable_initial_connection_cannot_activate_candidate(self):
         server = self.start_server()
         self.client_file.unlink()
-        process = self.start_reload_operation()
-        process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0)
+        operation = self.start_reload_operation()
+        result = self.finish_operation(operation)
+        self.assertEqual(result["result"], "failed")
+        self.assertEqual(result["action_taken"], "none")
         self.assertEqual(server.requests, [])
-        steps = (self.root / "steps").read_text()
-        self.assertNotIn("activated", steps)
-        self.assertNotIn("committed", steps)
+        self.assertEqual(self.effective.read_text(), "[Rule]\nFINAL,DIRECT\n")
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
 
     def test_compensating_reload_preserves_the_original_runtime_identity(self):
         server = self.start_server()
         server.fail_reload_once = True
-        process = self.start_reload_operation()
-        process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0)
-        steps = (self.root / "steps").read_text()
-        self.assertIn("restored\nrolled_back:failed", steps)
-        self.assertNotIn("committed", steps)
+        operation = self.start_reload_operation()
+        self.assertEqual(self.finish_operation(operation)["phase"], "rolled_back")
+        self.assertEqual(self.effective.read_text(), "[Rule]\nFINAL,DIRECT\n")
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
         self.assertEqual([request[1] for request in server.requests], ["/spike/reload/preview", "/spike/reload", "/spike/reload"])
         self.assertTrue(all(request[2]["Spike-Control-Runtime-Namespace"] == "process-one" for request in server.requests))
 
@@ -302,17 +313,16 @@ run_operation reload
     def check_actual_core_late_response(self, path):
         first, _, _ = self.start_core()
         self.hold_response(path)
-        process = self.start_reload_operation()
-        self.await_response(process)
+        operation = self.start_reload_operation()
+        self.await_response(operation)
         first.terminate()
         first.communicate(timeout=10)
         self.start_core()
         (self.root / "release-response").touch()
-        _, error = process.communicate(timeout=10)
-        self.assertNotEqual(process.returncode, 0, error)
+        self.assertEqual(self.finish_operation(operation)["result"], "failed")
         result = self.api()
         self.assertEqual(json.loads(result.stdout)["revision"], 1)
-        self.assertNotIn("committed", (self.root / "steps").read_text())
+        self.assertEqual(self.snapshot.read_bytes(), self.original_snapshot)
 
     def test_actual_curl_preserves_body_auth_and_namespace_without_argv_credentials(self):
         server = self.start_server()
