@@ -915,9 +915,9 @@ const methods = {
 	core_status: {
 		call: function () {
 			const installed = run(SPIKE_BIN + ' --version');
-			const rollback_path = '/var/lib/spike/control/core/spike.rollback';
+			const rollback_path = '/etc/spike/core/spike.rollback';
 			const rollback = stat(rollback_path) ? run(rollback_path + ' --version') : null;
-			const recovery_path = '/var/lib/spike/control/core/recovery';
+			const recovery_path = '/etc/spike/core/recovery';
 			const recovery_pending = path_exists(recovery_path);
 			const machine = run('uname -m');
 			const uci = cursor();

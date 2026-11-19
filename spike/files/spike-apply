@@ -12,6 +12,9 @@ SPIKE_RUNTIME="${SPIKE_RUNTIME:-/run/spike}"
 SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
 SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
 SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
+# The Core journal and rollback copy describe the binary on persistent storage,
+# so they must survive a reboot. The rest of the control state lives in memory.
+SPIKE_CORE_STATE="${SPIKE_CORE_STATE:-$SPIKE_ETC/core}"
 SPIKE_RUN="${SPIKE_RUN:-/run/spike/apply}"
 SPIKE_PROC="${SPIKE_PROC:-/proc}"
 CLIENT_POLICY_LOCK_DIRECTORY=""
@@ -27,7 +30,7 @@ ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
 ACTIVE_SOURCE_FINGERPRINT="$SPIKE_STATE/active.source.fingerprint"
 EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
 GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready}"
-CORE_STATE="$SPIKE_STATE/core"
+CORE_STATE="$SPIKE_CORE_STATE"
 CORE_ROLLBACK="$CORE_STATE/spike.rollback"
 CORE_RECOVERY="$CORE_STATE/recovery"
 PROFILE_RECOVERY="$SPIKE_STATE/profile-recovery"
@@ -2648,6 +2651,8 @@ core_finish_operation() {
 	operation_finished=1
 	core_stopped=0
 	core_replaced=0
+	# Make the binary and rollback copy durable before the journal disappears.
+	sync || true
 	if core_cleanup_staging; then rm -rf "$CORE_RECOVERY" || true; fi
 	core_cleanup_download || true
 }
@@ -2736,7 +2741,9 @@ core_activate_candidate() {
 		}
 	fi
 	if [ -n "$core_previous" ] && [ -f "$core_previous" ]; then
-		if ! cp "$core_previous" "$CORE_ROLLBACK.tmp.$$" \
+		rm -f "$CORE_ROLLBACK.tmp.$$" || true
+		# A hard link shares the journal copy instead of writing the binary again.
+		if ! { ln "$core_previous" "$CORE_ROLLBACK.tmp.$$" 2>/dev/null || cp "$core_previous" "$CORE_ROLLBACK.tmp.$$"; } \
 			|| ! chmod 0700 "$CORE_ROLLBACK.tmp.$$" \
 			|| ! mv "$CORE_ROLLBACK.tmp.$$" "$CORE_ROLLBACK"; then
 			core_fail_after_stop "Recording the rollback Core failed"

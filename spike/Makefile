@@ -130,6 +130,18 @@ define Package/spike/postinst
 		cp /etc/config/spike /var/lib/spike/control/active.uci
 		chmod 0600 /var/lib/spike/control/active.uci
 	fi
+	# Older releases kept the Core journal and rollback copy in memory.
+	legacy=/var/lib/spike/control/core
+	if [ -d "$$legacy" ] && [ ! -L "$$legacy" ]; then
+		mkdir -p /etc/spike/core && chmod 0700 /etc/spike/core
+		for entry in recovery spike.rollback; do
+			if [ -e "$$legacy/$$entry" ] && [ ! -e "/etc/spike/core/$$entry" ]; then
+				cp -a "$$legacy/$$entry" "/etc/spike/core/.$$entry.next" \
+					&& mv "/etc/spike/core/.$$entry.next" "/etc/spike/core/$$entry" \
+					&& rm -rf "$$legacy/$$entry"
+			fi
+		done
+	fi
 	/etc/init.d/spike enabled || /etc/init.d/spike enable
 }
 exit 0

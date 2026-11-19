@@ -22,8 +22,8 @@ sed '/^case "${1:-}" in/,$d' "$APPLY" > "$TMP/functions.sh"
 . "$TMP/functions.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 reset_fixture() {
-	rm -rf "$SPIKE_STATE" "$SPIKE_RUN" "${TMP:?}/bin"
-	mkdir -p "$CORE_STATE" "$OPERATIONS_DIR/1000" "$LOCK_DIR" "$TMP/bin" "$SPIKE_ETC"
+	rm -rf "$SPIKE_STATE" "$SPIKE_RUN" "${TMP:?}/bin" "$CORE_STATE"
+	mkdir -p "$SPIKE_STATE" "$CORE_STATE" "$OPERATIONS_DIR/1000" "$LOCK_DIR" "$TMP/bin" "$SPIKE_ETC"
 	operation_id=1000
 	operation_dir="$OPERATIONS_DIR/$operation_id"
 	operation_action=core-install

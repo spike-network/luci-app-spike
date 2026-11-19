@@ -15,6 +15,8 @@ sed '/^case "${1:-}" in/,$d' "$ROOT/spike/files/spike-apply" > "$TMP/functions.s
 . "$TMP/functions.sh"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# The journal describes the installed binary, so it must outlive the in-memory state.
+[ "$CORE_STATE" = "$SPIKE_ETC/core" ] || fail "Core state is not kept with persistent configuration: $CORE_STATE"
 fault() {
 	case " ${FAULTS:-} " in
 	*" $1 "*) command printf '%s\n' "$1" >> "$TMP/hits"; return 1 ;;
@@ -45,6 +47,12 @@ cp() {
 	"$CORE_ROLLBACK.tmp."*) fault rollback-copy || return 1 ;;
 	esac
 	command cp "$@"
+}
+ln() {
+	case "$2" in
+	"$CORE_ROLLBACK.tmp."*) fault rollback-copy || return 1 ;;
+	esac
+	command ln "$@"
 }
 chmod() {
 	case "$2" in
@@ -96,8 +104,8 @@ core_download_candidate() {
 
 reset_fixture() {
 	FAULTS=""
-	command rm -rf "$SPIKE_STATE" "$SPIKE_RUN" "$TMP/bin"
-	mkdir -p "$CORE_STATE" "$OPERATIONS_DIR" "$TMP/bin" "$SPIKE_ETC"
+	command rm -rf "$SPIKE_STATE" "$SPIKE_RUN" "$TMP/bin" "$CORE_STATE"
+	mkdir -p "$SPIKE_STATE" "$CORE_STATE" "$OPERATIONS_DIR" "$TMP/bin" "$SPIKE_ETC"
 	operation_id=1000
 	operation_dir="$OPERATIONS_DIR/$operation_id"
 	mkdir "$operation_dir"

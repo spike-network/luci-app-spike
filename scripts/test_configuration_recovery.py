@@ -319,7 +319,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 elif conflict == "profile":
                     (self.root / "state/profile-recovery").mkdir()
                 else:
-                    (self.root / "state/core/recovery").mkdir(parents=True)
+                    (self.root / "etc/core/recovery").mkdir(parents=True)
                 actions = (self.root / "actions").read_bytes()
                 result = self.recover()
                 self.assertNotEqual(result.returncode, 0, result.stderr)
