@@ -450,7 +450,9 @@ defer_to_core_recovery() {
 	local journal="$SPIKE_ETC/core/recovery" output status=0
 	[ -z "${SPIKE_CORE_TRANSITION:-}" ] || return 1
 	[ -e "$journal" ] || [ -L "$journal" ] || return 1
-	output="$(SPIKE_CORE_RECOVERY_START=1 "$SPIKE_APPLY" submit core-rollback 2>&1)" || status=$?
+	# rc.common holds the procd service lock on fd 1000 while starting; the
+	# background recovery worker must not inherit it.
+	output="$(SPIKE_CORE_RECOVERY_START=1 "$SPIKE_APPLY" submit core-rollback 2>&1 1000>&-)" || status=$?
 	case "$status" in
 	0) log "interrupted Core transition found; recovering the previous Core before starting" ;;
 	3) log "interrupted Core transition is owned by an active operation; not starting" ;;
