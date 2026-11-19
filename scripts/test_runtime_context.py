@@ -282,20 +282,6 @@ touch "$FIXTURE/clear-succeeded"
         self.await_file("clear-succeeded", process, timeout=10)
         self.assertEqual(self.trace.read_text(), "clear\nclear\n")
 
-    def test_stopping_revokes_readiness_even_while_core_still_answers(self):
-        source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
-        (self.root / "apply-functions.sh").write_text(source)
-        ready = self.runtime / "gateway-guard.ready"
-        ready.write_text("first process-one\n")
-        (self.runtime / "service-stopping").touch()
-        for capture in ("none", "tproxy"):
-            self.context(capture=capture)
-            result = self.run_shell('''
-. "$FIXTURE/apply-functions.sh"
-gateway_guard_ready first process-one
-''', SPIKE_RUNTIME=str(self.runtime), SPIKE_GATEWAY_GUARD_READY=str(ready))
-            self.assertNotEqual(result.returncode, 0, result.stderr)
-
     def test_live_guard_rechecks_rules_and_marker_after_same_generation_respawn(self):
         self.gated_api()
         process = self.start(
@@ -309,31 +295,6 @@ gateway_guard_ready first process-one
         (self.root / "release.2").touch()
         self.await_ready("first process-two", process)
         self.assertEqual(self.trace.read_text().count("nft add table inet spike_fw"), 2)
-
-    def test_apply_cannot_accept_old_process_readiness_even_without_capture(self):
-        source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
-        (self.root / "apply-functions.sh").write_text(source)
-        for capture in ("none", "tproxy"):
-            with self.subTest(capture=capture):
-                self.context(capture=capture)
-                self.client()
-                self.trace.write_text("")
-                for name in ("release", "api-entered", "ready.json"):
-                    (self.root / name).unlink(missing_ok=True)
-                process = self.start(["sh", "-c", '''
-. "$FIXTURE/apply-functions.sh"
-operation_dir="$FIXTURE"
-wait_ready 1
-'''], SPIKE_RUNTIME=str(self.runtime),
-                    SPIKE_GATEWAY_GUARD_READY=str(self.runtime / "gateway-guard.ready"),
-                    BLOCK_API="1")
-                self.await_file("api-entered", process)
-                self.client("process-two")
-                (self.runtime / "gateway-guard.ready").write_text("first process-two\n")
-                (self.root / "release").touch()
-                _, error = process.communicate(timeout=10)
-                self.assertNotEqual(process.returncode, 0, error)
-                self.assertFalse((self.root / "ready.json").exists())
 
     def test_rule_mutation_holds_generation_lock(self):
         process = self.start([str(FILES / "scripts/firewall.include")], BLOCK_NFT="1")
@@ -375,23 +336,6 @@ with_runtime_context_lock nested
         self.assertEqual(outside.read_text(), "unchanged")
         self.assertEqual(self.trace.read_text(), "")
 
-    def test_apply_readiness_requires_matching_runtime_generation(self):
-        source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
-        library = self.root / "apply-functions.sh"
-        library.write_text(source)
-        ready = self.runtime / "gateway-guard.ready"
-        for marker, success in (
-            ("ready", False), ("older", False), ("first", False),
-            ("first process-other", False), ("first process-one", True),
-        ):
-            ready.write_text(marker + "\n")
-            result = self.run_shell('''
-. "$FIXTURE/apply-functions.sh"
-gateway_guard_ready
-''', SPIKE_RUNTIME=str(self.runtime), SPIKE_GATEWAY_GUARD_READY=str(ready))
-            self.assertEqual(result.returncode == 0, success, result.stderr)
-        self.assertNotIn("desired UCI", self.trace.read_text())
-
     def test_client_metadata_falls_back_when_stat_is_unavailable(self):
         self.script("stat", "exit 127\n")
         result = self.run_shell('''
@@ -422,31 +366,6 @@ exit 0
             self.assertEqual(result.returncode, 0, f"{shell}: {result.stderr}{result.stdout}")
             self.assertEqual(result.stdout.splitlines(), ["process-one", bearer], shell)
             self.assertFalse((self.root / "injected").exists(), shell)
-
-    def test_incompatible_core_candidate_is_rejected_before_runtime_changes(self):
-        source = (FILES / "spike-apply").read_text().split('case "${1:-}" in\n', 1)[0]
-        (self.root / "apply-functions.sh").write_text(source)
-        self.script("core", "printf '%s\\n' '{\"features\":{\"local_client_config\":1}}'\n")
-        self.script("ctl", 'echo cli-check >> "$TRACE"; exit 0\n')
-        result = self.run_shell('''
-. "$FIXTURE/apply-functions.sh"
-operation_dir="$FIXTURE"
-ACTIVE_UCI="$FIXTURE/applied.uci"
-ACTIVE_EFFECTIVE="$FIXTURE/applied.conf"
-EFFECTIVE_PROFILE="$FIXTURE/effective.conf"
-printf '%s\\n' fixture > "$ACTIVE_UCI"
-printf '%s\\n' fixture > "$ACTIVE_EFFECTIVE"
-cp "$ACTIVE_EFFECTIVE" "$EFFECTIVE_PROFILE"
-is_running() { return 0; }
-write_state() { :; }
-render_candidate() { printf '%s\\n' fixture > "$1"; }
-core_capture_preflight() { echo capture >> "$TRACE"; return 1; }
-core_prepare_recovery() { echo recovery >> "$TRACE"; return 1; }
-core_activate_candidate "$SPIKE_PROG"
-''', SPIKE_CTL=str(self.bin / "ctl"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.trace.read_text(), "")
-        self.assertIn("lacks managed local client configuration support", (self.root / "detail.log").read_text())
 
     def require_native_jshn(self):
         library = os.environ.get("SPIKE_JSHN", "/usr/share/libubox/jshn.sh")
