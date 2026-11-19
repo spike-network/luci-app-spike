@@ -75,7 +75,7 @@ printf '%s\n' "$STARTUP_CONFIG_SOURCE" > "$TEST_ROOT/source"
 '''
         return subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=20,
                               env=dict(os.environ, TEST_ROOT=str(self.root), TEST_INIT=INIT,
-                                       TEST_UCI=UCI, SPIKE_APPLY=str(ROOT / "spike/files/spike-apply"),
+                                       TEST_UCI=UCI, SPIKE_APPLY=os.environ["SPIKE_APPLY_TEST_BIN"],
                                        SPIKE_STARTUP_CONFIG=mode, **inputs))
 
     def assert_applied(self):

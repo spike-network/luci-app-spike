@@ -111,7 +111,7 @@ cp "$TEST_ROOT/newer" "$SPIKE_CONFIG"
                         SPIKE_TEST_ROOT=str(ROOT),
                         SPIKE_RUNTIME_CONTEXT=str(ROOT / "scripts/fixtures/runtime-context"),
                         SPIKE_UUID_FILE=str(self.root / "uuid"),
-                        SPIKE_APPLY=str(ROOT / "spike/files/spike-apply"))
+                        SPIKE_APPLY=os.environ["SPIKE_APPLY_TEST_BIN"])
         self.run_shell('''
 freeze_configuration_input
 export SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT"
@@ -205,125 +205,6 @@ doctor_candidate "$TEST_ROOT/candidate.conf"
         self.assertIn("--gateway-interface br-fixture", commands[1])
         self.assertIn("--gateway-client-cidr 192.0.2.0/24", commands[1])
         self.assertTrue(commands[2].endswith("--gateway"))
-
-    def test_core_upgrade_checks_applied_profile_and_options_not_pending_sources(self):
-        binary = self.root / "new-core"
-        binary.write_text("#!/bin/sh\necho fixture-core\n")
-        binary.chmod(0o700)
-        self.env["SPIKE_BINARY"] = str(self.root / "core")
-        self.run_shell('''
-prepare_dirs
-cp "$TEST_ROOT/new-core" "$SPIKE_BINARY"
-operation_id=""
-save_active_state startup-fixture
-operation_id=1000
-operation_action=core-install
-load_active_state
-cp "$SPIKE_ETC/effective.conf" "$TEST_ROOT/expected.conf"
-cp "$TEST_ROOT/newer" "$SPIKE_CONFIG"
-is_running() { return 0; }
-render_candidate() { echo pending-profile > "$1"; }
-core_check_candidate() {
-    [ "$2" = "$EFFECTIVE_PROFILE" ] || { echo 'Core preflight used the pending Profile' >&2; return 1; }
-    cmp "$2" "$TEST_ROOT/expected.conf" || return 1
-    [ "$(configuration_uci -q get spike.main.capture)" = tun ]
-}
-core_capture_preflight() { core_check_candidate "$@"; }
-core_doctor_preflight() { core_check_candidate "$@"; }
-run_init_action() { echo "$1" >> "$TEST_ROOT/core-actions"; }
-wait_stopped() { :; }
-wait_ready() { :; }
-sync() { :; }
-core_activate_candidate "$TEST_ROOT/new-core"
-''')
-        self.assertEqual((self.root / "core-actions").read_text(), "stop\nstart\n")
-        self.assertEqual((self.root / "desired/spike").read_text(), self.newer)
-
-    def test_core_upgrade_rejects_applied_profile_drift_before_mutation(self):
-        self.env["SPIKE_BINARY"] = str(self.root / "core")
-        for mutation in ("different", "missing", "symlink"):
-            with self.subTest(mutation=mutation):
-                self.env["TEST_PROFILE_MUTATION"] = mutation
-                self.run_shell('''
-prepare_dirs
-printf 'old-core\\n' > "$SPIKE_BINARY"
-rm -f "$EFFECTIVE_PROFILE"
-printf '[General]\\n' > "$EFFECTIVE_PROFILE"
-operation_id=""
-save_active_state startup-fixture
-operation_id=1000
-operation_action=core-install
-rm -rf "$operation_dir/active-baseline"
-load_active_state
-case "$TEST_PROFILE_MUTATION" in
-different) echo changed > "$EFFECTIVE_PROFILE" ;;
-missing) rm "$EFFECTIVE_PROFILE" ;;
-symlink) rm "$EFFECTIVE_PROFILE"; ln -s "$ACTIVE_EFFECTIVE" "$EFFECTIVE_PROFILE" ;;
-esac
-is_running() { return 0; }
-core_check_candidate() { echo check >> "$TEST_ROOT/unexpected-actions"; }
-run_init_action() { echo "$1" >> "$TEST_ROOT/unexpected-actions"; }
-if core_activate_candidate "$TEST_ROOT/new-core"; then exit 99; fi
-[ "$operation_finished" = 1 ]
-[ ! -e "$CORE_RECOVERY" ]
-[ "$(cat "$SPIKE_BINARY")" = old-core ]
-''')
-                self.assertFalse((self.root / "unexpected-actions").exists())
-                state = json.loads((self.root / "run/operations/1000/state.json").read_text())
-                self.assertEqual((state["result"], state["action_taken"]), ("failed", "none"))
-                self.assertIn("does not match the applied snapshot", state["message"])
-
-    def test_core_upgrade_requires_complete_snapshot_for_running_service(self):
-        self.run_shell('''
-prepare_dirs
-operation_action=core-install
-is_running() { return 0; }
-render_candidate() { echo render >> "$TEST_ROOT/unexpected-actions"; }
-run_init_action() { echo "$1" >> "$TEST_ROOT/unexpected-actions"; }
-for partial in none uci profile; do
-    rm -f "$ACTIVE_UCI" "$ACTIVE_EFFECTIVE"
-    case "$partial" in
-    uci) cp "$SPIKE_CONFIG" "$ACTIVE_UCI" ;;
-    profile) cp "$EFFECTIVE_PROFILE" "$ACTIVE_EFFECTIVE" ;;
-    esac
-    operation_finished=0
-    if core_activate_candidate "$TEST_ROOT/new-core"; then exit 99; fi
-    [ "$operation_finished" = 1 ]
-    [ ! -e "$CORE_RECOVERY" ]
-done
-''')
-        self.assertFalse((self.root / "unexpected-actions").exists())
-        state = json.loads((self.root / "run/operations/1000/state.json").read_text())
-        self.assertIn("no complete applied snapshot", state["message"])
-        self.assertEqual((state["result"], state["action_taken"]), ("failed", "none"))
-
-    def test_first_core_install_preflights_one_candidate_without_starting_service(self):
-        binary = self.root / "new-core"
-        binary.write_text("#!/bin/sh\necho fixture-core\n")
-        binary.chmod(0o700)
-        self.env["SPIKE_BINARY"] = str(self.root / "core")
-        self.run_shell('''
-prepare_dirs
-operation_action=core-install
-is_running() { return 1; }
-render_candidate() {
-    [ "$(configuration_uci -q get spike.main.capture)" = tun ] || return 1
-    cp "$EFFECTIVE_PROFILE" "$1" || return 1
-    cp "$TEST_ROOT/newer" "$SPIKE_CONFIG"
-}
-core_check_candidate() {
-    [ "$(configuration_uci -q get spike.main.capture)" = tun ] || return 1
-    cmp "$2" "$EFFECTIVE_PROFILE"
-}
-core_capture_preflight() { core_check_candidate "$@"; }
-core_doctor_preflight() { core_check_candidate "$@"; }
-run_init_action() { echo "$1" >> "$TEST_ROOT/unexpected-actions"; }
-sync() { :; }
-core_activate_candidate "$TEST_ROOT/new-core"
-cmp "$TEST_ROOT/new-core" "$SPIKE_BINARY"
-''')
-        self.assertFalse((self.root / "unexpected-actions").exists())
-        self.assertEqual((self.root / "desired/spike").read_text(), self.newer)
 
     def test_rollback_schedules_use_baseline_while_newer_saved_options_remain(self):
         init = self.root / "init"

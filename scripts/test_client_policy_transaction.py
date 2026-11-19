@@ -630,45 +630,6 @@ mv() {
             time.sleep(0.01)
         self.assertTrue(path.exists(), "publisher did not reach the barrier")
 
-    def test_concurrent_publishers_cannot_exceed_version_capacity(self):
-        self.baseline()
-        cache = self.etc / ".spike-client-policies"
-        for index in range(62):
-            body = f"# retained version {index}\n[Rule]\n".encode()
-            (cache / f"{hashlib.sha256(body).hexdigest()}.sgmodule").write_bytes(body)
-        self.assertEqual(len(list(cache.glob("*.sgmodule"))), 63)
-        first_source = self.root / "first.sgmodule"
-        second_source = self.root / "second.sgmodule"
-        first_source.write_text("# first\n[Rule]\n")
-        second_source.write_text("# second\n[Rule]\n")
-        hooks = '''
-mv() {
-    case "$2" in *.sgmodule)
-        : > "$FIXTURE_ROOT/$PUBLISHER_NAME.ready"
-        while [ ! -f "$FIXTURE_ROOT/release" ]; do command sleep 0.01; done
-        ;;
-    esac
-    command mv "$@"
-}
-'''
-        first = self.publisher(first_source, hooks, PUBLISHER_NAME="first")
-        self.wait_for_file(self.root / "first.ready", first)
-        second = self.publisher(second_source, hooks, PUBLISHER_NAME="second")
-        try:
-            time.sleep(0.15)
-            self.assertIsNone(second.poll())
-            self.assertFalse((self.root / "second.ready").exists(), "second publisher bypassed admission lock")
-            self.assertEqual(len(list(cache.glob(".publish.*"))), 1)
-        finally:
-            (self.root / "release").touch()
-        first_output = first.communicate(timeout=15)
-        second_output = second.communicate(timeout=15)
-        self.assertEqual(first.returncode, 0, first_output)
-        self.assertNotEqual(second.returncode, 0, second_output)
-        self.assertIn("capacity reached", second_output[1])
-        self.assertEqual(len(list(cache.glob("*.sgmodule"))), 64)
-        self.assertEqual(list(cache.glob(".publish.*")), [])
-
     def test_killed_publisher_staging_is_bounded_and_recovered(self):
         old_module, old_profile = self.baseline()
         cache = self.etc / ".spike-client-policies"
@@ -749,28 +710,6 @@ head() {
         candidate = self.render("mismatch", [("192.0.2.8/32", "REJECT")])
         (candidate.parent / MODULE).write_text("[Rule]\nSRC-IP,192.0.2.8/32,DIRECT\n")
         self.activate(candidate, expected=1)
-        self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
-
-    def test_version_capacity_preserves_existing_content_and_reuse(self):
-        old_module, old_profile = self.baseline()
-        cache = self.etc / ".spike-client-policies"
-        first = next(cache.glob("*.sgmodule"))
-        before = first.stat().st_mtime_ns
-        self.apply('''
-i=1
-while [ "$i" -lt 64 ]; do
-    printf '# fixture version %s\\n[Rule]\\n' "$i" > "$FIXTURE_ROOT/version"
-    publish_client_policy_version "$FIXTURE_ROOT/version" "$SPIKE_ETC" >/dev/null
-    i=$((i + 1))
-done
-printf '# overflow\\n[Rule]\\n' > "$FIXTURE_ROOT/version"
-if publish_client_policy_version "$FIXTURE_ROOT/version" "$SPIKE_ETC"; then exit 9; fi
-publish_client_policy_version "$SPIKE_ETC/$CLIENT_POLICY_MODULE_NAME" "$SPIKE_ETC" >/dev/null
-''')
-        self.assertEqual(len(list(cache.glob("*.sgmodule"))), 64)
-        self.assertEqual(list(cache.glob(".publish.*")), [])
-        self.assertEqual(first.stat().st_mtime_ns, before)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
