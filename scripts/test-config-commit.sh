@@ -307,6 +307,8 @@ done
 for failure in effective-signal runtime-signal; do
 	for MODE in stop start restart reload; do
 		[ "$failure/$MODE" != effective-signal/stop ] || continue
+		# The Rust worker now covers runtime interruption for start, stop and reload.
+		[ "$failure" != runtime-signal ] || [ "$MODE" = restart ] || continue
 		reset_fixture
 		mkdir "$LOCK_DIR"
 		echo 1000 > "$LOCK_DIR/operation_id"
