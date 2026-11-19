@@ -3,7 +3,7 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-APPLY="${SPIKE_APPLY_TEST_BIN:-$ROOT/spike/files/spike-apply}"
+APPLY="${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN to a local Rust spike-apply binary}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
@@ -77,22 +77,20 @@ if grep -F -- '--allow-listener-owner-pid' "$TMP/ctl.log" >/dev/null; then
 	exit 1
 fi
 
-if [ -n "${SPIKE_APPLY_TEST_BIN:-}" ]; then
-	mkdir -p "$TMP/proc/4321" "$TMP/proc/4322"
-	ln -s /bin/busybox "$TMP/proc/4321/exe"
-	ln -s '/usr/bin/spike (deleted)' "$TMP/proc/4322/exe"
-	: >"$TMP/ctl.log"
-	run_preflight '4321 4322'
-	grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4322' >/dev/null
-	: >"$TMP/ctl.log"
-	run_preflight '4321 4323'
-	grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4323' >/dev/null
-	: >"$TMP/ctl.log"
-	run_preflight 4321
-	if grep -F -- '--allow-listener-owner-pid' "$TMP/ctl.log" >/dev/null; then
-		echo 'init script process counted as the listener owner' >&2
-		exit 1
-	fi
+mkdir -p "$TMP/proc/4321" "$TMP/proc/4322"
+ln -s /bin/busybox "$TMP/proc/4321/exe"
+ln -s '/usr/bin/spike (deleted)' "$TMP/proc/4322/exe"
+: >"$TMP/ctl.log"
+run_preflight '4321 4322'
+grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4322' >/dev/null
+: >"$TMP/ctl.log"
+run_preflight '4321 4323'
+grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4323' >/dev/null
+: >"$TMP/ctl.log"
+run_preflight 4321
+if grep -F -- '--allow-listener-owner-pid' "$TMP/ctl.log" >/dev/null; then
+	echo 'init script process counted as the listener owner' >&2
+	exit 1
 fi
 
 printf 'preflight listener owner tests passed\n'

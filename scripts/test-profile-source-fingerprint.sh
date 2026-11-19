@@ -2,8 +2,7 @@
 
 set -eu
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-APPLY="${SPIKE_APPLY_TEST_BIN:-$ROOT/spike/files/spike-apply}"
+APPLY="${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN to a local Rust spike-apply binary}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
@@ -84,31 +83,11 @@ after_remote_module="$(fingerprint)"
 rm "$TMP/etc/profiles/includes/rules.list"
 [ "$(fingerprint)" != "$after_remote_module" ]
 
-if [ -n "${SPIKE_APPLY_TEST_BIN:-}" ]; then
-	# Rust hashes in-process. Fail the Profile root lookup instead of injecting
-	# an error into a digest subprocess that only the legacy coordinator calls.
-	mv "$TMP/etc/profiles" "$TMP/etc/old-profiles"
-	ln -s "$TMP/etc/missing-profiles" "$TMP/etc/profiles"
-	if fingerprint >/dev/null 2>&1; then
-		echo 'fingerprint succeeded without a Profile root' >&2
-		exit 1
-	fi
-else
-	mkdir -p "$TMP/failbin"
-	cat > "$TMP/failbin/sha256sum" <<'EOF'
-#!/bin/sh
-if [ "$#" -eq 0 ] || [ "${1##*/}" = manifest.sorted ]; then
+mv "$TMP/etc/profiles" "$TMP/etc/old-profiles"
+ln -s "$TMP/etc/missing-profiles" "$TMP/etc/profiles"
+if fingerprint >/dev/null 2>&1; then
+	echo 'fingerprint succeeded without a Profile root' >&2
 	exit 1
-fi
-exec "$REAL_SHA256SUM" "$@"
-EOF
-	chmod +x "$TMP/failbin/sha256sum"
-	REAL_SHA256SUM="$(command -v sha256sum)"
-	export REAL_SHA256SUM
-	if PATH="$TMP/failbin:$PATH" fingerprint >/dev/null 2>&1; then
-		echo 'fingerprint succeeded after the digest command failed' >&2
-		exit 1
-	fi
 fi
 
 printf 'profile source fingerprint tests passed\n'

@@ -343,8 +343,8 @@ Rust 状态投影测试检查状态写入失败、锁所有权、SIGKILL、
 缓存完成后，在有界操作历史中保存原任务及收尾任务的已确认结果；后续配置提交
 或订阅更新不会因覆盖当前快照、缓存标记而把已完成任务重新显示为中断失败。
 回退会清除与较新下载版本对应的 ETag/Last-Modified，避免旧 Profile 因 304
-响应而跳过更新。`sh scripts/test-subscription-commit.sh` 覆盖缓存写入故障、
-无效恢复数据、操作清理后恢复，以及真实 worker 调用流程的延后完成和重试。
+响应而跳过更新。Core 仓库的 `cargo test -p spike-apply` 覆盖缓存写入故障、
+无效恢复数据、操作清理后恢复，以及 Rust worker 的延后完成和重试。
 
 订阅下载先验证响应正文，将候选 Profile、ETag、Last-Modified 和流量元数据
 写入操作的私有暂存目录，不直接替换正式 Profile 或缓存。应用入口校验暂存
@@ -418,8 +418,8 @@ worker，由退出处理收尾，而不是清理后继续原操作。已有恢�
 不依赖先读出配置快照；如果还需要启动服务，其配置与 readiness 检查仍必须通过。
 `sh scripts/test-core-recovery.sh` 在临时目录执行实际 shell 函数，覆盖文件与服务
 边界故障、恢复重试及历史清理；这不替代真实 procd/readiness 或掉电持久性验收。
-`sh scripts/test-operation-state.sh` 另测状态文件短写、权限与替换失败、终态重试，
-并在独立 shell 中运行实际 worker 的 TERM/INT/HUP 退出流程。
+Core 仓库的 `cargo test -p spike-apply` 另测状态文件替换失败、终态重试，
+以及实际 Rust worker 在提交前后收到 TERM/INT/HUP 的退出流程。
 状态与历史查询共用只读对账：worker 已退出时，不继续返回陈旧的 `running`。
 对应 operation ID 的 Core 终态标记可以确认安装或恢复结果；没有充分终态证据
 则返回 `interrupted` / `failed`，明确结果未确认。查询不重放变更、不删除恢复

@@ -51,7 +51,7 @@ LOG_FILE="$LOG_DIR/spike.log"
 export PATH="$TMP/bin:$PATH:$ROOT/scripts/fixtures"
 export FAKE_COUNT_FILE="$TMP/count"
 export FAKE_LOGGER_FILE="$TMP/logger.log"
-SPIKE_APPLY="${SPIKE_APPLY_TEST_BIN:-$ROOT/spike/files/spike-apply}"
+SPIKE_APPLY="${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN to a local Rust spike-apply binary}"
 touch "$SPIKE_ETC/effective.conf" "$STOPPING_FILE" "$FAKE_LOGGER_FILE"
 
 FAKE_SUCCESS_ATTEMPT=8
@@ -119,26 +119,15 @@ grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
 grep -Fx '# module generation one' "$SPIKE_ETC/.client-policy.current.sgmodule" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
 load_startup_config
-if [ -n "${SPIKE_APPLY_TEST_BIN:-}" ]; then
-	# Rust does not invoke chmod. Reject a malformed publication lease instead.
-	lock="$SPIKE_ETC/.spike-publication/writer.lock"
-	mv "$lock" "$TMP/writer.lock"
-	mkdir "$lock"
-else
-	real_chmod="$(command -v chmod)"
-	printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/chmod"
-	"$real_chmod" 0755 "$TMP/bin/chmod"
-fi
+lock="$SPIKE_ETC/.spike-publication/writer.lock"
+mv "$lock" "$TMP/writer.lock"
+mkdir "$lock"
 if restore_applied_effective >/dev/null; then
 	echo 'applied restore ignored a publication failure' >&2
 	exit 1
 fi
-if [ -n "${SPIKE_APPLY_TEST_BIN:-}" ]; then
-	rmdir "$lock"
-	mv "$TMP/writer.lock" "$lock"
-else
-	rm "$TMP/bin/chmod"
-fi
+rmdir "$lock"
+mv "$TMP/writer.lock" "$lock"
 grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
 for stage in "$SPIKE_ETC"/.effective.conf.*; do [ ! -e "$stage" ]; done
