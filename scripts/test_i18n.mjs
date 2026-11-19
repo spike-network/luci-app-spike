@@ -38,8 +38,18 @@ assert.equal(helper.errorText(await helper.groups()), '策略组 Mock Group 引�
 assert.equal(helper.errorText({ ...rpcReply, args: { group: 'Mock Group' } }), rpcReply.error);
 assert.equal(helper.errorText({ ...rpcReply, code: 'mock.unknown' }), rpcReply.error);
 assert.equal(helper.errorText({ ok: false, error: '  Mock legacy error  ' }), '  Mock legacy error  ');
+assert.equal(helper.errorText({ ok: false, error: 'another Spike transition is active' }),
+  translations['spike\x01Another operation is in progress. Wait for it to finish.']);
+assert.equal(helper.errorText({ ok: false, error: 'mock read: permission denied' }),
+  '权限不足，请检查文件和服务权限。');
+assert.equal(helper.errorText({ ...rpcReply, args: {}, error: 'mock timed out' }),
+  '操作超时，请检查网络后重试。');
+assert.equal(helper.errorText({ ...rpcReply, code: 'mock.unknown', error: 'Profile source changed' }),
+  translations['spike\x01The Profile changed. Reload it before retrying.']);
 language = 'en';
 assert.equal(helper.errorText(rpcReply), rpcReply.error);
+assert.equal(helper.errorText({ ...rpcReply, error: 'mock timed out' }),
+  'The operation timed out. Check the network and retry.');
 language = 'zh';
 for (const [code, args] of [
   ['profile.proxy_invalid', { proxy: 'mock-node' }],

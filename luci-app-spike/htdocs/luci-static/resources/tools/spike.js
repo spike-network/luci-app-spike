@@ -238,17 +238,17 @@ const detailCodes = new Set(['profile.proxy_invalid', 'profile.group_invalid', '
 
 function coreError(code, args, english) {
 	const entry = Object.hasOwn(coreTemplates, code) ? coreTemplates[code] : null;
-	if (!entry) return english;
+	if (!entry) return knownMessage(english) ?? english;
 	const [source, translate] = entry;
 	const template = translate();
-	if (template === source && english) return english;
+	if (template === source && english) return knownMessage(english) ?? english;
 	let missing = false;
 	const text = template.replace(/\{([a-z0-9_]+)\}/g, (_, name) => {
 		if (args && Object.hasOwn(args, name) && typeof args[name] === 'string') return args[name];
 		missing = true;
 		return '';
 	});
-	if (missing) return english;
+	if (missing) return knownMessage(english) ?? english;
 	return detailCodes.has(code) && english ? text + ' (' + english + ')' : text;
 }
 
@@ -256,8 +256,7 @@ function statusError(record, field = 'error') {
 	return coreError(record?.[field + '_code'], record?.[field + '_args'], record?.[field]);
 }
 
-function messageText(value, fallback) {
-	const text = String(value || '');
+function knownMessage(text) {
 	const known = {
 		'Profile source changed': _('The Profile changed. Reload it before retrying.', 'spike'),
 		'another Spike transition is active': _('Another operation is in progress. Wait for it to finish.', 'spike'),
@@ -271,7 +270,12 @@ function messageText(value, fallback) {
 	if (/runtime.*changed|namespace|generation/i.test(text)) return _('The runtime changed. Refresh its status before retrying.', 'spike');
 	if (/recovery.*pending|recovery.*required|requires recovery/i.test(text)) return _('Recovery is required. Review the operation before continuing.', 'spike');
 	if (/not running|runtime.*unavailable|could not connect|connection refused/i.test(text)) return _('The runtime is unavailable. Check that the service is running.', 'spike');
-	return fallback || _('Request failed', 'spike');
+	return null;
+}
+
+function messageText(value, fallback) {
+	const text = String(value || '');
+	return knownMessage(text) ?? (fallback || _('Request failed', 'spike'));
 }
 
 function syncTheme() {
