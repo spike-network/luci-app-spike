@@ -416,10 +416,9 @@ Profile 校验使用合成桩。
 状态写入失败后的重试不重复已经完成的二进制替换。可捕获的终止信号会退出
 worker，由退出处理收尾，而不是清理后继续原操作。已有恢复日志的 Core 恢复
 不依赖先读出配置快照；如果还需要启动服务，其配置与 readiness 检查仍必须通过。
-`sh scripts/test-core-recovery.sh` 在临时目录执行实际 shell 函数，覆盖文件与服务
-边界故障、恢复重试及历史清理；这不替代真实 procd/readiness 或掉电持久性验收。
-Core 仓库的 `cargo test -p spike-apply` 另测状态文件替换失败、终态重试，
-以及实际 Rust worker 在提交前后收到 TERM/INT/HUP 的退出流程。
+Core 仓库的 `cargo test -p spike-apply` 在临时目录启动 Rust worker，
+覆盖文件与服务边界故障、恢复重试、历史清理、终态写入失败，以及提交前后
+收到 TERM/INT/HUP 的退出流程。还需要在设备上验收 procd、readiness 和掉电持久性。
 状态与历史查询共用只读对账：worker 已退出时，不继续返回陈旧的 `running`。
 对应 operation ID 的 Core 终态标记可以确认安装或恢复结果；没有充分终态证据
 则返回 `interrupted` / `failed`，明确结果未确认。查询不重放变更、不删除恢复
