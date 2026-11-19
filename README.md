@@ -354,7 +354,7 @@ Rust 状态投影测试检查状态写入失败、锁所有权、SIGKILL、
 正文时不发送条件请求，304 响应也必须有可验证的本地 Profile 才能接受。
 下载中断会终止脚本并清理临时响应头，不继续进入文件替换流程。
 `python3 scripts/test_subscription_download.py` 使用隔离的下载与校验桩验证这些
-下载边界。`python3 scripts/test_subscription_update.py` 串联实际下载脚本与 worker，
+下载边界。`python3 scripts/test_subscription_update.py` 串联实际下载脚本与 Rust worker，
 以本地服务/API 桩覆盖应用拒绝、快照失败、缓存收尾失败及重试、首次下载、304、
 提交前后中断和最终状态写入失败；这些测试不替代设备生命周期或掉电恢复验收。
 测试也执行 worker 的 SIGKILL，覆盖提交前恢复旧 Profile/运行状态、提交后仅清理
@@ -372,7 +372,7 @@ worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover
 
 恢复副本独立于操作历史，即使临时历史目录已丢失仍能恢复。只有原事务和恢复
 事务的终态都成功记录后才删除其恢复证据；查询本身不执行恢复或清理。
-`python3 scripts/test_configuration_recovery.py` 运行实际 shell worker 和合成服务，
+`python3 scripts/test_configuration_recovery.py` 运行实际 Rust worker 和合成服务，
 覆盖 SIGKILL、状态写入失败、恢复重试、首次启动及保留无关 UCI 暂存项。
 这些本地测试不替代目标设备上的 procd、转发及掉电持久性验收。
 
@@ -381,6 +381,9 @@ worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover
 恢复运行状态可能重启服务并中断现有连接。Overview 出现 **Recover Profile**
 时，确认后可重试；也可在设备上执行 `spike-apply submit profile-recover`。
 已提交的文件保存、删除或配置变更只清理恢复状态，不会被反向撤销。
+
+本地 `python3 scripts/test_profile_recovery.py` 通过 Rust worker 验证恢复与结果查询，
+同时使用真实进程中断和已持久化的崩溃现场夹具。
 
 修改 Profile 前，旧文件和恢复身份写入单份私有目录
 `/etc/spike/control/profile-recovery`。恢复失败不会因操作历史清理而丢失

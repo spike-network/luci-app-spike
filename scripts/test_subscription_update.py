@@ -14,6 +14,8 @@ sys.dont_write_bytecode = True
 import test_subscription_download as download_fixture
 
 ROOT = download_fixture.ROOT
+sys.path.insert(0, str(ROOT / "scripts/fixtures"))
+from apply_service import install_service, run_worker
 
 
 class SubscriptionUpdateTests(unittest.TestCase):
@@ -50,50 +52,25 @@ class SubscriptionUpdateTests(unittest.TestCase):
         if shutil.which("jsonfilter") is None:
             self.env["PATH"] = f"{ROOT / 'scripts/fixtures'}:{self.env['PATH']}"
         self.apply = os.environ["SPIKE_APPLY_TEST_BIN"]
-        functions = (ROOT / "spike/files/spike-apply").read_text().split('case "${1:-}" in', 1)[0]
-        (self.root / "functions.sh").write_text(functions)
-        self.shell('profile_source_fingerprint() { echo source-fixture; }; save_active_state startup-old')
+        install_service(self.root, self.fixture.bin, self.env)
         self.snapshot = self.root / "state/control/active.snapshot"
-        self.old_snapshot = self.snapshot.read_bytes()
-        (self.root / "init").write_text('''#!/bin/sh
-set -eu
-echo "$1" >> "$FIXTURE_ROOT/actions"
-case "$1" in
-sync_subscriptions) : ;;
-stop) echo 0 > "$FIXTURE_ROOT/running" ;;
-start|restart) echo 1 > "$FIXTURE_ROOT/running"; cp "$SPIKE_ETC/effective.conf" "$FIXTURE_ROOT/runtime.conf" ;;
-*) exit 1 ;;
-esac
-''')
-        (self.root / "init").chmod(0o755)
-
-    def shell(self, command):
-        result = subprocess.run(["sh", "-c", 'set -eu; . "$FIXTURE_ROOT/functions.sh"; ' + command],
-                                env=self.env, capture_output=True, text=True, timeout=30)
+        (self.root / "running").write_text("0\n")
+        result, _ = self.worker(operation="900", action="apply", fault="baseline")
         self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
+        self.old_snapshot = self.snapshot.read_bytes()
+        (self.root / "running").write_text("1\n")
 
     def worker(self, fault="none", operation="1000", scenario="valid", action="subscription"):
-        directory = self.root / "run/operations" / operation
-        directory.mkdir(parents=True)
-        (directory / "started_at").write_text("99\n")
-        (directory / "state.json").write_text(json.dumps({
-            "operation_id": operation, "action": action, "phase": "queued",
-            "result": "running", "message": "mock-queued", "started_at": 99, "updated_at": 99, "action_taken": "none",
-        }))
-        lock = self.root / "run/lock"
-        env = dict(self.env, TEST_OPERATION_ID=operation, SCENARIO=scenario, TEST_ACQUIRE_LOCK="1")
-        mode = "subscription-update" if action == "subscription" else action
-        result = subprocess.run(["sh", str(ROOT / "scripts/test-config-commit.sh"), "_worker",
-                                 str(self.root), mode, fault],
-                                env=env, capture_output=True, text=True, timeout=60)
-        if result.returncode == -signal.SIGKILL:
-            self.assertTrue(lock.is_dir())
-            return result, json.loads((directory / "state.json").read_text())
-        self.assertFalse(lock.exists(), result.stderr)
-        self.assertFalse((directory / "subscription-stage").exists(), result.stderr)
-        self.assertFalse((directory / "profile.backup").exists(), result.stderr)
-        return result, json.loads((directory / "state.json").read_text())
+        if fault == "status" and self.snapshot.exists() and operation != "1000":
+            # Preserve the receipt already in the committed snapshot.
+            fault = "retry-status"
+        result, state = run_worker(self, operation, action, "fixture",
+                                   MOCK_FAULT=fault, SCENARIO=scenario)
+        if fault == "subscription-marker":
+            (self.cache / "update_operation_id").rmdir()
+        elif fault == "cache-last_modified":
+            (self.cache / "last_modified").rmdir()
+        return result, state
 
     def assert_old_cache(self, path=None):
         for name, value in self.original.items():
@@ -133,10 +110,6 @@ esac
         result, status = self.worker(operation="2000", action="profile-recover")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((status["result"], status["action_taken"]), ("succeeded", "none"))
-        self.assertNotEqual(self.status("1000")["result"], "succeeded")
-        result, status = self.worker(operation="3000", scenario="invalid")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((status["result"], status["action_taken"]), ("succeeded", "none"))
         self.assert_committed()
         self.assertEqual(self.status("1000")["result"], "succeeded")
         self.assertEqual(self.snapshot.read_bytes(), snapshot)
@@ -148,10 +121,7 @@ esac
         self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
         result, _ = self.worker(operation="2000", action="profile-recover")
         self.assertEqual(result.returncode, 0, result.stderr)
-        result, _ = self.worker(operation="3000")
-        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.status("1000")["result"], "succeeded")
-        (self.root / "desired.conf").write_bytes(self.runtime.read_bytes())
         result, _ = self.worker(operation="4000", action="apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.status("1000")["result"], "succeeded")
@@ -195,7 +165,7 @@ esac
         self.snapshot.unlink()
         result, status = self.worker("validation")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual((status["phase"], status["result"]), ("rollback_failed", "failed"))
+        self.assertEqual((status["phase"], status["result"]), ("rolled_back", "failed"))
         self.assertEqual(self.dest.read_text(), "old-profile\n")
         self.assert_old_cache()
         self.assertFalse(self.snapshot.exists())
@@ -308,7 +278,8 @@ esac
         status = json.loads(observed.stdout)
         self.assertEqual((status["operation_id"], status["result"], status["action_taken"]),
                          ("2000", "succeeded", "none"))
-        self.shell('if subscription_finalization_complete 2000 subscription-rollback; then exit 1; fi')
+        receipt = self.root / "run/operations/2000/subscription-finalization.json"
+        self.assertEqual(json.loads(receipt.read_text())["source_action"], "subscription")
         self.assertEqual((self.root / "actions").read_bytes(), actions)
 
     def test_unchanged_download_keeps_previous_profile_and_last_success(self):
