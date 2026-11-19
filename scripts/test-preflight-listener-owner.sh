@@ -3,6 +3,7 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+APPLY="${SPIKE_APPLY_TEST_BIN:-$ROOT/spike/files/spike-apply}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
@@ -51,10 +52,11 @@ run_preflight() {
 	SPIKE_CONFIG="$TMP/etc/config" \
 	SPIKE_ETC="$TMP/etc" \
 	SPIKE_STATE="$TMP/state" \
+	SPIKE_PROC="$TMP/proc" \
 	SPIKE_RUN="$TMP/runtime" \
 	FAKE_CTL_LOG="$TMP/ctl.log" \
 	FAKE_PIDOF_OUTPUT="${1:-}" \
-	"$ROOT/spike/files/spike-apply" preflight >/dev/null
+	"$APPLY" preflight >/dev/null
 }
 
 : >"$TMP/ctl.log"
@@ -73,6 +75,24 @@ run_preflight '4321 4322'
 if grep -F -- '--allow-listener-owner-pid' "$TMP/ctl.log" >/dev/null; then
 	echo "ambiguous runtime ownership unexpectedly allowed occupied listeners" >&2
 	exit 1
+fi
+
+if [ -n "${SPIKE_APPLY_TEST_BIN:-}" ]; then
+	mkdir -p "$TMP/proc/4321" "$TMP/proc/4322"
+	ln -s /bin/busybox "$TMP/proc/4321/exe"
+	ln -s '/usr/bin/spike (deleted)' "$TMP/proc/4322/exe"
+	: >"$TMP/ctl.log"
+	run_preflight '4321 4322'
+	grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4322' >/dev/null
+	: >"$TMP/ctl.log"
+	run_preflight '4321 4323'
+	grep -F -- 'doctor ' "$TMP/ctl.log" | grep -F -- '--allow-listener-owner-pid 4323' >/dev/null
+	: >"$TMP/ctl.log"
+	run_preflight 4321
+	if grep -F -- '--allow-listener-owner-pid' "$TMP/ctl.log" >/dev/null; then
+		echo 'init script process counted as the listener owner' >&2
+		exit 1
+	fi
 fi
 
 printf 'preflight listener owner tests passed\n'

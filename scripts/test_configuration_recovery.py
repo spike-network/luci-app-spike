@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "scripts/test-config-commit.sh"
-APPLY = ROOT / "spike/files/spike-apply"
+APPLY = Path(os.environ.get("SPIKE_APPLY_TEST_BIN", ROOT / "spike/files/spike-apply"))
 
 
 class ConfigurationRecoveryTests(unittest.TestCase):
@@ -26,6 +26,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{ROOT / 'scripts/fixtures'}:{os.environ['PATH']}",
                         SPIKE_STATE=str(self.root / "state"), SPIKE_RUN=str(self.root / "run"),
                         SPIKE_ETC=str(self.root / "etc"), SPIKE_CONFIG=str(self.root / "config"),
+                        SPIKE_STATE_ROOT=str(self.root / "state-root"),
                         SPIKE_INIT=str(self.root / "init"), TEST_ACQUIRE_LOCK="1")
         self.prepare()
 
@@ -54,7 +55,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         return self.worker(operation, "config-recover", fault)
 
     def status(self, operation):
-        result = self.command(["sh", str(APPLY), "status", operation])
+        result = self.command([str(APPLY), "status", operation])
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -90,7 +91,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         before = sorted((self.root / "run/operations").iterdir())
         for action in ("apply", "start", "stop", "restart", "profile-delete"):
             with self.subTest(action=action):
-                result = self.command(["sh", str(APPLY), "submit", action, "fixture.conf"])
+                result = self.command([str(APPLY), "submit", action, "fixture.conf"])
                 self.assertEqual(result.returncode, 4, result.stderr)
                 self.assertTrue(json.loads(result.stdout)["recovery_required"])
                 self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
@@ -100,7 +101,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         (self.root / "state/core/recovery").mkdir(parents=True)
         for action in ("reload", "apply"):
             with self.subTest(action=action, configuration="settled"):
-                result = self.command(["sh", str(APPLY), "submit", action])
+                result = self.command([str(APPLY), "submit", action])
                 self.assertEqual(result.returncode, 4, result.stderr)
                 self.assertIn("core-rollback", json.loads(result.stdout)["error"])
         shutil.rmtree(self.root / "state/core/recovery")
@@ -109,7 +110,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         before = sorted((self.root / "run/operations").iterdir())
         for action in ("apply", "reload", "restart", "config-recover", "capture-recover", "profile-recover"):
             with self.subTest(action=action, configuration="pending"):
-                result = self.command(["sh", str(APPLY), "submit", action])
+                result = self.command([str(APPLY), "submit", action])
                 self.assertEqual(result.returncode, 4, result.stderr)
                 body = json.loads(result.stdout)
                 self.assertTrue(body["recovery_required"])
@@ -314,7 +315,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 else:
                     marker.mkdir()
                 actions = (self.root / "actions").read_bytes()
-                process = subprocess.Popen(["sh", str(APPLY), "status", "1000"],
+                process = subprocess.Popen([str(APPLY), "status", "1000"],
                                            env=self.env, text=True, stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, start_new_session=True)
                 try:
