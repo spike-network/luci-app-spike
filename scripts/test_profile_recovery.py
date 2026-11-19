@@ -44,8 +44,8 @@ class _ProfileFixture(unittest.TestCase):
                         SPIKE_STATE_ROOT=str(self.root / "state"),
                         SPIKE_CONFIG=str(self.root / "config"),
                         SPIKE_RUN=str(self.root / "run"), SPIKE_INIT=str(self.root / "init"))
-        self.apply = ROOT / "spike/files/spike-apply"
-        functions = self.apply.read_text().split('case "${1:-}" in', 1)[0]
+        self.apply = os.environ["SPIKE_APPLY_TEST_BIN"]
+        functions = (ROOT / "spike/files/spike-apply").read_text().split('case "${1:-}" in', 1)[0]
         (self.root / "functions.sh").write_text(functions)
         self.shell('profile_source_fingerprint() { echo source-fixture; }; save_active_state startup-old')
         (self.root / "init").write_text('''#!/bin/sh
@@ -76,7 +76,7 @@ esac
         (directory / "started_at").write_text("99\n")
         (directory / "state.json").write_text(json.dumps({
             "operation_id": operation, "action": action, "phase": "queued",
-            "result": "running", "started_at": 99, "updated_at": 99, "action_taken": "none",
+            "result": "running", "message": "mock-queued", "started_at": 99, "updated_at": 99, "action_taken": "none",
         }))
         if action == "profile-write":
             (directory / "input.conf").write_text("new-profile\n")
@@ -119,7 +119,7 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.fixture.assert_old_cache()
 
     def status(self, operation):
-        result = subprocess.run(["sh", str(self.fixture.apply), "status", operation],
+        result = subprocess.run([self.fixture.apply, "status", operation],
                                 env=self.fixture.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -332,7 +332,7 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.assertEqual(self.fixture.dest.read_text(), "old-profile\n")
         self.assertEqual((self.journal / "restored").read_text().strip(), "2000")
         actions = (self.root / "actions").read_bytes()
-        observed = subprocess.run(["sh", str(self.fixture.apply), "status", "2000"],
+        observed = subprocess.run([self.fixture.apply, "status", "2000"],
                                   env=self.fixture.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(observed.returncode, 0, observed.stderr)
         self.assertEqual(json.loads(observed.stdout)["result"], "succeeded")
@@ -356,7 +356,7 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.assertEqual((self.root / "actions").read_text(), "")
         raw = self.root / "run/operations/1000/state.json"
         before = raw.read_bytes()
-        history = subprocess.run(["sh", str(self.fixture.apply), "history", "20"],
+        history = subprocess.run([self.fixture.apply, "history", "20"],
                                  env=self.fixture.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(history.returncode, 0, history.stderr)
         entries = {item["operation_id"]: item for item in json.loads(history.stdout)["operations"]}

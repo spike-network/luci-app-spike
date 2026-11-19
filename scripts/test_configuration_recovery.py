@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "scripts/test-config-commit.sh"
-APPLY = Path(os.environ.get("SPIKE_APPLY_TEST_BIN", ROOT / "spike/files/spike-apply"))
+APPLY = Path(os.environ["SPIKE_APPLY_TEST_BIN"])
 
 
 class ConfigurationRecoveryTests(unittest.TestCase):

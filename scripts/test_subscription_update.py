@@ -2,6 +2,7 @@
 """Run subscription downloads through the actual lifecycle worker, without IO services."""
 
 import json
+import os
 import shutil
 import signal
 import subprocess
@@ -48,8 +49,8 @@ class SubscriptionUpdateTests(unittest.TestCase):
                         SPIKE_INIT=str(self.root / "init"))
         if shutil.which("jsonfilter") is None:
             self.env["PATH"] = f"{ROOT / 'scripts/fixtures'}:{self.env['PATH']}"
-        self.apply = ROOT / "spike/files/spike-apply"
-        functions = self.apply.read_text().split('case "${1:-}" in', 1)[0]
+        self.apply = os.environ["SPIKE_APPLY_TEST_BIN"]
+        functions = (ROOT / "spike/files/spike-apply").read_text().split('case "${1:-}" in', 1)[0]
         (self.root / "functions.sh").write_text(functions)
         self.shell('profile_source_fingerprint() { echo source-fixture; }; save_active_state startup-old')
         self.snapshot = self.root / "state/control/active.snapshot"
@@ -78,7 +79,7 @@ esac
         (directory / "started_at").write_text("99\n")
         (directory / "state.json").write_text(json.dumps({
             "operation_id": operation, "action": action, "phase": "queued",
-            "result": "running", "started_at": 99, "updated_at": 99, "action_taken": "none",
+            "result": "running", "message": "mock-queued", "started_at": 99, "updated_at": 99, "action_taken": "none",
         }))
         lock = self.root / "run/lock"
         env = dict(self.env, TEST_OPERATION_ID=operation, SCENARIO=scenario, TEST_ACQUIRE_LOCK="1")
@@ -99,7 +100,7 @@ esac
             self.assertEqual(((path or self.cache) / name).read_bytes(), value, name)
 
     def status(self, operation):
-        result = subprocess.run(["sh", str(self.apply), "status", operation], env=self.env,
+        result = subprocess.run([self.apply, "status", operation], env=self.env,
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -286,7 +287,7 @@ esac
         self.assert_committed()
         actions = (self.root / "actions").read_bytes()
         snapshot = self.snapshot.read_bytes()
-        observed = subprocess.run(["sh", str(self.apply), "status", "1000"], env=self.env,
+        observed = subprocess.run([self.apply, "status", "1000"], env=self.env,
                                   capture_output=True, text=True, timeout=20)
         self.assertEqual(observed.returncode, 0, observed.stderr)
         self.assertEqual(json.loads(observed.stdout)["result"], "succeeded")
@@ -301,7 +302,7 @@ esac
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(status["result"], "running", status)
         self.assert_committed()
-        observed = subprocess.run(["sh", str(self.apply), "status", "2000"], env=self.env,
+        observed = subprocess.run([self.apply, "status", "2000"], env=self.env,
                                   capture_output=True, text=True, timeout=20)
         self.assertEqual(observed.returncode, 0, observed.stderr)
         status = json.loads(observed.stdout)
