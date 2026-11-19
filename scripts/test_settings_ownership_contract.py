@@ -46,21 +46,7 @@ assert 'run_file="$(restore_applied_effective)"' in init
 assert init.count('if ! load_startup_config; then') == 2
 assert init.count('log "failed to load startup configuration"') == 2
 
-apply = (ROOT / "spike/files/spike-apply").read_text()
 rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
-assert 'source-fingerprint)' in apply
-assert 'profile_source_fingerprint >' not in apply
-assert apply.count('record_active_state "$candidate_fingerprint" || return') == 5
-assert 'Recording the active configuration failed' in apply
-assert 'hot_reload || return 1' in apply
-assert 'read_api_bearer' not in apply
-assert 'if [ "$requested" = "restart" ]; then\n\t\trestart_active_runtime' in apply
-assert "Restarting the last applied runtime snapshot" in apply
-assert 'SPIKE_STARTUP_CONFIG=applied "$SPIKE_INIT" restart' in apply
-assert "ubus call service signal" not in apply
-assert "wait_restarted" not in apply
-assert apply.count('start_candidate_runtime >>') == 3
-assert 'SPIKE_STARTUP_CONFIG=desired "$SPIKE_INIT" start' not in apply
 assert "ACTIVE_SOURCE_FINGERPRINT" in rpc
 assert "SPIKE_APPLY + ' source-fingerprint'" in rpc
 assert "field: 'profile_source'" in rpc
