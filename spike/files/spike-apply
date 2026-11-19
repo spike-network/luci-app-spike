@@ -186,13 +186,29 @@ prepare_dirs() {
 	chmod 0700 "$SPIKE_STATE" "$CORE_STATE" "$SPIKE_RUN" "$OPERATIONS_DIR" 2>/dev/null || true
 }
 
+# pidof also matches init script processes, which run as "spike" under the
+# shell, for example a concurrent "/etc/init.d/spike running". Drop processes
+# whose executable is this shell; keep any whose executable cannot be read.
+spike_pids() {
+	local pid exe shell pids=""
+	shell="$(readlink "$SPIKE_PROC/$$/exe" 2>/dev/null || true)"
+	for pid in $(pidof spike 2>/dev/null || true); do
+		if [ -n "$shell" ] && exe="$(readlink "$SPIKE_PROC/$pid/exe" 2>/dev/null)" && [ "$exe" = "$shell" ]; then
+			continue
+		fi
+		pids="${pids:+$pids }$pid"
+	done
+	[ -n "$pids" ] || return 1
+	printf '%s\n' "$pids"
+}
+
 is_running() {
-	pidof spike >/dev/null 2>&1
+	spike_pids >/dev/null
 }
 
 active_listener_owner_pid() {
 	local pids
-	pids="$(pidof spike 2>/dev/null || true)"
+	pids="$(spike_pids || true)"
 	set -- $pids
 	[ "$#" -eq 1 ] || return 1
 	case "$1" in
@@ -879,13 +895,13 @@ client_policy_leases_supported() {
 	local pids pid
 	client_policy_binary_supports_leases "$SPIKE_BINARY" || return 1
 	command -v pidof >/dev/null 2>&1 || return 1
-	pids="$(pidof spike 2>/dev/null || true)"
+	pids="$(spike_pids || true)"
 	for pid in $pids; do
 		case "$pid" in *[!0-9]*|"") return 1 ;; esac
 		# The executable on disk may already be newer than the running process.
 		client_policy_binary_supports_leases "$SPIKE_PROC/$pid/exe" || return 1
 	done
-	[ "$(pidof spike 2>/dev/null || true)" = "$pids" ]
+	[ "$(spike_pids || true)" = "$pids" ]
 }
 
 with_client_policy_writer() (
