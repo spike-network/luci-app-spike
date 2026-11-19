@@ -420,7 +420,7 @@ worker，由退出处理收尾，而不是清理后继续原操作。已有恢�
 状态与历史查询共用只读对账：worker 已退出时，不继续返回陈旧的 `running`。
 对应 operation ID 的 Core 终态标记可以确认安装或恢复结果；没有充分终态证据
 则返回 `interrupted` / `failed`，明确结果未确认。查询不重放变更、不删除恢复
-副本，也不改写历史。`sh scripts/test-operation-reconciliation.sh` 覆盖 SIGKILL、
+副本，也不改写历史。Core 仓库的 `cargo test -p spike-apply` 覆盖 SIGKILL、
 存活进程的操作归属、终态关联及查询与完成写入的交错。
 
 下载路径在 **设置 → Core** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
