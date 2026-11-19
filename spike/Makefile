@@ -124,23 +124,23 @@ endef
 define Package/spike/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
-	mkdir -p /var/lib/spike/control /var/cache/spike /var/log/spike /run/spike/apply
-	chmod 0700 /var/lib/spike /var/lib/spike/control /var/cache/spike /run/spike /run/spike/apply 2>/dev/null || true
-	if [ ! -f /var/lib/spike/control/active.snapshot ] && [ ! -f /var/lib/spike/control/active.uci ] && [ -f /etc/config/spike ]; then
-		cp /etc/config/spike /var/lib/spike/control/active.uci
-		chmod 0600 /var/lib/spike/control/active.uci
-	fi
-	# Older releases kept the Core journal and rollback copy in memory.
-	legacy=/var/lib/spike/control/core
+	mkdir -p /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
+	chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike /run/spike/apply 2>/dev/null || true
+	# Older releases kept the control state and cache in memory. Move only the
+	# committed snapshot and recovery journals; a partial legacy baseline would
+	# survive the next boot and admit a startup without its rendered Profile.
+	legacy=/var/lib/spike/control
 	if [ -d "$$legacy" ] && [ ! -L "$$legacy" ]; then
-		mkdir -p /etc/spike/core && chmod 0700 /etc/spike/core
-		for entry in recovery spike.rollback; do
-			if [ -e "$$legacy/$$entry" ] && [ ! -e "/etc/spike/core/$$entry" ]; then
-				cp -a "$$legacy/$$entry" "/etc/spike/core/.$$entry.next" \
-					&& mv "/etc/spike/core/.$$entry.next" "/etc/spike/core/$$entry" \
+		for entry in active.snapshot configuration-recovery profile-recovery core; do
+			if [ -e "$$legacy/$$entry" ] && [ ! -L "$$legacy/$$entry" ] && [ ! -e "/etc/spike/control/$$entry" ]; then
+				cp -a "$$legacy/$$entry" "/etc/spike/control/.$$entry.next" \
+					&& mv "/etc/spike/control/.$$entry.next" "/etc/spike/control/$$entry" \
 					&& rm -rf "$$legacy/$$entry"
 			fi
 		done
+	fi
+	if [ -d /var/cache/spike ] && [ ! -L /var/cache/spike ] && [ -z "$$(ls -A /etc/spike/cache 2>/dev/null)" ]; then
+		cp -a /var/cache/spike/. /etc/spike/cache/ 2>/dev/null || true
 	fi
 	/etc/init.d/spike enabled || /etc/init.d/spike enable
 }

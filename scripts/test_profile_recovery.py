@@ -41,6 +41,7 @@ class _ProfileFixture(unittest.TestCase):
                         FIXTURE_ROOT=str(self.root), SPIKE_CTL=str(ctl),
                         SPIKE_ETC=str(self.root / "etc"),
                         SPIKE_STATE=str(self.root / "state/control"),
+                        SPIKE_STATE_ROOT=str(self.root / "state"),
                         SPIKE_CONFIG=str(self.root / "config"),
                         SPIKE_RUN=str(self.root / "run"), SPIKE_INIT=str(self.root / "init"))
         self.apply = ROOT / "spike/files/spike-apply"

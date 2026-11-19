@@ -232,7 +232,10 @@ Core 更新有完整已应用快照时，预检使用该快照的 UCI，并在�
 来源后，页面会显示配置待应用；修改非活动 Profile 不会产生误报。
 
 已应用的 UCI、effective Profile 和两类指纹保存在私有的
-`/var/lib/spike/control/active.snapshot` 中，以完整归档的一次原子替换提交。
+`/etc/spike/control/active.snapshot` 中，以完整归档的一次原子替换提交。
+该目录与 `/etc/spike/cache` 都在持久存储上，重启后启动仍使用已应用快照，
+远程资源缓存也可在网络就绪前供 Core 使用；`/var/lib/spike` 只保存 Core
+运行时状态，重启后可丢失。
 事务回滚、已应用配置重启和配置差异查询都先读取固定的一份快照，不逐个读取
 可能已经换代的文件。归档写入失败不会覆盖旧基线；已有散文件只用于首次升级
 读取，新归档损坏时会明确报错，不会自动使用陈旧的散文件。
@@ -354,7 +357,7 @@ Profile 恢复日志并补完缓存，以及后续提交不丢失已经确认的
 操作。已经提交的配置不会撤销；重试只补完仍待处理的缓存，不重复应用运行时。
 
 配置事务在修改文件或服务前，会在私有的
-`/var/lib/spike/control/configuration-recovery` 保存恢复日志及完整旧基线。
+`/etc/spike/control/configuration-recovery` 保存恢复日志及完整旧基线。
 worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover configuration**，
 或执行 `/usr/libexec/spike-apply submit config-recover`，再查询返回的 operation ID。
 恢复可能中断活动连接：未提交的事务还原旧配置与原运行状态，已经提交的事务
@@ -374,7 +377,7 @@ worker 被强制终止后，新事务会被拒绝；在概览页选择 **Recover
 已提交的文件保存、删除或配置变更只清理恢复状态，不会被反向撤销。
 
 修改 Profile 前，旧文件和恢复身份写入单份私有目录
-`/var/lib/spike/control/profile-recovery`。恢复失败不会因操作历史清理而丢失
+`/etc/spike/control/profile-recovery`。恢复失败不会因操作历史清理而丢失
 该副本；未解决时拒绝新的配置变更，避免覆盖唯一恢复基线。涉及运行时的恢复
 还须恢复已应用配置及原运行状态，不能仅凭文件复制成功就报告完成。
 Core 已有恢复日志时，其独立回退入口仍可用。
@@ -395,7 +398,7 @@ Profile 校验使用合成桩。
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
 
-替换前会在 `/var/lib/spike/control/core/recovery` 保存一个受限权限的恢复日志，
+替换前会在 `/etc/spike/control/core/recovery` 保存一个受限权限的恢复日志，
 包括原 binary 和原运行状态。自动回滚失败时保留该日志，不随操作历史清理；
 存在待恢复日志时拒绝新的安装，Core 页面提供 **Recover Core** 入口重试。
 首次安装失败可以恢复到未安装、未运行状态；已提交但未清理的日志仅做清理，
@@ -430,8 +433,9 @@ worker，由退出处理收尾，而不是清理后继续原操作。已有恢�
 /etc/init.d/spike
 /usr/libexec/spike-ctl
 /usr/libexec/spike-api
+/etc/spike/control
+/etc/spike/cache
 /var/lib/spike
-/var/cache/spike
 /run/spike/control.sock
 /var/log/spike/spike.log
 ```

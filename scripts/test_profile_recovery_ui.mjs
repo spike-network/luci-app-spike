@@ -17,8 +17,8 @@ for (const pending of [false, true]) for (const configurationPending of [false, 
     return { code: 0, stdout: '{"phase":"idle","result":"idle"}' };
   }, (path) => {
     checked.push(path);
-    if (path === "/var/lib/spike/control/configuration-recovery") return configurationPending;
-    assert.equal(path, "/var/lib/spike/control/profile-recovery");
+    if (path === "/etc/spike/control/configuration-recovery") return configurationPending;
+    assert.equal(path, "/etc/spike/control/profile-recovery");
     return pending;
   }, (value) => "'" + value + "'", () => ({}), JSON.parse, "/usr/libexec/spike-apply");
   assert.equal(status.profile_recovery_pending, pending);

@@ -43,6 +43,7 @@ class SubscriptionUpdateTests(unittest.TestCase):
         updater.chmod(0o755)
         self.env = dict(self.fixture.env,
                         SPIKE_ETC=str(self.etc), SPIKE_STATE=str(self.root / "state/control"),
+                        SPIKE_STATE_ROOT=str(self.root / "state"),
                         SPIKE_CONFIG=str(self.config), SPIKE_RUN=str(self.root / "run"),
                         SPIKE_INIT=str(self.root / "init"))
         if shutil.which("jsonfilter") is None:

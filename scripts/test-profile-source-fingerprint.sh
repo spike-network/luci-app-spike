@@ -57,6 +57,7 @@ fingerprint() {
 		SPIKE_RUNTIME="$TMP/runtime" \
 		SPIKE_ETC="$TMP/etc" \
 		SPIKE_STATE="$TMP/state/control" \
+		SPIKE_STATE_ROOT="$TMP/state" \
 		SPIKE_RUN="$TMP/run" \
 		"$ROOT/spike/files/spike-apply" source-fingerprint
 }

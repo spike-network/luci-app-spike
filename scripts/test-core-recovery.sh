@@ -15,8 +15,8 @@ sed '/^case "${1:-}" in/,$d' "$ROOT/spike/files/spike-apply" > "$TMP/functions.s
 . "$TMP/functions.sh"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-# The journal describes the installed binary, so it must outlive the in-memory state.
-[ "$CORE_STATE" = "$SPIKE_ETC/core" ] || fail "Core state is not kept with persistent configuration: $CORE_STATE"
+# The journal describes the installed binary and lives with the persistent control state.
+[ "$CORE_STATE" = "$SPIKE_STATE/core" ] || fail "Core state is not kept with the control state: $CORE_STATE"
 fault() {
 	case " ${FAULTS:-} " in
 	*" $1 "*) command printf '%s\n' "$1" >> "$TMP/hits"; return 1 ;;

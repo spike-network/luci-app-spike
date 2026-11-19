@@ -7,14 +7,18 @@ SPIKE_CTL="${SPIKE_CTL:-/usr/libexec/spike-ctl}"
 SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
 SPIKE_INIT="${SPIKE_INIT:-/etc/init.d/spike}"
 SPIKE_BINARY="${SPIKE_BINARY:-/usr/bin/spike}"
-SPIKE_CACHE="${SPIKE_CACHE:-/var/cache/spike}"
+# Remote resources are cached on persistent storage so that a reboot can start
+# from the last good copy before the network is up.
+SPIKE_CACHE="${SPIKE_CACHE:-/etc/spike/cache}"
 SPIKE_RUNTIME="${SPIKE_RUNTIME:-/run/spike}"
 SPIKE_CONFIG="${SPIKE_CONFIG:-/etc/config/spike}"
 SPIKE_ETC="${SPIKE_ETC:-/etc/spike}"
-SPIKE_STATE="${SPIKE_STATE:-/var/lib/spike/control}"
-# The Core journal and rollback copy describe the binary on persistent storage,
-# so they must survive a reboot. The rest of the control state lives in memory.
-SPIKE_CORE_STATE="${SPIKE_CORE_STATE:-$SPIKE_ETC/core}"
+# Runtime state owned by the Core process, such as fake IP leases and
+# subscription refresh state, may be lost on reboot.
+SPIKE_STATE_ROOT="${SPIKE_STATE_ROOT:-/var/lib/spike}"
+# The applied snapshot, recovery journals and Core rollback copy describe the
+# configuration and binary on persistent storage, so they must survive a reboot.
+SPIKE_STATE="${SPIKE_STATE:-$SPIKE_ETC/control}"
 SPIKE_RUN="${SPIKE_RUN:-/run/spike/apply}"
 SPIKE_PROC="${SPIKE_PROC:-/proc}"
 CLIENT_POLICY_LOCK_DIRECTORY=""
@@ -30,7 +34,7 @@ ACTIVE_FINGERPRINT="$SPIKE_STATE/active.fingerprint"
 ACTIVE_SOURCE_FINGERPRINT="$SPIKE_STATE/active.source.fingerprint"
 EFFECTIVE_PROFILE="$SPIKE_ETC/effective.conf"
 GATEWAY_GUARD_READY="${SPIKE_GATEWAY_GUARD_READY:-/run/spike/gateway-guard.ready}"
-CORE_STATE="$SPIKE_CORE_STATE"
+CORE_STATE="$SPIKE_STATE/core"
 CORE_ROLLBACK="$CORE_STATE/spike.rollback"
 CORE_RECOVERY="$CORE_STATE/recovery"
 PROFILE_RECOVERY="$SPIKE_STATE/profile-recovery"
@@ -496,7 +500,7 @@ profile_source_fingerprint() {
 	name="$(basename "$name")"
 	entry="$SPIKE_ETC/profiles/$name"
 	profile_root="$(readlink -f "$SPIKE_ETC/profiles" 2>/dev/null || true)"
-	module_root="$(readlink -f "${SPIKE_STATE%/control}/modules" 2>/dev/null || true)"
+	module_root="$(readlink -f "$SPIKE_STATE_ROOT/modules" 2>/dev/null || true)"
 	[ -n "$profile_root" ] || return 1
 	work="$(mktemp -d "$SPIKE_RUN/source-fingerprint.XXXXXX")" || return 1
 	queue="$work/queue"
@@ -1163,7 +1167,7 @@ read_active_state() (
 )
 
 load_active_state() {
-	local baseline="$operation_dir/active-baseline" legacy_module="${SPIKE_STATE%/control}/modules/Spike-LAN-Client-Policies.sgmodule"
+	local baseline="$operation_dir/active-baseline" legacy_module="$SPIKE_STATE_ROOT/modules/Spike-LAN-Client-Policies.sgmodule"
 	mkdir -m 0700 "$baseline" || return 1
 	read_active_state "$baseline" || return 1
 	# Older snapshots referenced the single installed managed module. Preserve
@@ -1186,6 +1190,9 @@ save_active_state() (
 	source_fingerprint="$CONFIGURATION_SOURCE_FINGERPRINT"
 	[ -n "$source_fingerprint" ] || source_fingerprint="$(profile_source_fingerprint)" || return 1
 	mkdir -p "$SPIKE_STATE" || return 1
+	# Only the lifecycle lock holder stages a snapshot, so any other staging
+	# directory was left by an interrupted worker or a power loss.
+	rm -rf "$SPIKE_STATE"/.active.* || return 1
 	stage="$(mktemp -d "$SPIKE_STATE/.active.XXXXXX")" || return 1
 	trap 'rm -rf "$stage"' EXIT
 	trap 'exit 1' INT TERM HUP
@@ -1226,6 +1233,8 @@ save_active_state() (
 	read_active_state "$stage/verify" "$stage/snapshot" || return 1
 	[ ! -L "$ACTIVE_SNAPSHOT" ] && [ ! -d "$ACTIVE_SNAPSHOT" ] || return 1
 	mv "$stage/snapshot" "$ACTIVE_SNAPSHOT" || return 1
+	# The snapshot is on persistent storage and decides the next boot.
+	sync || true
 )
 
 record_active_state() {
@@ -1263,7 +1272,7 @@ active_operation_committed() {
 		[ "$id" = "$1" ] || return 1
 		section="$(jsonfilter -s "$intent" -e '@.section')" || return 1
 		case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
-		state="${SPIKE_STATE%/control}/subscriptions/$section"
+		state="$SPIKE_STATE_ROOT/subscriptions/$section"
 		marker="$(subscription_marker "$action")" || return 1
 		[ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] || return 1
 		[ "$(cat "$state/$marker")" = "$id" ] || return 1
@@ -2042,7 +2051,7 @@ run_subscription() {
 	mkdir -m 0700 "$stage" || return 1
 	write_state downloading running "Downloading and validating the subscription" || return 1
 	if ! SPIKE_APPLY_MANAGED=1 SPIKE_SUBSCRIPTION_STAGE="$stage" PROFILE_DIR="$SPIKE_ETC/profiles" \
-		SUBSCRIPTION_STATE_ROOT="${SPIKE_STATE%/control}/subscriptions" SPIKE_CTL="$SPIKE_CTL" \
+		SUBSCRIPTION_STATE_ROOT="$SPIKE_STATE_ROOT/subscriptions" SPIKE_CTL="$SPIKE_CTL" \
 		SPIKE_CANDIDATE_UCI="$CONFIGURATION_INPUT" "$SPIKE_ETC/scripts/update-subscription.sh" "$section" >> "$operation_dir/detail.log" 2>&1; then
 		record_subscription_failure "$section" download_failed || true
 		write_state failed failed "Subscription download failed; the previous Profile and cache were retained" none || return 1
@@ -2098,7 +2107,7 @@ subscription_marker() {
 record_subscription_failure() {
 	local section="$1" error="$2" state timestamp
 	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
-	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	state="$SPIKE_STATE_ROOT/subscriptions/$section"
 	timestamp="$(current_epoch)" || return 1
 	mkdir -p "$state" || return 1
 	chmod 0700 "$state" || return 1
@@ -2157,7 +2166,7 @@ pending_subscription_section() {
 	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
 	action="$(jsonfilter -i "$baseline/active.operation.json" -e '@.action')" || return 1
 	marker="$(subscription_marker "$action")" || return 1
-	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	state="$SPIKE_STATE_ROOT/subscriptions/$section"
 	if [ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] \
 		&& [ "$(cat "$state/$marker")" = "$id" ]; then return 0; fi
 	printf '%s\n' "$section"
@@ -2193,7 +2202,7 @@ subscription_finalization_complete() {
 	action="$(jsonfilter -s "$content" -e '@.source_action' 2>/dev/null || echo subscription-rollback)"
 	[ -z "${2:-}" ] || [ "$action" = "$2" ] || return 1
 	marker="$(subscription_marker "$action")" || return 1
-	marker="${SPIKE_STATE%/control}/subscriptions/$section/$marker"
+	marker="$SPIKE_STATE_ROOT/subscriptions/$section/$marker"
 	[ -f "$marker" ] && [ ! -L "$marker" ] || return 1
 	[ "$(cat "$marker")" = "$source_id" ]
 }
@@ -2273,7 +2282,7 @@ finalize_active_subscription() (
 	else
 		[ ! -e "$baseline/active.subscription.previous.conf" ] || return 1
 	fi
-	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	state="$SPIKE_STATE_ROOT/subscriptions/$section"
 	if [ -f "$state/$marker" ] && [ ! -L "$state/$marker" ] \
 		&& [ "$(cat "$state/$marker")" = "$id" ]; then
 		preserve_subscription_outcome "$id" "$action"
@@ -2327,7 +2336,7 @@ run_subscription_rollback() {
 	name="$(configuration_uci -q get "spike.$section.name" || echo "$section")"
 	safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')"
 	[ -n "$safe_name" ] || safe_name="$section"
-	state="${SPIKE_STATE%/control}/subscriptions/$section"
+	state="$SPIKE_STATE_ROOT/subscriptions/$section"
 	previous="$state/previous.conf"
 	profile_target="$SPIKE_ETC/profiles/$safe_name.conf"
 	if [ ! -s "$previous" ] || [ ! -f "$profile_target" ]; then
@@ -2938,7 +2947,7 @@ run_capture_recover() {
 		fail_operation "No effective Profile is available for capture recovery"
 		return
 	fi
-	state_root="${SPIKE_STATE%/control}"
+	state_root="$SPIKE_STATE_ROOT"
 	write_state "recovering_capture" "running" "Recovering owner-scoped capture resources" "recover"
 	if "$SPIKE_BINARY" \
 		--cache-dir "$SPIKE_CACHE" \

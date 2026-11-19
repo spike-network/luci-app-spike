@@ -141,7 +141,7 @@ fi
 
 ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
 chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
-mkdir -p /etc/spike/profiles /var/lib/spike /var/cache/spike /var/log/spike /run/spike/apply
+mkdir -p /etc/spike/profiles /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike
 fi

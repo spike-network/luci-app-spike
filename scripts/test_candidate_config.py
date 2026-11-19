@@ -33,7 +33,8 @@ class CandidateConfigTests(unittest.TestCase):
         self.env = dict(os.environ, TEST_ROOT=str(self.root), TEST_UCI=UCI,
                         SPIKE_CONFIG=str(self.root / "desired/spike"),
                         SPIKE_ETC=str(self.root / "etc"), SPIKE_RUN=str(self.root / "run"),
-                        SPIKE_STATE=str(self.root / "state/control"))
+                        SPIKE_STATE=str(self.root / "state/control"),
+                        SPIKE_STATE_ROOT=str(self.root / "state"))
         self.env["PATH"] = f"{ROOT / 'scripts/fixtures'}:{self.env['PATH']}"
 
     def run_shell(self, body):
@@ -126,6 +127,7 @@ PROFILE_DIR="$SPIKE_ETC/profiles"
 RUNTIME_DIR="$TEST_ROOT/run"
 STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 STATE_DIR="$TEST_ROOT/state"
+CONTROL_DIR="$STATE_DIR/control"
 CACHE_DIR="$TEST_ROOT/cache"
 LOG_DIR="$TEST_ROOT/log"
 LOG_FILE="$LOG_DIR/spike.log"

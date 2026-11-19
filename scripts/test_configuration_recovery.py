@@ -97,15 +97,15 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
 
     def test_pending_core_journal_admits_only_core_recovery(self):
-        (self.root / "etc/core/recovery").mkdir(parents=True)
+        (self.root / "state/core/recovery").mkdir(parents=True)
         for action in ("reload", "apply"):
             with self.subTest(action=action, configuration="settled"):
                 result = self.command(["sh", str(APPLY), "submit", action])
                 self.assertEqual(result.returncode, 4, result.stderr)
                 self.assertIn("core-rollback", json.loads(result.stdout)["error"])
-        shutil.rmtree(self.root / "etc/core/recovery")
+        shutil.rmtree(self.root / "state/core/recovery")
         self.crash()
-        (self.root / "etc/core/recovery").mkdir()
+        (self.root / "state/core/recovery").mkdir()
         before = sorted((self.root / "run/operations").iterdir())
         for action in ("apply", "reload", "restart", "config-recover", "capture-recover", "profile-recover"):
             with self.subTest(action=action, configuration="pending"):
@@ -340,7 +340,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 elif conflict == "profile":
                     (self.root / "state/profile-recovery").mkdir()
                 else:
-                    (self.root / "etc/core/recovery").mkdir(parents=True)
+                    (self.root / "state/core/recovery").mkdir(parents=True)
                 actions = (self.root / "actions").read_bytes()
                 result = self.recover()
                 self.assertNotEqual(result.returncode, 0, result.stderr)

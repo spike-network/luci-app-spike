@@ -31,6 +31,7 @@ class ClientPolicyTransactionTests(unittest.TestCase):
         (self.root / "config").write_text("old-config\n")
         self.env = dict(os.environ, FIXTURE_ROOT=str(self.root),
                         SPIKE_ETC=str(self.etc), SPIKE_STATE=str(self.root / "state/control"),
+                        SPIKE_STATE_ROOT=str(self.root / "state"),
                         SPIKE_CONFIG=str(self.root / "config"), SPIKE_RUN=str(self.root / "run"))
         self.env["SPIKE_APPLY"] = str(ROOT / "spike/files/spike-apply")
         self.env["PATH"] = f"{ROOT / 'scripts/fixtures'}:{self.env['PATH']}"
@@ -49,6 +50,7 @@ SPIKE_ETC="$FIXTURE_ROOT/etc"
 PROFILE_DIR="$SPIKE_ETC/profiles"
 CACHE_DIR="$FIXTURE_ROOT/cache"
 STATE_DIR="$FIXTURE_ROOT/state"
+CONTROL_DIR="$STATE_DIR/control"
 RUNTIME_DIR="$FIXTURE_ROOT/runtime"
 LOG_DIR="$FIXTURE_ROOT/log"
 LOG_FILE="$LOG_DIR/test.log"

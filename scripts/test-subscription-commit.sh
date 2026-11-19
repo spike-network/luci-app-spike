@@ -8,12 +8,13 @@ if ! command -v jsonfilter >/dev/null 2>&1; then
 	export PATH
 fi
 SPIKE_STATE="$TMP/state/control"
+SPIKE_STATE_ROOT="$TMP/state"
 SPIKE_RUN="$TMP/run"
 SPIKE_ETC="$TMP/etc"
 SPIKE_CONFIG="$TMP/config"
 SPIKE_INIT="$TMP/init"
 SPIKE_CTL="$TMP/ctl"
-export SPIKE_STATE SPIKE_RUN SPIKE_ETC SPIKE_CONFIG SPIKE_INIT SPIKE_CTL TMP
+export SPIKE_STATE SPIKE_STATE_ROOT SPIKE_RUN SPIKE_ETC SPIKE_CONFIG SPIKE_INIT SPIKE_CTL TMP
 sed '/^case "${1:-}" in/,$d' "$ROOT/spike/files/spike-apply" > "$TMP/functions.sh"
 . "$TMP/functions.sh"
 state="$TMP/state/subscriptions/fixture"

@@ -18,10 +18,10 @@ for (const pending of [false, true]) {
   }, (path) => {
     checked.push(path);
     // Other recovery journals, when supported, are independently absent.
-    return path === "/var/lib/spike/control/configuration-recovery" ? pending : false;
+    return path === "/etc/spike/control/configuration-recovery" ? pending : false;
   }, (value) => "'" + value + "'", () => ({}), JSON.parse, "/usr/libexec/spike-apply");
   assert.equal(status.configuration_recovery_pending, pending);
-  assert.equal(checked.filter((path) => path === "/var/lib/spike/control/configuration-recovery").length, 1);
+  assert.equal(checked.filter((path) => path === "/etc/spike/control/configuration-recovery").length, 1);
   assert.equal(commands.length, 1);
 }
 

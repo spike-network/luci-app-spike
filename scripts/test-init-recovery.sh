@@ -43,6 +43,7 @@ SPIKE_ETC="$TMP/etc"
 PROFILE_DIR="$SPIKE_ETC/profiles"
 CACHE_DIR="$TMP/cache"
 STATE_DIR="$TMP/state"
+CONTROL_DIR="$STATE_DIR/control"
 RUNTIME_DIR="$TMP/runtime"
 STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 LOG_DIR="$TMP/log"
@@ -140,6 +141,7 @@ for stage in "$RUNTIME_DIR"/.applied.*; do [ ! -e "$stage" ]; done
 # Saving a different desired enabled value must not opt it into boot startup.
 (
 	STATE_DIR="$TMP/disabled-state"
+	CONTROL_DIR="$STATE_DIR/control"
 	mkdir -p "$STATE_DIR/control" "$TMP/disabled-snapshot"
 	printf '%s\n' "config spike 'main'" "option enabled '0'" > "$TMP/disabled-snapshot/active.uci"
 	printf '%s\n' startup-disabled > "$TMP/disabled-snapshot/active.fingerprint"
@@ -172,6 +174,7 @@ for stage in "$RUNTIME_DIR"/.applied.*; do [ ! -e "$stage" ]; done
 	fi
 	cleanup_applied_state
 	STATE_DIR="$TMP/first-boot-state"
+	CONTROL_DIR="$STATE_DIR/control"
 	boot
 	[ -e "$TMP/boot-started" ]
 )
@@ -202,7 +205,7 @@ export FAKE_APPLY_CALLS="$TMP/apply.calls"
 	SPIKE_APPLY="$TMP/fake-apply"
 	if defer_to_core_recovery; then echo 'deferred without a Core journal' >&2; exit 1; fi
 	[ ! -e "$FAKE_APPLY_CALLS" ]
-	mkdir -p "$SPIKE_ETC/core/recovery"
+	mkdir -p "$CONTROL_DIR/core/recovery"
 	: > "$LOG_FILE"
 	defer_to_core_recovery
 	grep -Fx 'submit core-rollback 1' "$FAKE_APPLY_CALLS" >/dev/null
@@ -218,6 +221,6 @@ export FAKE_APPLY_CALLS="$TMP/apply.calls"
 	SPIKE_CORE_TRANSITION=1
 	if defer_to_core_recovery; then echo 'worker start was deferred' >&2; exit 1; fi
 	[ ! -s "$FAKE_APPLY_CALLS" ]
-	rm -rf "$SPIKE_ETC/core"
+	rm -rf "$CONTROL_DIR/core"
 )
 printf 'init recovery tests passed\n'

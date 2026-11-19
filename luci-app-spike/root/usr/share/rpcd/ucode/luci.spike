@@ -850,8 +850,8 @@ const methods = {
 				command += ' ' + quote(sprintf('%s', id));
 			const result = run(command);
 			const parsed = parse_json_output(result.stdout, result.code);
-			parsed.profile_recovery_pending = path_exists('/var/lib/spike/control/profile-recovery');
-			parsed.configuration_recovery_pending = path_exists('/var/lib/spike/control/configuration-recovery');
+			parsed.profile_recovery_pending = path_exists('/etc/spike/control/profile-recovery');
+			parsed.configuration_recovery_pending = path_exists('/etc/spike/control/configuration-recovery');
 			if (result.code != 0)
 				parsed.exit_code = result.code;
 			return parsed;
@@ -915,9 +915,9 @@ const methods = {
 	core_status: {
 		call: function () {
 			const installed = run(SPIKE_BIN + ' --version');
-			const rollback_path = '/etc/spike/core/spike.rollback';
+			const rollback_path = '/etc/spike/control/core/spike.rollback';
 			const rollback = stat(rollback_path) ? run(rollback_path + ' --version') : null;
-			const recovery_path = '/etc/spike/core/recovery';
+			const recovery_path = '/etc/spike/control/core/recovery';
 			const recovery_pending = path_exists(recovery_path);
 			const machine = run('uname -m');
 			const uci = cursor();

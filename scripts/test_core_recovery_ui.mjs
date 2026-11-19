@@ -21,7 +21,7 @@ for (const recoveryType of ["absent", "directory", "dangling-symlink"]) {
         return { code: 0, stdout: command === "uname -m" ? "x86_64\n" : "mock-core\n" };
       },
       (path) => {
-        assert.equal(path, "/etc/spike/core/recovery");
+        assert.equal(path, "/etc/spike/control/core/recovery");
         return recovery;
       },
       (path) => path.endsWith("/recovery") ? (recoveryType === "directory" ? { type: "directory" } : null)

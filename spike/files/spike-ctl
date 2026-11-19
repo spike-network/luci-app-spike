@@ -3,7 +3,7 @@
 # Example: spike-ctl status --socket --json
 
 PROG="${SPIKE_BIN:-/usr/bin/spike}"
-CACHE_DIR="${SPIKE_CACHE_DIR:-/var/cache/spike}"
+CACHE_DIR="${SPIKE_CACHE_DIR:-/etc/spike/cache}"
 STATE_DIR="${SPIKE_STATE_DIR:-/var/lib/spike}"
 RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
 

@@ -1,2 +1,3 @@
 /etc/config/spike
 /etc/spike/profiles/
+/etc/spike/control/active.snapshot

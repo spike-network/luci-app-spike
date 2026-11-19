@@ -12,7 +12,10 @@ CONF="spike"
 
 SPIKE_ETC="/etc/spike"
 PROFILE_DIR="$SPIKE_ETC/profiles"
-CACHE_DIR="/var/cache/spike"
+# The cache and the apply control state must survive a reboot; the Core
+# runtime state directory may not.
+CACHE_DIR="$SPIKE_ETC/cache"
+CONTROL_DIR="$SPIKE_ETC/control"
 STATE_DIR="/var/lib/spike"
 RUNTIME_DIR="/run/spike"
 STOPPING_FILE="$RUNTIME_DIR/service-stopping"
@@ -97,7 +100,7 @@ load_startup_config() {
 	fi
 	applied_dir="$(mktemp -d "$RUNTIME_DIR/.applied.XXXXXX")" || return 1
 	APPLIED_STATE_DIR="$applied_dir"
-	if ! SPIKE_STATE="$STATE_DIR/control" "$SPIKE_APPLY" snapshot-read "$applied_dir"; then
+	if ! SPIKE_STATE="$CONTROL_DIR" "$SPIKE_APPLY" snapshot-read "$applied_dir"; then
 		cleanup_applied_state
 		return 1
 	fi
@@ -447,7 +450,7 @@ boot() {
 # An interrupted Core transition leaves an uncommitted binary installed. Hand
 # startup to Core recovery unless the apply worker itself is starting Spike.
 defer_to_core_recovery() {
-	local journal="$SPIKE_ETC/core/recovery" output status=0
+	local journal="$CONTROL_DIR/core/recovery" output status=0
 	[ -z "${SPIKE_CORE_TRANSITION:-}" ] || return 1
 	[ -e "$journal" ] || [ -L "$journal" ] || return 1
 	# rc.common holds the procd service lock on fd 1000 while starting; the
