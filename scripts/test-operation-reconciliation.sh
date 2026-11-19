@@ -16,9 +16,11 @@ SPIKE_STATE="$TMP/state"
 SPIKE_RUN="$TMP/run"
 SPIKE_ETC="$TMP/etc"
 SPIKE_BINARY="$TMP/bin/spike"
-export SPIKE_STATE SPIKE_RUN SPIKE_ETC SPIKE_BINARY
-APPLY="${SPIKE_RECONCILE_TEST_SOURCE:-$ROOT/spike/files/spike-apply}"
-sed '/^case "${1:-}" in/,$d' "$APPLY" > "$TMP/functions.sh"
+SPIKE_STATE_ROOT="$TMP/state-root"
+export SPIKE_STATE SPIKE_RUN SPIKE_ETC SPIKE_BINARY SPIKE_STATE_ROOT
+LEGACY="${SPIKE_RECONCILE_TEST_SOURCE:-$ROOT/spike/files/spike-apply}"
+APPLY="${SPIKE_APPLY_TEST_BIN:-$LEGACY}"
+sed '/^case "${1:-}" in/,$d' "$LEGACY" > "$TMP/functions.sh"
 . "$TMP/functions.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 reset_fixture() {
@@ -40,7 +42,7 @@ reset_fixture() {
 	echo "$operation_id" > "$LOCK_DIR/operation_id"
 	write_state queued running initial restart
 }
-status() { sh "$APPLY" status "$operation_id" > "$TMP/status.json"; }
+status() { "$APPLY" status "$operation_id" > "$TMP/status.json"; }
 assert_status() {
 	python3 - "$TMP/status.json" "$1" "$2" <<'PY'
 import json, sys
@@ -84,7 +86,7 @@ assert_status interrupted failed
 cmp -s "$operation_dir/state.json" "$TMP/killed-state.json" || fail 'status rewrote stale state'
 cmp -s "$TMP/old" "$CORE_RECOVERY/previous" || fail 'status changed recovery binary'
 [ -d "$LOCK_DIR" ] || fail 'read-only status removed dead lock'
-sh "$APPLY" history 20 > "$TMP/history.json"
+"$APPLY" history 20 > "$TMP/history.json"
 python3 - "$TMP/status.json" "$TMP/history.json" <<'PY'
 import json, sys
 status = json.load(open(sys.argv[1]))
@@ -167,7 +169,7 @@ assert_status committed succeeded
 reset_fixture
 echo invalid-json > "$operation_dir/state.json"
 if status 2>/dev/null; then fail 'corrupt status was accepted'; fi
-if sh "$APPLY" history 20 > "$TMP/history.json" 2>/dev/null; then fail 'corrupt history was accepted'; fi
+if "$APPLY" history 20 > "$TMP/history.json" 2>/dev/null; then fail 'corrupt history was accepted'; fi
 python3 - "$TMP/status.json" "$TMP/history.json" <<'PY'
 import json, sys
 for path in sys.argv[1:]:

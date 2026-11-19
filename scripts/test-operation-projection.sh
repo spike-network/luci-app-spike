@@ -7,9 +7,11 @@ PATH="$PATH:$ROOT/scripts/fixtures"
 SPIKE_STATE="$TMP/state"
 SPIKE_RUN="$TMP/run"
 SPIKE_ETC="$TMP/etc"
-export PATH SPIKE_STATE SPIKE_RUN SPIKE_ETC
-APPLY="$ROOT/spike/files/spike-apply"
-sed '/^case "${1:-}" in/,$d' "$APPLY" > "$TMP/functions.sh"
+SPIKE_STATE_ROOT="$TMP/state-root"
+export PATH SPIKE_STATE SPIKE_RUN SPIKE_ETC SPIKE_STATE_ROOT
+LEGACY="$ROOT/spike/files/spike-apply"
+APPLY="${SPIKE_APPLY_TEST_BIN:-$LEGACY}"
+sed '/^case "${1:-}" in/,$d' "$LEGACY" > "$TMP/functions.sh"
 . "$TMP/functions.sh"
 worker=""
 cleanup() {
@@ -64,21 +66,21 @@ while [ ! -e "$TMP/worker-ready" ]; do
 	[ "$attempt" -lt 100 ] && kill -0 "$worker" || fail 'worker did not acquire its lease'
 	sleep 0.05
 done
-sh "$APPLY" status 1000 > "$TMP/status.json"
+"$APPLY" status 1000 > "$TMP/status.json"
 assert_status queued running
 # A live lease for a different ID cannot keep an old operation alive.
 echo 2000 > "$LOCK_DIR/operation_id"
-sh "$APPLY" status 1000 > "$TMP/status.json"
+"$APPLY" status 1000 > "$TMP/status.json"
 assert_status interrupted failed
 echo 1000 > "$LOCK_DIR/operation_id"
 kill -KILL "$worker"
 if wait "$worker" 2>/dev/null; then fail 'killed worker succeeded'; fi
 worker=""
-sh "$APPLY" status 1000 > "$TMP/status.json"
+"$APPLY" status 1000 > "$TMP/status.json"
 assert_status interrupted failed
 cmp "$operation_dir/state.json" "$TMP/initial.json"
 [ -d "$LOCK_DIR" ] || fail 'status removed the abandoned lock'
-sh "$APPLY" history 20 > "$TMP/history.json"
+"$APPLY" history 20 > "$TMP/history.json"
 python3 - "$TMP/status.json" "$TMP/history.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as stream:
@@ -97,8 +99,8 @@ project_operation_state 1000 > "$TMP/status.json"
 assert_status committed succeeded
 
 echo invalid-json > "$operation_dir/state.json"
-if sh "$APPLY" status 1000 > "$TMP/status.json" 2>/dev/null; then fail 'corrupt state accepted'; fi
-if sh "$APPLY" history 20 > "$TMP/history.json" 2>/dev/null; then fail 'corrupt history accepted'; fi
+if "$APPLY" status 1000 > "$TMP/status.json" 2>/dev/null; then fail 'corrupt state accepted'; fi
+if "$APPLY" history 20 > "$TMP/history.json" 2>/dev/null; then fail 'corrupt history accepted'; fi
 python3 - "$TMP/status.json" "$TMP/history.json" <<'PY'
 import json, sys
 for path in sys.argv[1:]:
