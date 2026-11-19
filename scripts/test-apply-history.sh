@@ -2,6 +2,7 @@
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APPLY="${SPIKE_APPLY_TEST_BIN:-$ROOT/spike/files/spike-apply}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 if ! command -v jsonfilter >/dev/null 2>&1; then
@@ -17,7 +18,7 @@ for id in 100-1 200-1 300-1; do
 done
 
 SPIKE_RUN="$TMP/run" SPIKE_STATE="$TMP/state" SPIKE_ETC="$TMP/etc" \
-	"$ROOT/spike/files/spike-apply" history 2 > "$TMP/history.json"
+	"$APPLY" history 2 > "$TMP/history.json"
 
 python3 - "$TMP/history.json" <<'PY'
 import json
