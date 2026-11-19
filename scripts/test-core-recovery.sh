@@ -92,7 +92,7 @@ run_init_action() {
 wait_stopped() { fault wait-stopped; }
 wait_ready() { fault wait-ready; }
 ready_timeout() { echo 10; }
-write_state() { command printf '%s %s\n' "$1" "$2" > "$TMP/result"; }
+write_state() { command printf '%s %s\n' "$1" "$2" > "$TMP/result"; command printf '%s\n' "$3" > "$TMP/message"; }
 render_candidate() { echo candidate-profile > "$1"; }
 core_check_candidate() { :; }
 core_capture_preflight() { :; }
@@ -147,12 +147,17 @@ prepare_interrupted() {
 }
 
 reset_fixture
+operation_action=core-install
 if run_core_install 1.2.3; then :; else fail 'successful install failed'; fi
+grep -q '^Core installed successfully: ' "$TMP/message" || fail "install reported: $(cat "$TMP/message")"
 cmp -s "$TMP/new" "$SPIKE_BINARY" || fail 'candidate was not installed'
 cmp -s "$TMP/old" "$CORE_ROLLBACK" || fail 'rollback version missing'
 [ ! -e "$CORE_RECOVERY" ] || fail 'successful journal was not cleaned'
 assert_no_staging
+operation_action=core-rollback
 if run_core_rollback; then :; else fail 'ordinary rollback failed'; fi
+grep -q '^Core rolled back successfully: ' "$TMP/message" || fail "rollback reported: $(cat "$TMP/message")"
+operation_action=""
 assert_old
 cmp -s "$TMP/new" "$CORE_ROLLBACK" || fail 'rollback toggle lost the newer version'
 

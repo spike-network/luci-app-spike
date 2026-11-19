@@ -2675,7 +2675,7 @@ core_fail_after_stop() {
 }
 
 core_activate_candidate() {
-	local binary="$1" version_output candidate="$operation_dir/core-candidate.conf" next="$SPIKE_BINARY.new.$$"
+	local binary="$1" version_output message candidate="$operation_dir/core-candidate.conf" next="$SPIKE_BINARY.new.$$"
 	if is_running; then core_was_running=1; else core_was_running=0; fi
 	write_state "validating_core" "running" "Validating the active configuration with the candidate Core" || return 1
 	if [ -f "$ACTIVE_UCI" ] && [ -f "$ACTIVE_EFFECTIVE" ]; then
@@ -2752,7 +2752,12 @@ core_activate_candidate() {
 	fi
 	core_mark committed || return 1
 	version_output="$($SPIKE_BINARY --version 2>/dev/null || true)"
-	core_finish_operation "committed" "succeeded" "Core installed successfully: $version_output" "$([ "$core_was_running" -eq 1 ] && echo restart || echo none)"
+	if [ "$operation_action" = core-rollback ]; then
+		message="Core rolled back successfully: $version_output"
+	else
+		message="Core installed successfully: $version_output"
+	fi
+	core_finish_operation "committed" "succeeded" "$message" "$([ "$core_was_running" -eq 1 ] && echo restart || echo none)"
 }
 
 run_core_install() {
