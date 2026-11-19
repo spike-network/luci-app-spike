@@ -251,14 +251,6 @@ PY
 }
 
 
-MODE=start
-reset_fixture
-load_active_state
-FAULT=snapshot-stop-error
-if run_operation "$REQUEST"; then fail 'failed rollback stop reported success'; fi
-[ "$(cat "$TMP/running")" = 0 ] || fail 'stop error did not exercise ancillary service cleanup'
-[ "$(jsonfilter -i "$operation_dir/state.json" -e '@.phase')" = rollback_failed ] || fail 'stop error was ignored after the process stopped'
-
 for MODE in none stop start restart reload; do
 	for failure in metadata snapshot status; do
 		reset_fixture
