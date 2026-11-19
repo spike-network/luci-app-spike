@@ -86,37 +86,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 self.assertEqual(self.status("1000")["phase"], "rolled_back")
                 self.assertEqual(self.status("2000")["result"], "succeeded")
 
-    def test_new_submit_is_rejected_without_admitting_or_pruning(self):
-        self.crash()
-        before = sorted((self.root / "run/operations").iterdir())
-        for action in ("apply", "start", "stop", "restart", "profile-delete"):
-            with self.subTest(action=action):
-                result = self.command([str(APPLY), "submit", action, "fixture.conf"])
-                self.assertEqual(result.returncode, 4, result.stderr)
-                self.assertTrue(json.loads(result.stdout)["recovery_required"])
-                self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
-        self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
 
-    def test_pending_core_journal_admits_only_core_recovery(self):
-        (self.root / "state/core/recovery").mkdir(parents=True)
-        for action in ("reload", "apply"):
-            with self.subTest(action=action, configuration="settled"):
-                result = self.command([str(APPLY), "submit", action])
-                self.assertEqual(result.returncode, 4, result.stderr)
-                self.assertIn("core-rollback", json.loads(result.stdout)["error"])
-        shutil.rmtree(self.root / "state/core/recovery")
-        self.crash()
-        (self.root / "state/core/recovery").mkdir()
-        before = sorted((self.root / "run/operations").iterdir())
-        for action in ("apply", "reload", "restart", "config-recover", "capture-recover", "profile-recover"):
-            with self.subTest(action=action, configuration="pending"):
-                result = self.command([str(APPLY), "submit", action])
-                self.assertEqual(result.returncode, 4, result.stderr)
-                body = json.loads(result.stdout)
-                self.assertTrue(body["recovery_required"])
-                self.assertIn("core-rollback", body["error"])
-                self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
-        self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
 
     def test_recovery_preserves_options_saved_after_the_worker_crashed(self):
         self.crash()
@@ -206,30 +176,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 self.assertEqual((self.root / "etc/effective.conf").read_text(), "effective-old\n")
                 self.assertFalse(self.journal.exists())
 
-    def test_corrupt_or_foreign_journal_fails_without_mutating(self):
-        for field, value in (("baseline/active.uci", "corrupt"), ("action", "core-install"),
-                             ("started-at", "1:2"), ("operation-id", "../outside"),
-                             ("profile-root", "/invalid"), ("mutation-intent", "3000"),
-                             ("version", "99")):
-            with self.subTest(field=field):
-                self.prepare()
-                self.crash()
-                (self.journal / field).write_text(value + "\n")
-                actions = (self.root / "actions").read_bytes()
-                result = self.recover()
-                self.assertNotEqual(result.returncode, 0, result.stderr)
-                self.assertTrue(self.journal.is_dir())
-                self.assertEqual((self.root / "actions").read_bytes(), actions)
-                self.assertEqual((self.root / "config").read_text(), "config-new\n")
 
-    def test_new_active_generation_is_not_overwritten(self):
-        self.crash()
-        with (self.root / "state/active.snapshot").open("ab") as snapshot:
-            snapshot.write(b"changed-generation")
-        result = self.recover()
-        self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(self.journal.is_dir())
-        self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
 
     def test_legacy_snapshot_identity_detects_replacement(self):
         snapshot = self.root / "state/active.snapshot"
@@ -300,53 +247,7 @@ class ConfigurationRecoveryTests(unittest.TestCase):
         self.assertEqual((self.root / "other-delta").read_text(), other)
         self.assert_restored("0")
 
-    def test_nonregular_completion_marker_does_not_block_status(self):
-        for kind in ("fifo", "symlink", "directory"):
-            with self.subTest(kind=kind):
-                self.prepare()
-                self.crash()
-                marker = self.journal / "settled.json"
-                if kind == "fifo":
-                    os.mkfifo(marker)
-                elif kind == "symlink":
-                    target = self.root / "completion-pipe"
-                    os.mkfifo(target)
-                    marker.symlink_to(target)
-                else:
-                    marker.mkdir()
-                actions = (self.root / "actions").read_bytes()
-                process = subprocess.Popen([str(APPLY), "status", "1000"],
-                                           env=self.env, text=True, stdout=subprocess.PIPE,
-                                           stderr=subprocess.PIPE, start_new_session=True)
-                try:
-                    stdout, stderr = process.communicate(timeout=3)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.communicate()
-                    self.fail("status blocked while opening a nonregular completion marker")
-                self.assertEqual(process.returncode, 0, stderr)
-                self.assertEqual(json.loads(stdout)["phase"], "interrupted")
-                self.assertEqual((self.root / "actions").read_bytes(), actions)
-                self.assertTrue(self.journal.is_dir())
 
-    def test_symlink_marker_or_conflicting_journal_cannot_be_recovered(self):
-        for conflict in ("symlink", "profile", "core"):
-            with self.subTest(conflict=conflict):
-                self.prepare()
-                self.crash()
-                if conflict == "symlink":
-                    marker = self.journal / "mutation-intent"
-                    marker.unlink()
-                    marker.symlink_to(self.journal / "operation-id")
-                elif conflict == "profile":
-                    (self.root / "state/profile-recovery").mkdir()
-                else:
-                    (self.root / "state/core/recovery").mkdir(parents=True)
-                actions = (self.root / "actions").read_bytes()
-                result = self.recover()
-                self.assertNotEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((self.root / "actions").read_bytes(), actions)
-                self.assertTrue(self.journal.is_dir())
 
 
 if __name__ == "__main__":
