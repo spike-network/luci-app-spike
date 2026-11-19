@@ -39,7 +39,8 @@ exit 0
 EOF
 cat >"$TMP/bin/pidof" <<'EOF'
 #!/bin/sh
-exit "${FAKE_PIDOF_STATUS:-0}"
+[ "${FAKE_PIDOF_STATUS:-0}" -eq 0 ] || exit "$FAKE_PIDOF_STATUS"
+[ -z "${FAKE_PIDOF_PIDS:-}" ] || printf '%s\n' "$FAKE_PIDOF_PIDS"
 EOF
 cat >"$TMP/spike-api" <<'EOF'
 #!/bin/sh
@@ -123,5 +124,38 @@ FAKE_SPIKE_LOG="$TMP/spike.log" \
 
 [ "$(cat "$TMP/firewall.log")" = clear ]
 test ! -s "$TMP/spike.log"
+
+# pidof also lists init script processes (the shell running as "spike"). They
+# must not count as the runtime; a real runtime still must.
+mkdir -p "$TMP/proc/11" "$TMP/proc/22"
+ln -s /bin/busybox "$TMP/proc/11/exe"
+ln -s /usr/bin/spike "$TMP/proc/22/exe"
+run_pidof_case() {
+	rm -f "$TMP/runtime/service-stopping"
+	: >"$TMP/firewall.log"
+	: >"$TMP/spike.log"
+	PATH="$TMP/bin:$PATH" \
+	SPIKE_API="$TMP/spike-api" \
+	SPIKE_FIREWALL="$TMP/firewall" \
+	SPIKE_PROG="$TMP/spike" \
+	SPIKE_PROC="$TMP/proc" \
+	SPIKE_EFFECTIVE_PROFILE="$TMP/effective.conf" \
+	SPIKE_CACHE_DIR="$TMP/cache" \
+	SPIKE_STATE_DIR="$TMP/state" \
+	SPIKE_RUNTIME_DIR="$TMP/runtime" \
+	SPIKE_GATEWAY_GUARD_READY="$TMP/runtime/guard.ready" \
+	SPIKE_LOG_FILE="$TMP/log/spike.log" \
+	SPIKE_GATEWAY_GUARD_ONCE=1 \
+	FAKE_API_STATUS=1 \
+	FAKE_PIDOF_PIDS="$1" \
+	FAKE_FIREWALL_LOG="$TMP/firewall.log" \
+	FAKE_SPIKE_LOG="$TMP/spike.log" \
+	sh -c 'mkdir -p "$SPIKE_PROC/$$" && ln -s /bin/busybox "$SPIKE_PROC/$$/exe" && exec "$0"' \
+		"$ROOT/spike/files/spike-gateway-guard"
+}
+run_pidof_case 11
+grep -F -- 'capture-recover' "$TMP/spike.log" >/dev/null || { echo 'FAIL: init script process hid a stopped runtime' >&2; exit 1; }
+run_pidof_case "11 22"
+if grep -F -- 'capture-recover' "$TMP/spike.log" >/dev/null; then echo 'FAIL: running runtime triggered recovery' >&2; exit 1; fi
 
 printf 'gateway guard tests passed\n'

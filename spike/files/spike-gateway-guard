@@ -13,6 +13,7 @@ RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
 STOPPING_FILE="${SPIKE_STOPPING_FILE:-$RUNTIME_DIR/service-stopping}"
 READY_FILE="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
 LOG_FILE="${SPIKE_LOG_FILE:-/var/log/spike/spike.log}"
+SPIKE_PROC="${SPIKE_PROC:-/proc}"
 POLL_INTERVAL="${SPIKE_GATEWAY_GUARD_INTERVAL:-1}"
 RUN_ONCE="${SPIKE_GATEWAY_GUARD_ONCE:-0}"
 # shellcheck disable=SC1090
@@ -26,6 +27,21 @@ PROBE_NAMESPACE=""
 case "$POLL_INTERVAL" in
 *[!0-9]*|0|"") POLL_INTERVAL=1 ;;
 esac
+
+# pidof also matches init script processes, which run as "spike" under the
+# shell, for example a concurrent "/etc/init.d/spike running". Drop processes
+# whose executable is this shell; keep any whose executable cannot be read.
+spike_running() {
+	local pid exe shell
+	shell="$(readlink "$SPIKE_PROC/$$/exe" 2>/dev/null || true)"
+	for pid in $(pidof spike 2>/dev/null || true); do
+		if [ -n "$shell" ] && exe="$(readlink "$SPIKE_PROC/$pid/exe" 2>/dev/null)" && [ "$exe" = "$shell" ]; then
+			continue
+		fi
+		return 0
+	done
+	return 1
+}
 
 gateway_enabled() {
 	[ ! -f "$STOPPING_FILE" ] || return 1
@@ -152,7 +168,7 @@ while [ "$shutdown" -eq 0 ]; do
 			fi
 			active_namespace="$PROBE_NAMESPACE"
 		fi
-		if pidof spike >/dev/null 2>&1; then
+		if spike_running; then
 			process_state=up
 		elif [ "$process_state" != down ]; then
 			if recover_capture; then

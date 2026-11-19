@@ -1,6 +1,6 @@
 'use strict';
 
-import { popen, readfile, writefile, lsdir, stat, lstat, unlink, basename } from 'fs';
+import { popen, readfile, writefile, lsdir, stat, lstat, readlink, unlink, basename } from 'fs';
 import { cursor } from 'uci';
 
 const PROFILE_DIR = '/etc/spike/profiles';
@@ -131,12 +131,25 @@ function subscription_record(section) {
 	};
 }
 
+// pidof also matches the init script, which runs as "spike" under the shell, so
+// match on the executable instead. The path gains a suffix once the binary on
+// disk has been replaced.
+function spike_process_running() {
+	for (let name in lsdir('/proc') || []) {
+		if (!match(name, /^[0-9]+$/))
+			continue;
+		const exe = readlink('/proc/' + name + '/exe');
+		if (exe == SPIKE_BIN || exe == SPIKE_BIN + ' (deleted)')
+			return true;
+	}
+	return false;
+}
+
 function is_running() {
 	const sock = stat(SOCKET);
 	if (sock != null && sock.type == 'socket')
 		return true;
-	const proc = run('pidof spike');
-	return proc.code == 0 && trim(proc.stdout) != '';
+	return spike_process_running();
 }
 
 // True for any directory entry, including a dangling symlink.
