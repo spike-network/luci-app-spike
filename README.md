@@ -109,7 +109,7 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 `cross-build.sh` 从同一次构建生成 `spike` 和 `spike-apply`。默认使用相邻的 `spike-core`，用 `SPIKE_SRC` 选择包含协调器的 worktree，用 `SPIKE_OUT_DIR` 指定输出目录。检测到 `/etc/openwrt_release` 时脚本会退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
 
-包安装与上传都要求配对的协调器。上传时默认从 `SPIKE_BIN` 的同目录取 `spike-apply`，也可用 `SPIKE_APPLY_BIN` 指定。协调器在生命周期锁下激活。已有操作或待恢复日志会使激活报错，现有协调器仍可用于查询和恢复。完成操作或恢复后重试安装或上传即可。
+包安装与上传都要求配对的协调器。上传时默认从 `SPIKE_BIN` 的同目录取 `spike-apply`，也可用 `SPIKE_APPLY_BIN` 指定。协调器在生命周期锁下激活。包安装遇到忙碌时每秒重试一次，最多等待 60 秒。发现待恢复日志时立即报错。包升级的激活若被拒绝，引擎已是新版本，协调器仍是旧版本，这个组合可以继续使用，完成操作或恢复后重新安装即可。
 
 `node scripts/test_upload.mjs` 在本机空目录执行上传流程，SSH/rsync 均使用桩，
 不会连接设备。它将 staging 与实际 Core package install recipe 及 LuCI 静态文件

@@ -161,13 +161,22 @@ if [ -n "$${IPKG_INSTROOT}" ]; then
 	cp -p "$$entry.pkg" "$$tmp"
 	mv -f "$$tmp" "$$entry.active"
 else
-	if "$$entry.pkg" activate-coordinator "$$entry.active"; then
-		:
-	else
-		code=$$?
-		echo "error: Spike coordinator activation refused (exit $$code)" >&2
-		exit "$$code"
-	fi
+	retries=0
+	while :; do
+		if output=$$("$$entry.pkg" activate-coordinator "$$entry.active" 2>&1); then
+			[ -z "$$output" ] || printf '%s\n' "$$output"
+			break
+		else
+			code=$$?
+		fi
+		if [ "$$code" -ne 3 ] || [ "$$retries" -ge 60 ]; then
+			[ -z "$$output" ] || printf '%s\n' "$$output" >&2
+			echo "error: Spike coordinator activation refused (exit $$code)" >&2
+			exit "$$code"
+		fi
+		retries=$$((retries + 1))
+		sleep 1
+	done
 fi
 [ -n "$${IPKG_INSTROOT}" ] || {
 	mkdir -p /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply

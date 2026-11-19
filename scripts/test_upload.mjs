@@ -44,6 +44,12 @@ try {
   write(mockApply, `#!/bin/sh
 set -e
 if [ "$1" = activate-coordinator ]; then
+  if [ -n "$MOCK_ATTEMPTS" ]; then
+    attempt=$(cat "$MOCK_ATTEMPTS")
+    attempt=$((attempt + 1))
+    printf '%s\n' "$attempt" > "$MOCK_ATTEMPTS"
+    if [ "$attempt" -le "$MOCK_BUSY_ATTEMPTS" ]; then exit 3; fi
+  fi
   [ -z "$MOCK_ACTIVATION_STATUS" ] || exit "$MOCK_ACTIVATION_STATUS"
   cp -p "$0" "$2"
 else
@@ -265,15 +271,31 @@ console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(p
   assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'legacy coordinator');
   const activation = hook('postinst').split('\n[ -n "${IPKG_INSTROOT}" ] || {')[0];
   const live = activation.replaceAll('/usr/libexec', join(packaged, 'usr/libexec'));
+  const delays = join(temp, 'activation-delays');
+  const attempts = join(temp, 'activation-attempts');
+  write(join(bin, 'sleep'), '#!/bin/sh\nprintf "%s\\n" "$1" >> "$MOCK_DELAYS"\n', 0o755);
+  const activationEnv = { ...env, IPKG_INSTROOT: '', MOCK_DELAYS: delays, MOCK_ATTEMPTS: attempts };
   for (const code of [3, 4]) {
+    writeFileSync(attempts, '0\n');
+    writeFileSync(delays, '');
     const refused = spawnSync('sh', ['-c', live], {
-      env: { ...env, IPKG_INSTROOT: '', MOCK_ACTIVATION_STATUS: String(code) },
+      env: { ...activationEnv, MOCK_BUSY_ATTEMPTS: '0', MOCK_ACTIVATION_STATUS: String(code) },
       encoding: 'utf8',
     });
     assert.equal(refused.status, code);
     assert.match(refused.stderr, /activation refused/);
     assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'legacy coordinator');
+    assert.equal(readFileSync(attempts, 'utf8').trim(), code === 3 ? '61' : '1');
+    assert.equal(readFileSync(delays, 'utf8'), code === 3 ? '1\n'.repeat(60) : '');
   }
+  writeFileSync(attempts, '0\n');
+  writeFileSync(delays, '');
+  execFileSync('sh', ['-c', live], {
+    env: { ...activationEnv, MOCK_BUSY_ATTEMPTS: '3', MOCK_ACTIVATION_STATUS: '' },
+  });
+  assert.equal(readFileSync(attempts, 'utf8').trim(), '4');
+  assert.equal(readFileSync(delays, 'utf8'), '1\n'.repeat(3));
+  assert.equal(execFileSync(entry, ['status'], { encoding: 'utf8' }).trim(), 'rust coordinator');
   // Image construction installs the packaged image without running its binary.
   execFileSync('sh', ['-c', hook('postinst')], {
     env: { ...env, IPKG_INSTROOT: packaged, MOCK_ACTIVATION_STATUS: '3' },
