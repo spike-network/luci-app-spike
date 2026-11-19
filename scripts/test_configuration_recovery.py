@@ -96,6 +96,27 @@ class ConfigurationRecoveryTests(unittest.TestCase):
                 self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
         self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
 
+    def test_pending_core_journal_admits_only_core_recovery(self):
+        (self.root / "etc/core/recovery").mkdir(parents=True)
+        for action in ("reload", "apply"):
+            with self.subTest(action=action, configuration="settled"):
+                result = self.command(["sh", str(APPLY), "submit", action])
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertIn("core-rollback", json.loads(result.stdout)["error"])
+        shutil.rmtree(self.root / "etc/core/recovery")
+        self.crash()
+        (self.root / "etc/core/recovery").mkdir()
+        before = sorted((self.root / "run/operations").iterdir())
+        for action in ("apply", "reload", "restart", "config-recover", "capture-recover", "profile-recover"):
+            with self.subTest(action=action, configuration="pending"):
+                result = self.command(["sh", str(APPLY), "submit", action])
+                self.assertEqual(result.returncode, 4, result.stderr)
+                body = json.loads(result.stdout)
+                self.assertTrue(body["recovery_required"])
+                self.assertIn("core-rollback", body["error"])
+                self.assertEqual(sorted((self.root / "run/operations").iterdir()), before)
+        self.assertEqual((self.root / "runtime.conf").read_text(), "effective-new\n")
+
     def test_recovery_preserves_options_saved_after_the_worker_crashed(self):
         self.crash()
         (self.root / "config").write_text("newer-saved-options\n")

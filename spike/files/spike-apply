@@ -3236,7 +3236,14 @@ submit_operation() {
 	fi
 	operation_id="$id"
 	trap 'if [ "$submitted" -eq 0 ]; then release_lock; else close_lifecycle_lock; fi' EXIT
-	if [ "$action" != config-recover ] && { [ -e "$CONFIGURATION_RECOVERY" ] || [ -L "$CONFIGURATION_RECOVERY" ]; }; then
+	# The installed binary is uncommitted while a Core journal exists; only Core
+	# recovery may run, and it must not wait behind configuration recovery.
+	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
+		if [ "$action" != core-rollback ]; then
+			printf '%s\n' '{"ok":false,"recovery_required":true,"error":"Core recovery is pending; run spike-apply submit core-rollback"}'
+			exit 4
+		fi
+	elif [ "$action" != config-recover ] && { [ -e "$CONFIGURATION_RECOVERY" ] || [ -L "$CONFIGURATION_RECOVERY" ]; }; then
 		printf '%s\n' '{"ok":false,"recovery_required":true,"error":"configuration recovery is pending; run spike-apply submit config-recover"}'
 		exit 4
 	fi
@@ -3273,6 +3280,16 @@ worker_main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	# Binary journal recovery does not require a readable configuration snapshot.
+	if [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; then
+		if [ "$operation_action" = core-rollback ]; then
+			run_core_rollback
+			return
+		fi
+		write_state failed failed "Core recovery is pending; no new transition was started" none || return 1
+		operation_finished=1
+		return 1
+	fi
 	if [ "$operation_action" = config-recover ]; then
 		run_configuration_recover
 		return
@@ -3281,11 +3298,6 @@ worker_main() {
 		write_state failed failed "Configuration recovery is pending; no new transition was started" none || return 1
 		operation_finished=1
 		return 1
-	fi
-	# Binary journal recovery does not require a readable configuration snapshot.
-	if [ "$operation_action" = core-rollback ] && { [ -e "$CORE_RECOVERY" ] || [ -L "$CORE_RECOVERY" ]; }; then
-		run_core_rollback
-		return
 	fi
 	if [ "$operation_action" != profile-recover ] && { [ -e "$PROFILE_RECOVERY" ] || [ -L "$PROFILE_RECOVERY" ]; }; then
 		write_state failed failed "Profile recovery is pending; run spike-apply submit profile-recover before another transition" none || return 1
