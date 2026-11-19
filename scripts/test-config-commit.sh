@@ -290,8 +290,8 @@ for MODE in none stop start restart reload; do
 	done
 done
 
-# SIGTERM immediately after rename, before save returns, cannot undo the committed snapshot.
-for MODE in none stop start restart reload; do
+# Other post-publication signal cases run against the Rust worker.
+for MODE in restart; do
 	reset_fixture
 	mkdir "$LOCK_DIR"
 	echo 1000 > "$LOCK_DIR/operation_id"
