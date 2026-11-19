@@ -8,15 +8,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-sed '/^case "${1:-}" in/,$d' "$ROOT/spike/files/spike-apply" > "$TMP/apply.sh"
-(
-	unset SPIKE_STATE SPIKE_STATE_ROOT SPIKE_CACHE SPIKE_ETC
-	. "$TMP/apply.sh"
-	[ "$SPIKE_STATE" = /etc/spike/control ] || fail "apply control state: $SPIKE_STATE"
-	[ "$CORE_STATE" = /etc/spike/control/core ] || fail "apply Core state: $CORE_STATE"
-	[ "$SPIKE_CACHE" = /etc/spike/cache ] || fail "apply cache: $SPIKE_CACHE"
-	[ "$SPIKE_STATE_ROOT" = /var/lib/spike ] || fail "apply runtime state root: $SPIKE_STATE_ROOT"
-)
+# The Rust coordinator's paths are exercised in the spike-apply integration tests.
 (
 	extra_command() { :; }
 	. "$ROOT/spike/files/spike.init"
@@ -32,7 +24,7 @@ for file in spike-ctl spike-gateway-guard; do
 done
 # Only the package migration may still name the legacy in-memory locations.
 if grep -n '/var/cache/spike\|/var/lib/spike/control' \
-	"$ROOT/spike/files/spike-apply" "$ROOT/spike/files/spike.init" "$ROOT/spike/files/spike-ctl" \
+	"$ROOT/spike/files/spike-apply-launch" "$ROOT/spike/files/spike.init" "$ROOT/spike/files/spike-ctl" \
 	"$ROOT/spike/files/spike-gateway-guard" "$ROOT/spike/files/uci-defaults/99_spike" \
 	"$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$ROOT/scripts/upload.sh"; then
 	fail 'a shipped file still uses in-memory control or cache state'

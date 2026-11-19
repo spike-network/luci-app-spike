@@ -320,15 +320,15 @@ Unix socket 验证真实 reload、路由结果，以及 CLI 等待远程 include
 本地测试也覆盖超过 64 次更新、进程中断和快照重建；运行映像检查使用隔离的
 proc 路径 fixture。这不替代原生 OpenWrt 进程/锁工具和客户端实际转发验收。
 
-`sh scripts/test-active-snapshot.sh` 使用隔离临时目录，在真实的条件调用上下文
-注入复制、写入、权限和 rename 等失败，验证旧快照、回滚结果与 worker 清理；
-另覆盖读取期间换代、损坏归档和旧格式。此测试不替代 OpenWrt 上的
-rpcd/procd、掉电恢复或实际网关转发验收。
+在 Core 仓库运行 `cargo test -p spike-apply` 可以验证活动快照、状态投影和持久路径。
+Rust worker 测试在隔离目录中注入缺失输入、非普通文件和发布锁故障，检查旧快照、
+回滚结果与 worker 清理。测试也覆盖读取期间换代、损坏归档和旧格式。
+OpenWrt 上的 rpcd/procd、掉电恢复和网关转发仍需实机验收。
 `sh scripts/test-config-commit.sh` 覆盖无变更、停止、启动、重启和热重载路径的
 快照与终态写入故障，以及原子提交后、保存函数返回前的终止信号。
 提交前的可捕获信号尝试恢复旧运行配置；提交后只补记状态，不重复应用配置。
 start/stop 写入 UCI 失败会撤销本次暂存的 enabled 修改，撤销失败明确报告。
-`sh scripts/test-operation-projection.sh` 检查状态写入失败、锁所有权、SIGKILL、
+Rust 状态投影测试检查状态写入失败、锁所有权、SIGKILL、
 终态读取竞态和损坏记录。只读查询不会修复文件或启动服务；没有可信终态的
 已退出任务显示为 interrupted/failed。这不代表 SIGKILL 或掉电后的自动恢复。
 
