@@ -95,7 +95,7 @@ make menuconfig   # LuCI -> Applications -> luci-app-spike
 针对 NanoPi R4S 这类设备：
 
 ```sh
-# 1. 本机交叉编译，产物写入 spike/files/bin/spike
+# 1. 本机交叉编译，产物写入 spike/files/bin/
 ./scripts/cross-build.sh
 
 # 2. 本机通过 rsync/SSH 上传到路由器；SPIKE_HOST 必须显式指定
@@ -107,7 +107,7 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 路由器已装 `rsync` 时，后续改 LuCI / init 只传差量即可。不会 `--delete` 整个根目录，用户的 `Default.conf` 不会被清掉。SSH 使用本机正常的 known_hosts 校验；目标和可选代理均由环境显式提供，不在仓库内保存开发环境地址。
 
-`cross-build.sh` 若检测到 `/etc/openwrt_release` 会直接退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
+`cross-build.sh` 从同一次构建生成 `spike` 和 `spike-apply`。默认使用相邻的 `spike-core`，用 `SPIKE_SRC` 选择包含协调器的 worktree，用 `SPIKE_OUT_DIR` 指定输出目录。检测到 `/etc/openwrt_release` 时脚本会退出。`upload.sh` 只传已经编好的 musl 文件，远程不跑 `cargo` / `make`。
 
 `node scripts/test_upload.mjs` 在本机空目录执行上传流程，SSH/rsync 均使用桩，
 不会连接设备。它将 staging 与实际 Core package install recipe 及 LuCI 静态文件

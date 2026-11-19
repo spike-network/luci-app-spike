@@ -3,9 +3,9 @@
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SPIKE_SRC="${SPIKE_SRC:-$HOME/Projects/spike}"
+SPIKE_SRC="${SPIKE_SRC:-$ROOT/../spike-core}"
 TARGET="${SPIKE_TARGET:-aarch64-unknown-linux-musl}"
-OUT_DIR="$ROOT/spike/files/bin"
+OUT_DIR="${SPIKE_OUT_DIR:-$ROOT/spike/files/bin}"
 ZIG_REAL="${ZIG_REAL:-/opt/homebrew/bin/zig}"
 
 if [ -f /etc/openwrt_release ]; then
@@ -49,18 +49,27 @@ chmod +x "$WRAP_DIR/zig"
 echo "cross-building $TARGET from $SPIKE_SRC"
 (
 	cd "$SPIKE_SRC"
-	PATH="$WRAP_DIR:$PATH" cargo zigbuild --release --locked --target "$TARGET" --bin spike
+	PATH="$WRAP_DIR:$PATH" cargo zigbuild --release --locked --target "$TARGET" \
+		-p spike-app -p spike-apply --bin spike --bin spike-apply
 )
 
-BIN="$SPIKE_SRC/target/$TARGET/release/spike"
-if [ ! -x "$BIN" ]; then
-	echo "error: missing $BIN" >&2
-	exit 1
-fi
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+case "$TARGET_DIR" in
+	/*) ;;
+	*) TARGET_DIR="$SPIKE_SRC/$TARGET_DIR" ;;
+esac
+BUILD="$TARGET_DIR/$TARGET/release"
+for binary in spike spike-apply; do
+	if [ ! -x "$BUILD/$binary" ]; then
+		echo "error: missing $BUILD/$binary" >&2
+		exit 1
+	fi
+done
 
 mkdir -p "$OUT_DIR"
-cp "$BIN" "$OUT_DIR/spike"
-chmod 0755 "$OUT_DIR/spike"
-echo "wrote $OUT_DIR/spike"
-file "$OUT_DIR/spike" 2>/dev/null || true
-ls -lh "$OUT_DIR/spike"
+for binary in spike spike-apply; do
+	cp "$BUILD/$binary" "$OUT_DIR/$binary"
+	chmod 0755 "$OUT_DIR/$binary"
+	echo "wrote $OUT_DIR/$binary"
+	file "$OUT_DIR/$binary" 2>/dev/null || true
+done
