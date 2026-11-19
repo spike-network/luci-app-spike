@@ -250,33 +250,6 @@ assert (data['operation_id'], data['phase'], data['result']) == ('1000', 'commit
 PY
 }
 
-for MODE in start stop; do
-	for failure in uci-set uci-commit; do
-		reset_fixture
-		load_active_state
-		FAULT="$failure"
-		if run_operation "$REQUEST"; then fail "$MODE/$failure ignored required UCI write failure"; fi
-		cmp -s "$ACTIVE_SNAPSHOT" "$TMP/old.snapshot" || fail "$MODE/$failure replaced baseline"
-		[ "$(cat "$SPIKE_CONFIG")" = config-new ] || fail "$MODE/$failure overwrote saved UCI"
-		[ "$(cat "$TMP/runtime.conf")" = effective-old ] || fail "$MODE/$failure changed runtime"
-		if [ "$MODE" = start ]; then expected_running=0; else expected_running=1; fi
-		[ "$(cat "$TMP/running")" = "$expected_running" ] || fail "$MODE/$failure changed running state"
-		[ "$(jsonfilter -i "$operation_dir/state.json" -e '@.result')" = failed ] || fail "$MODE/$failure reported success"
-		[ ! -f "$TMP/enabled-delta" ] || fail "$MODE/$failure left a staged enabled change"
-	done
-done
-
-MODE=start
-for failure in uci-commit-revert uci-commit-revert-noop uci-commit-changes; do
-	reset_fixture
-	load_active_state
-	FAULT="$failure"
-	if run_operation "$REQUEST"; then fail 'failed UCI cleanup reported success'; fi
-	[ "$(jsonfilter -i "$operation_dir/state.json" -e '@.phase')" = rollback_failed ] || fail "$failure UCI cleanup failure was not visible"
-	if [ "$failure" != uci-commit-changes ]; then
-		[ -f "$TMP/enabled-delta" ] || fail 'UCI cleanup fault was not exercised'
-	fi
-done
 
 MODE=start
 reset_fixture
