@@ -704,11 +704,11 @@ service_stopped() {
 }
 
 reload_service() {
-	/usr/libexec/spike-apply submit apply >/dev/null
+	"$SPIKE_APPLY" submit apply >/dev/null
 }
 
 reload_profile() {
-	/usr/libexec/spike-apply submit reload
+	"$SPIKE_APPLY" submit reload
 }
 
 refresh_gateway() {
