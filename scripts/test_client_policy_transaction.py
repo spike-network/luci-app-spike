@@ -33,7 +33,7 @@ class ClientPolicyTransactionTests(unittest.TestCase):
                         SPIKE_ETC=str(self.etc), SPIKE_STATE=str(self.root / "state/control"),
                         SPIKE_STATE_ROOT=str(self.root / "state"),
                         SPIKE_CONFIG=str(self.root / "config"), SPIKE_RUN=str(self.root / "run"))
-        self.env["SPIKE_APPLY"] = str(ROOT / "spike/files/spike-apply")
+        self.env["SPIKE_APPLY"] = os.environ["SPIKE_APPLY_TEST_BIN"]
         self.env["PATH"] = f"{ROOT / 'scripts/fixtures'}:{self.env['PATH']}"
         source = (ROOT / "spike/files/spike.init").read_text()
         if os.environ.get("TEST_BASELINE") == "1":
@@ -96,11 +96,20 @@ mkdir -p "$operation_dir"
         self.assertEqual(result.returncode, expected, result.stderr)
         return result.stdout.strip()
 
+    def coordinator(self, *arguments, expected=0):
+        result = subprocess.run([self.env["SPIKE_APPLY"], *map(str, arguments)],
+                                env=self.env, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, expected, result.stderr)
+        return result.stdout.strip()
+
+    def activate(self, candidate, *, expected=0):
+        self.coordinator("client-policy-activate", candidate, candidate.parent / MODULE,
+                         expected=expected)
+
     def baseline(self):
         candidate = self.render("old", [("192.0.2.8/32", "DIRECT"), ("192.0.2.0/24", "REJECT")])
-        self.apply('activate_candidate "$1"; save_active_state startup-fixture', candidate)
-        if not self.active_module.exists():
-            self.active_module = self.root / "state/modules/Spike-LAN-Client-Policies.sgmodule"
+        self.activate(candidate)
+        self.apply("save_active_state startup-fixture")
         return self.active_module.read_bytes(), (self.etc / "effective.conf").read_bytes()
 
     def publisher(self, source, hooks="", *, command='publish_client_policy_version "$1" "$SPIKE_ETC"', **environment):
@@ -138,7 +147,7 @@ mkdir -p "$operation_dir"
         old_path = next(cache.glob("*.sgmodule"))
         for index in range(70):
             candidate = self.render(f"leased-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
-            self.apply('activate_candidate "$1"', candidate)
+            self.activate(candidate)
             self.assertLessEqual(len(list(cache.glob("*.sgmodule"))), 2)
             self.assertEqual(list(cache.glob(".publish.*")), [])
         self.assertFalse(old_path.exists(), "retired baseline should have been collected")
@@ -209,11 +218,11 @@ prepare_startup_profile "$FIXTURE_ROOT/source.conf" mock-auth none
             fcntl.flock(reader, fcntl.LOCK_SH)
             for index in range(3):
                 candidate = self.render(f"pinned-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
-                self.apply('activate_candidate "$1"', candidate)
+                self.activate(candidate)
                 self.assertTrue(old_path.exists())
             self.assertEqual(len(list(cache.glob("*.sgmodule"))), 4)
         candidate = self.render("released", [("192.0.2.20/32", "REJECT")])
-        self.apply('activate_candidate "$1"', candidate)
+        self.activate(candidate)
         self.assertFalse(old_path.exists())
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 2)
 
@@ -328,11 +337,11 @@ awk() {
         fallback = self.render("old-daemon", [("192.0.2.30/32", "REJECT")])
         self.assertNotIn(".spike-client-policies-v1/", fallback.read_text())
         for candidate in candidates:
-            self.apply('activate_candidate "$1"', candidate)
+            self.activate(candidate)
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 4)
         (self.root / "pids").unlink()
         candidate = self.render("new-daemon", [("192.0.2.31/32", "REJECT")])
-        self.apply('activate_candidate "$1"', candidate)
+        self.activate(candidate)
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 2)
 
     def test_main_publication_holds_the_writer_lock_until_reference_switch(self):
@@ -379,7 +388,7 @@ mv() {
                 with lock_path.open("r+b") as previous:
                     fcntl.flock(previous, fcntl.LOCK_SH)
                     lock_path.unlink()
-                    self.apply('if activate_candidate "$1"; then exit 9; fi', candidate)
+                    self.activate(candidate, expected=1)
                     self.assertFalse(lock_path.exists(), "must not substitute a new lock inode")
                     self.assertEqual(self.active_module.read_bytes(), old_module)
                     self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
@@ -467,14 +476,14 @@ mv() {
         with lock.open("r+b") as holder:
             fcntl.flock(holder, fcntl.LOCK_SH)
             lock.unlink()
-            self.apply('if activate_candidate "$1"; then exit 9; fi', candidate)
+            self.activate(candidate, expected=1)
             self.assertFalse(lock.exists(), "must not replace the common lock inode")
             self.assertEqual(self.active_module.read_bytes(), old_module)
             self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
     def test_empty_candidate_does_not_create_a_client_policy_store(self):
         candidate = self.render("empty", [])
-        self.apply('activate_candidate "$1"', candidate)
+        self.activate(candidate)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), candidate.read_bytes())
         self.assertFalse((self.etc / ".spike-client-policies").exists())
         self.assertFalse((self.etc / ".spike-client-policies-v1").exists())
@@ -552,7 +561,7 @@ mv() {
         old_module, old_profile = self.baseline()
         candidate = self.render("bad-reference", [("192.0.2.1/32", "REJECT")])
         candidate.write_text(candidate.read_text() + 'Extra = .spike-client-policies-v1/extra.sgmodule\n')
-        self.apply('if activate_candidate "$1"; then exit 9; fi', candidate)
+        self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
@@ -564,7 +573,7 @@ mv() {
         reference = f".spike-client-policies/{digest}.sgmodule"
         self.assertIn(reference, candidate.read_text())
         candidate.write_text(candidate.read_text().replace(reference, ".spike-client-policies/" + "f" * 64 + ".sgmodule"))
-        self.apply('if activate_candidate "$1"; then exit 9; fi', candidate)
+        self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
@@ -689,7 +698,7 @@ head() {
         old_module, old_profile = self.baseline()
         source = self.root / "oversize.sgmodule"
         source.write_bytes(b"x" * 1048577)
-        self.apply('if publish_client_policy_version "$1" "$SPIKE_ETC"; then exit 9; fi', source)
+        self.coordinator("client-policy-publish", source, self.etc, expected=1)
         cache = self.etc / ".spike-client-policies"
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 1)
         self.assertEqual(list(cache.glob(".publish.*")), [])
@@ -739,7 +748,7 @@ head() {
         old_module, old_profile = self.baseline()
         candidate = self.render("mismatch", [("192.0.2.8/32", "REJECT")])
         (candidate.parent / MODULE).write_text("[Rule]\nSRC-IP,192.0.2.8/32,DIRECT\n")
-        self.apply('if activate_candidate "$1"; then exit 9; fi', candidate)
+        self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
 
@@ -898,13 +907,13 @@ if activate_candidate "$1"; then exit 9; fi
 ''', candidate)
             self.assertTrue(api("/spike/reload", {})["ok"])
             self.assertEqual(policy(), before, "the old main file observed a new module before publication")
-            self.apply('activate_candidate "$1"', candidate)
+            self.activate(candidate)
             self.assertTrue(api("/spike/reload", {})["ok"])
             self.assertEqual(policy(), expected)
             self.assertEqual(policy("192.0.2.9"), other)
 
         stable = self.render("stable-policy", [("192.0.2.8/32", "REJECT")])
-        self.apply('activate_candidate "$1"', stable)
+        self.activate(stable)
         self.assertTrue(api("/spike/reload", {})["ok"])
         self.assertEqual(policy(), "REJECT")
         self.apply('save_active_state startup-fixture; load_active_state')
@@ -913,10 +922,9 @@ if activate_candidate "$1"; then exit 9; fi
         module.write_text(module.read_text() + "\n[Proxy]\nUnexpected = direct\n")
         previous_hash = next(line.split(": ", 1)[1] for line in invalid.read_text().splitlines()
                              if line.startswith("# spike-client-policy-sha256: "))
-        new_hash = self.apply('version="$(client_policy_profile_version "$3")"; '
-                              'publish_client_policy_version "$1" "$2" "$version"', module, invalid.parent, invalid)
+        new_hash = self.coordinator("client-policy-publish", module, invalid.parent, "1")
         invalid.write_text(invalid.read_text().replace(previous_hash, new_hash))
-        self.apply('activate_candidate "$1"', invalid)
+        self.activate(invalid)
         self.assertFalse(api("/spike/reload", {})["ok"])
         self.assertEqual(policy(), "REJECT")
         self.apply('ACTIVE_UCI="$operation_dir/active-baseline/active.uci"; '
@@ -985,7 +993,7 @@ if activate_candidate "$1"; then exit 9; fi
         self.assertTrue(arrived.wait(10), f"CLI did not reach include barrier: {reader.poll()}")
         for index in range(3):
             candidate = self.render(f"cli-pinned-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
-            self.apply('activate_candidate "$1"', candidate)
+            self.activate(candidate)
             self.assertTrue(old_path.exists(), "actual loader's old module was collected")
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 4)
         release.set()
@@ -996,7 +1004,7 @@ if activate_candidate "$1"; then exit 9; fi
         self.assertEqual(errors, [])
         (self.root / "pids").unlink()
         candidate = self.render("cli-finished", [("192.0.2.20/32", "REJECT")])
-        self.apply('activate_candidate "$1"', candidate)
+        self.activate(candidate)
         self.assertFalse(old_path.exists())
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 2)
 

@@ -3,6 +3,11 @@
 
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+: "${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN to a local Rust spike-apply binary}"
+if [ ! -x "$SPIKE_APPLY_TEST_BIN" ]; then
+	echo "SPIKE_APPLY_TEST_BIN must point to an executable file" >&2
+	exit 1
+fi
 fail=0
 python3 "$ROOT/scripts/i18n.py"
 node "$ROOT/scripts/test_i18n.mjs"
@@ -88,7 +93,6 @@ python3 "$ROOT/scripts/test_runtime_api.py"
 python3 "$ROOT/scripts/test_control_transport.py"
 check_sh "$ROOT/spike/files/spike-apply"
 check_sh "$ROOT/spike/files/spike-apply-launch"
-python3 "$ROOT/scripts/test_lifecycle_lock.py"
 check_sh "$ROOT/scripts/test-core-recovery.sh"
 sh "$ROOT/scripts/test-core-recovery.sh"
 check_sh "$ROOT/scripts/test-operation-state.sh"

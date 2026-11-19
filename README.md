@@ -314,13 +314,16 @@ reload 均使用这一身份，并在请求前后重新核对。进程被替换�
 内部副本替换也必须持有同一发布锁，不产生按 PID 累积的临时副本。正式包依赖
 OpenWrt 的 `flock` 包，直接上传前也会检查它。旧格式保留 64 版本上限及复用，
 但不具备完成版本回收，旧 Core 必须升级后才可使用新格式的持续回收。
-`python3 scripts/test_client_policy_transaction.py` 覆盖生成、分类和快照回滚；
+以 `SPIKE_APPLY_TEST_BIN` 指向本地 Rust `spike-apply` 的绝对路径后，
+`sh scripts/check.sh` 运行 LuCI 门禁，`python3 scripts/test_client_policy_transaction.py`
+覆盖生成、分类和快照回滚；
 设置 `SPIKE_TEST_BIN` 为本地 Spike 可执行文件的绝对路径，还会用独立进程及
 Unix socket 验证真实 reload、路由结果，以及 CLI 等待远程 include 时延缓回收。
 本地测试也覆盖超过 64 次更新、进程中断和快照重建；运行映像检查使用隔离的
 proc 路径 fixture。这不替代原生 OpenWrt 进程/锁工具和客户端实际转发验收。
 
 在 Core 仓库运行 `cargo test -p spike-apply` 可以验证活动快照、状态投影和持久路径。
+生命周期测试也覆盖内核锁受理、进程交接、拒绝错误描述符和 TERM/INT/HUP 退出。
 Rust worker 测试在隔离目录中注入缺失输入、非普通文件和发布锁故障，检查旧快照、
 回滚结果与 worker 清理。测试也覆盖读取期间换代、损坏归档和旧格式。
 OpenWrt 上的 rpcd/procd、掉电恢复和网关转发仍需实机验收。
