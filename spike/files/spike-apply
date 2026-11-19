@@ -205,8 +205,11 @@ current_epoch() {
 ready_timeout() {
 	local value
 	value="$(configuration_uci -q get spike.main.apply_ready_timeout || echo 120)"
+	# More than three digits is out of range anyway; rejecting it here keeps
+	# oversized values away from `[ -lt ]`, which fails on them and would let
+	# the raw value through.
 	case "$value" in
-	*[!0-9]*|"") value=120 ;;
+	*[!0-9]*|""|????*) value=120 ;;
 	esac
 	if [ "$value" -lt 10 ] || [ "$value" -gt 600 ]; then
 		value=120
@@ -219,10 +222,10 @@ uci_apply_timeout() {
 	rollback="$(uci -q get luci.apply.rollback || echo 90)"
 	holdoff="$(uci -q get luci.apply.holdoff || echo 4)"
 	case "$rollback" in
-	*[!0-9]*|"") rollback=90 ;;
+	*[!0-9]*|""|????*) rollback=90 ;;
 	esac
 	case "$holdoff" in
-	*[!0-9]*|"") holdoff=4 ;;
+	*[!0-9]*|""|????*) holdoff=4 ;;
 	esac
 	value=$((rollback + holdoff + 15))
 	if [ "$value" -lt 30 ] || [ "$value" -gt 300 ]; then
