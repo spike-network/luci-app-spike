@@ -100,6 +100,7 @@ define Package/spike/install
 	$(INSTALL_BIN) ./files/spike-apply $(1)/usr/libexec/spike-apply
 	$(INSTALL_BIN) ./files/spike-gateway-guard $(1)/usr/libexec/spike-gateway-guard
 	$(INSTALL_BIN) ./files/spike-runtime-context $(1)/usr/libexec/spike-runtime-context
+	$(INSTALL_BIN) ./files/spike-state-migrate $(1)/usr/libexec/spike-state-migrate
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/spike.init $(1)/etc/init.d/spike
@@ -126,22 +127,8 @@ define Package/spike/postinst
 [ -n "$${IPKG_INSTROOT}" ] || {
 	mkdir -p /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
 	chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike /run/spike/apply 2>/dev/null || true
-	# Older releases kept the control state and cache in memory. Move only the
-	# committed snapshot and recovery journals; a partial legacy baseline would
-	# survive the next boot and admit a startup without its rendered Profile.
-	legacy=/var/lib/spike/control
-	if [ -d "$$legacy" ] && [ ! -L "$$legacy" ]; then
-		for entry in active.snapshot configuration-recovery profile-recovery core; do
-			if [ -e "$$legacy/$$entry" ] && [ ! -L "$$legacy/$$entry" ] && [ ! -e "/etc/spike/control/$$entry" ]; then
-				cp -a "$$legacy/$$entry" "/etc/spike/control/.$$entry.next" \
-					&& mv "/etc/spike/control/.$$entry.next" "/etc/spike/control/$$entry" \
-					&& rm -rf "$$legacy/$$entry"
-			fi
-		done
-	fi
-	if [ -d /var/cache/spike ] && [ ! -L /var/cache/spike ] && [ -z "$$(ls -A /etc/spike/cache 2>/dev/null)" ]; then
-		cp -a /var/cache/spike/. /etc/spike/cache/ 2>/dev/null || true
-	fi
+	# Older releases kept the control state and cache in memory.
+	/usr/libexec/spike-state-migrate
 	/etc/init.d/spike enabled || /etc/init.d/spike enable
 }
 exit 0

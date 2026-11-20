@@ -37,6 +37,37 @@ if grep -n '/var/cache/spike\|/var/lib/spike/control' \
 	"$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$ROOT/scripts/upload.sh"; then
 	fail 'a shipped file still uses in-memory control or cache state'
 fi
+
+# Package installs and development uploads share one migration of older state.
+grep -qx '	/usr/libexec/spike-state-migrate' "$ROOT/spike/Makefile" \
+	|| fail 'package install does not migrate older state'
+grep -qx '/usr/libexec/spike-state-migrate' "$ROOT/scripts/upload.sh" \
+	|| fail 'upload does not migrate older state'
+migrate() {
+	SPIKE_LEGACY_CONTROL_DIR="$TMP/legacy/control" SPIKE_CONTROL_DIR="$TMP/etc/control" \
+		SPIKE_LEGACY_CACHE_DIR="$TMP/legacy/cache" SPIKE_CACHE_DIR="$TMP/etc/cache" \
+		sh "$ROOT/spike/files/spike-state-migrate"
+}
+mkdir -p "$TMP/legacy/control/core" "$TMP/legacy/control/configuration-recovery" "$TMP/legacy/cache/remote-generations"
+echo legacy > "$TMP/legacy/control/active.snapshot"
+echo partial > "$TMP/legacy/control/active.uci"
+echo legacy > "$TMP/legacy/cache/remote-cache.json"
+mkdir -p "$TMP/etc/control"
+echo current > "$TMP/etc/control/active.snapshot"
+migrate
+[ "$(cat "$TMP/etc/control/active.snapshot")" = current ] || fail 'migration replaced newer applied state'
+[ -f "$TMP/legacy/control/active.snapshot" ] || fail 'migration dropped legacy state it did not move'
+[ -d "$TMP/etc/control/core" ] && [ ! -e "$TMP/legacy/control/core" ] || fail 'migration did not move Core state'
+[ -d "$TMP/etc/control/configuration-recovery" ] || fail 'migration did not move the recovery journal'
+[ ! -e "$TMP/etc/control/active.uci" ] || fail 'migration moved a partial legacy baseline'
+[ "$(cat "$TMP/etc/cache/remote-cache.json")" = legacy ] || fail 'migration did not seed the cache'
+[ "$(stat -c %a "$TMP/etc/control" 2>/dev/null || stat -f %Lp "$TMP/etc/control")" = 700 ] \
+	|| fail 'migrated control state is not private'
+echo newer > "$TMP/etc/cache/remote-cache.json"
+migrate
+[ "$(cat "$TMP/etc/cache/remote-cache.json")" = newer ] || fail 'migration reseeded a populated cache'
+ls -A "$TMP/etc/control" | grep -q '^\.' && fail 'migration left a staging entry'
+
 grep -qx '/etc/spike/control/active.snapshot' "$ROOT/spike/files/spike.upgrade" \
 	|| fail 'sysupgrade does not keep the applied snapshot'
 if grep -q '/etc/spike/cache' "$ROOT/spike/files/spike.upgrade"; then fail 'sysupgrade keeps the cache'; fi

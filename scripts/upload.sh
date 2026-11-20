@@ -112,6 +112,7 @@ cp "$ROOT/spike/files/spike-api" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-apply" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-gateway-guard" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike-runtime-context" "$STAGE/usr/libexec/"
+cp "$ROOT/spike/files/spike-state-migrate" "$STAGE/usr/libexec/"
 cp "$ROOT/spike/files/spike.init" "$STAGE/etc/init.d/spike"
 cp "$ROOT/spike/files/scripts/firewall.include" "$STAGE/etc/spike/scripts/"
 cp "$ROOT/spike/files/scripts/update-subscription.sh" "$STAGE/etc/spike/scripts/"
@@ -139,9 +140,10 @@ else
 	tar_ow
 fi
 
-ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
-chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /etc/init.d/spike
+ssh_ow 'chown root:root /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
+chmod 0755 /usr/bin/spike /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 mkdir -p /etc/spike/profiles /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
+/usr/libexec/spike-state-migrate
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike
 fi

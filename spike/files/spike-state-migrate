@@ -1,0 +1,29 @@
+#!/bin/sh
+# Move control state and the resource cache from older in-memory locations.
+set -eu
+
+legacy="${SPIKE_LEGACY_CONTROL_DIR:-/var/lib/spike/control}"
+control="${SPIKE_CONTROL_DIR:-/etc/spike/control}"
+legacy_cache="${SPIKE_LEGACY_CACHE_DIR:-/var/cache/spike}"
+cache="${SPIKE_CACHE_DIR:-/etc/spike/cache}"
+
+mkdir -p "$control" "$cache"
+chmod 0700 "$control" "$cache"
+
+# Move only the committed snapshot and recovery journals; a partial legacy
+# baseline would survive the next boot and admit a startup without its
+# rendered Profile.
+if [ -d "$legacy" ] && [ ! -L "$legacy" ]; then
+	for entry in active.snapshot configuration-recovery profile-recovery core; do
+		if [ -e "$legacy/$entry" ] && [ ! -L "$legacy/$entry" ] && [ ! -e "$control/$entry" ]; then
+			cp -a "$legacy/$entry" "$control/.$entry.next" \
+				&& mv "$control/.$entry.next" "$control/$entry" \
+				&& rm -rf "${legacy:?}/$entry"
+		fi
+	done
+fi
+
+# Seed the cache once, so the first start can use the last good rulesets.
+if [ -d "$legacy_cache" ] && [ ! -L "$legacy_cache" ] && [ -z "$(ls -A "$cache" 2>/dev/null)" ]; then
+	cp -a "$legacy_cache/." "$cache/" 2>/dev/null || true
+fi
