@@ -1120,6 +1120,26 @@ const methods = {
 		}
 	},
 
+	// Cheap revisions for every refreshing view. include_status lets the caller
+	// tell an older core without the endpoint (404) from a transient failure.
+	refresh_summary: {
+		call: function () {
+			return call_api('GET', '/spike/refresh/summary', null, true);
+		}
+	},
+
+	// Connection changes since an opaque cursor. An empty or malformed cursor
+	// asks for the complete lists (the core answers reset=true).
+	connections_changes: {
+		args: { since: '' },
+		call: function (request) {
+			const since = sprintf('%s', req_args(request).since || '');
+			if (since != '' && length(since) <= 128 && match(since, /^[0-9a-f]{1,16}(-[0-9a-f]{1,20}){1,4}$/))
+				return call_api('GET', '/spike/connections/changes?since=' + since, null, true);
+			return call_api('GET', '/spike/connections/changes', null, true);
+		}
+	},
+
 	devices: {
 		call: function () {
 			return call_api('GET', '/spike/devices');

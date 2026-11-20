@@ -146,6 +146,49 @@ function mergeRecentConnections(previous, result) {
 	return merged;
 }
 
+// Applies a connections change feed response to the lists held so far. Returns
+// null when the response cannot be applied to them (a counter or listed id for a
+// record never received), so the caller restarts from an empty cursor.
+function applyConnectionChanges(previous, changes) {
+	if (!Array.isArray(changes?.live) || !Array.isArray(changes?.recent_ids) || typeof changes?.cursor !== 'string')
+		return null;
+	const reset = changes.reset === true || !previous;
+	const live = new Map((reset ? [] : previous.live || []).map((row) => [row.id, row]));
+	for (const id of changes.removed_live_ids || [])
+		live.delete(id);
+	for (const row of changes.live)
+		live.set(row.id, row);
+	for (const stat of changes.live_stats || []) {
+		const row = live.get(stat.id);
+		if (!row)
+			return null;
+		live.set(stat.id, Object.assign({}, row, {
+			upload_bytes: stat.upload_bytes, download_bytes: stat.download_bytes, duration_ms: stat.duration_ms
+		}));
+	}
+	const known = new Map();
+	for (const row of [...(changes.recent || []), ...(reset ? [] : previous.recent || [])])
+		if (!known.has(row.id))
+			known.set(row.id, row);
+	const recent = [];
+	for (const id of changes.recent_ids) {
+		const row = known.get(id);
+		if (!row)
+			return null;
+		recent.push(row);
+	}
+	return {
+		live: [...live.values()].sort((left, right) => left.id - right.id),
+		recent,
+		changes_cursor: changes.cursor
+	};
+}
+
+// A core without the change feed answers 404/405 for the unknown path.
+function feedUnsupported(result) {
+	return result?.http_status === 404 || result?.http_status === 405;
+}
+
 function renderTable(title, rows, killable) {
 	const table = E('table', { 'class': 'table spike-data-table spike-connections-table' });
 	table.appendChild(E('tr', { 'class': 'tr table-titles' }, [
@@ -221,7 +264,16 @@ function renderTable(title, rows, killable) {
 
 return view.extend({
 	load: function () {
-		return spike.connections().catch(() => ({ live: [], recent: [] }));
+		const full = () => spike.connections().catch(() => ({ live: [], recent: [] }));
+		return Promise.resolve(spike.connectionsChanges('')).then((result) => {
+			if (feedUnsupported(result)) {
+				this.changesSupported = false;
+				return full();
+			}
+			if (result?.ok === false)
+				return result;
+			return applyConnectionChanges(null, result) || full();
+		}).catch(full);
 	},
 
 	render: function (data) {
@@ -344,14 +396,33 @@ return view.extend({
 	refreshConnections: function () {
 		if (this.refreshPromise)
 			return this.refreshPromise;
-		const fetch = (cursor) => spike.connections(cursor).then((result) => {
+		const legacy = (cursor) => spike.connections(cursor).then((result) => {
 			const err = spike.errorText(result);
 			if (err)
 				throw new Error(err);
 			const merged = mergeRecentConnections(this.connectionData, result || { live: [], recent: [] });
-			return merged || (cursor ? fetch('') : { live: [], recent: [] });
+			return merged || (cursor ? legacy('') : { live: [], recent: [] });
 		});
-		this.refreshPromise = fetch(this.connectionData?.recent_cursor || '').then((result) => {
+		// The change feed returns only what moved since the cursor plus live
+		// counters; a stale or unknown cursor comes back as a complete reset.
+		const feed = (cursor) => spike.connectionsChanges(cursor).then((result) => {
+			if (feedUnsupported(result)) {
+				this.changesSupported = false;
+				return legacy(this.connectionData?.recent_cursor || '');
+			}
+			const err = spike.errorText(result);
+			if (err)
+				throw new Error(err);
+			const applied = applyConnectionChanges(cursor ? this.connectionData : null, result);
+			if (applied)
+				return applied;
+			if (cursor)
+				return feed('');
+			throw new Error('connections change feed returned an unusable response');
+		});
+		const fetch = this.changesSupported === false ? () => legacy(this.connectionData?.recent_cursor || '')
+			: () => feed(this.connectionData?.changes_cursor || '');
+		this.refreshPromise = fetch().then((result) => {
 			this.connectionData = result;
 			this.rateTracker ||= {};
 			this.rates = trackRates(this.rateTracker, result.live || [], Date.now());

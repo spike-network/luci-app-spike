@@ -8,7 +8,7 @@
 					"version", "running", "settings_summary",
 					"apply_status", "apply_history", "configuration_diff",
 					"gateway_status", "core_status", "status", "ready", "metrics",
-					"groups", "group_test_context", "group_test_task", "group_test_tasks", "connections",
+					"groups", "group_test_context", "group_test_task", "group_test_tasks", "connections", "connections_changes", "refresh_summary",
 					"devices", "outbound", "policies", "providers", "provider_refresh_task",
 					"modules", "module_update_tasks", "dns_cache", "scripts", "logs", "events", "panels",
 					"list_profiles", "subscriptions", "read_log", "throughput_tasks", "throughput_task", "policy_probe_context"

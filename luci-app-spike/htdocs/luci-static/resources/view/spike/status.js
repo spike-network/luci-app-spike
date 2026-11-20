@@ -637,17 +637,61 @@ return view.extend({
     return body;
   },
 
+  // Decides which expensive reads a tick needs. The refresh summary is one
+  // cheap call; metrics are re-read when the runtime revision moves (and
+  // slowly, for uptime) and the outbound mode when an event was published.
+  // Without a usable summary (older core, transient error) every read runs.
+  planLive: function (summary, now) {
+    const usable = summary?.ok !== false && summary?.connections != null &&
+      Number.isSafeInteger(summary.runtime_revision) && Number.isSafeInteger(summary.event_sequence);
+    const seen = this.liveSeen;
+    const same = usable && seen != null && seen.revision === summary.runtime_revision &&
+      seen.namespace === summary.event_namespace;
+    return {
+      usable,
+      metrics: !same || this.liveMetrics == null || now - this.liveMetricsAt >= 30000,
+      outbound: !same || this.liveOutbound == null || seen.sequence !== summary.event_sequence,
+    };
+  },
+
   refreshLiveStats: function () {
+    const now = Date.now();
+    const summaryCall = this.refreshModel === false ? Promise.resolve(null)
+      : spike.refreshSummary().catch(() => null);
     return Promise.all([
       spike.status(),
-      spike.metrics().catch(() => null),
-      spike.outbound().catch(() => null),
+      summaryCall,
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
-    ]).then((data) => {
+    ]).then(([running, summary, operation]) => {
+      if (summary?.http_status === 404 || summary?.http_status === 405) this.refreshModel = false;
+      const plan = this.planLive(summary, now);
+      return Promise.all([
+        plan.metrics ? spike.metrics().catch(() => null) : undefined,
+        plan.outbound ? spike.outbound().catch(() => null) : undefined,
+      ]).then(([fetchedMetrics, fetchedOutbound]) => {
+        if (fetchedMetrics !== undefined) {
+          this.liveMetrics = fetchedMetrics;
+          this.liveMetricsAt = now;
+        }
+        if (fetchedOutbound !== undefined) this.liveOutbound = fetchedOutbound;
+        this.liveSeen = plan.usable ? {
+          revision: summary.runtime_revision, namespace: summary.event_namespace,
+          sequence: summary.event_sequence,
+        } : null;
+        return [running, plan.usable ? summary : null, operation];
+      });
+    }).then((data) => {
       const running = data[0] === true;
-      const metrics = data[1];
-      const outbound = data[2];
-      const operation = data[3];
+      const summary = data[1];
+      const metrics = this.liveMetrics;
+      const outbound = this.liveOutbound;
+      const operation = data[2];
+      // Cheap values come from the summary; uptime is advanced locally between
+      // metrics reads.
+      const traffic = summary?.connections ?? metrics?.traffic;
+      const liveCount = summary?.connections?.live ?? metrics?.connections?.live;
+      const uptimeSeconds = metrics?.uptime_seconds != null
+        ? metrics.uptime_seconds + Math.max(0, Math.floor((now - this.liveMetricsAt) / 1000)) : undefined;
       if (operation?.profile_recovery_pending !== undefined &&
           operation.profile_recovery_pending !== this.profileRecoveryPending ||
           operation?.configuration_recovery_pending !== undefined &&
@@ -670,14 +714,14 @@ return view.extend({
       const rates = document.getElementById("spike-summary-rates");
       if (rates)
         rates.textContent = "%s ↓ · %s ↑".format(
-          spike.formatRate(metrics?.traffic?.download_bytes_per_second),
-          spike.formatRate(metrics?.traffic?.upload_bytes_per_second),
+          spike.formatRate(traffic?.download_bytes_per_second),
+          spike.formatRate(traffic?.upload_bytes_per_second),
         );
       const connections = document.getElementById("spike-summary-connections");
       if (connections)
-        connections.textContent = _("%s live connection(s)").format(metrics?.connections?.live ?? "—");
+        connections.textContent = _("%s live connection(s)").format(liveCount ?? "—");
       const uptime = document.getElementById("spike-runtime-uptime");
-      if (uptime) uptime.textContent = humanDuration(metrics?.uptime_seconds);
+      if (uptime) uptime.textContent = humanDuration(uptimeSeconds);
       const mode = document.getElementById("spike-summary-outbound");
       if (mode) mode.textContent = spike.stateLabel(outbound?.mode);
     });

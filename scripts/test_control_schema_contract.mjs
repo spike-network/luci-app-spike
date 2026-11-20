@@ -346,6 +346,16 @@ const responseCases = [
     "live[].decision_trace.rule": "string", "live[].decision_trace.route.policy_chain": "array",
     "recent": "array", "recent_cursor": "string", "recent_ids": "array",
   }],
+  ["view/spike/connections.js", "ControlConnectionsChanges", {
+    "cursor!": "string", "reset!": "boolean", "live!": "array", "removed_live_ids": "array", "recent!": "array",
+    "recent_ids!": "array", "live_stats[].id": "integer", "live_stats[].upload_bytes": "integer",
+    "live_stats[].download_bytes": "integer", "live_stats[].duration_ms": "integer",
+  }],
+  ["view/spike/status.js", "ControlRefreshSummary", {
+    "runtime_revision!": "integer", "event_namespace": "string", "event_sequence!": "integer",
+    "connections!": "object", "connections.live": "integer",
+    "connections.upload_bytes_per_second": "integer", "connections.download_bytes_per_second": "integer",
+  }],
   ["view/spike/clients.js", "ControlDevices", {
     "devices!": "array", "devices[].mac_address": "string", "devices[].name": "string", "devices[].source": "string",
   }],
@@ -464,6 +474,11 @@ for (const [file, anchor, typeName, mode] of statusCases) {
 const fixture = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "control-api-v1.json"), "utf8"));
 for (const error of validate(fixture, definition("ControlApiInfo"), "ControlApiInfo", false))
   fail(`scripts/fixtures/control-api-v1.json: ${error}`);
+
+for (const [file, typeName] of [["refresh-summary.json", "ControlRefreshSummary"], ["connections-changes.json", "ControlConnectionsChanges"]]) {
+  const doc = JSON.parse(readFileSync(join(root, "scripts", "fixtures", file), "utf8"));
+  for (const error of validate(doc, definition(typeName), typeName, false)) fail(`scripts/fixtures/${file}: ${error}`);
+}
 
 assert.deepEqual(failures, [], `response contract:\n  ${failures.join("\n  ")}`);
 console.log(`control schema response contract passed (${fieldCount} fields, ${statusCases.length} status sets, fixture)`);

@@ -4,12 +4,17 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("../luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js", import.meta.url), "utf8");
 const requests = [];
 let responses = [];
+let feeds = [];
 const connections = new Function("view", "ui", "poll", "spike", "E", "_", "window", source)(
   { extend: (value) => value },
   { addNotification: (_, message) => { throw new Error(`unexpected notification ${JSON.stringify(message)}`); } },
   { add() {} },
   {
     statusError: (record, field = 'error') => record?.[field], errorText: (result) => result?.ok === false ? result.error : "",
+    connectionsChanges: async (cursor) => {
+      requests.push(`feed:${cursor}`);
+      return feeds.shift();
+    },
     connections: async (cursor) => {
       requests.push(cursor);
       return responses.shift();
@@ -19,6 +24,7 @@ const connections = new Function("view", "ui", "poll", "spike", "E", "_", "windo
   (value) => value,
   { location: { search: "" } },
 );
+connections.changesSupported = false; // legacy cursor path first
 connections.updateFilterOptions = () => {};
 connections.renderConnections = () => {};
 const row = (id) => ({ id, host: `host-${id}.test`, port: 443, peer: "192.0.2.1" });
@@ -56,10 +62,66 @@ await connections.refreshConnections();
 assert.deepEqual(requests.splice(0), ["b-5", ""]);
 assert.deepEqual(ids(), [5, 4]);
 
+// Change feed: a core with refresh_model serves lists from a revisioned cursor.
+connections.changesSupported = undefined;
+const full = (id) => ({ id, host: `host-${id}.test`, port: 443, upload_bytes: 1, download_bytes: 2, duration_ms: 10 });
+const feed = (extra) => ({ ok: true, schema_version: 1, cursor: "a-1-0-0", revision: 1, reset: false, live: [],
+  removed_live_ids: [], live_stats: [], recent: [], recent_ids: [], ...extra });
+connections.connectionData = { live: [], recent: [] };
+feeds = [feed({ reset: true, live: [full(1), full(2)], recent: [full(7)], recent_ids: [7], cursor: "a-1-1-0" })];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), ["feed:"]);
+assert.deepEqual(connections.connectionData.live.map((item) => item.id), [1, 2]);
+assert.equal(connections.connectionData.changes_cursor, "a-1-1-0");
+
+// Counters overwrite in place, removed ids drop, finished records join recent.
+feeds = [feed({ cursor: "a-2-2-0", live: [full(3)], removed_live_ids: [1], recent: [full(1)], recent_ids: [1, 7],
+  live_stats: [{ id: 2, upload_bytes: 50, download_bytes: 60, duration_ms: 99, modified: false },
+    { id: 3, upload_bytes: 5, download_bytes: 6, duration_ms: 9, modified: true }] })];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), ["feed:a-1-1-0"]);
+assert.deepEqual(connections.connectionData.live.map((item) => [item.id, item.upload_bytes, item.download_bytes]), [[2, 50, 60], [3, 5, 6]]);
+assert.deepEqual(ids(), [1, 7]);
+assert.equal(connections.connectionData.changes_cursor, "a-2-2-0");
+
+// reset discards everything held.
+feeds = [feed({ reset: true, cursor: "b-1-0-0", live: [full(9)], recent: [], recent_ids: [] })];
+await connections.refreshConnections();
+assert.deepEqual(connections.connectionData.live.map((item) => item.id), [9]);
+assert.deepEqual(ids(), []);
+requests.splice(0);
+
+// A counter for an unknown record restarts from an empty cursor once.
+feeds = [feed({ cursor: "b-2-0-0", live_stats: [{ id: 42, upload_bytes: 1, download_bytes: 1, duration_ms: 1, modified: false }] }),
+  feed({ reset: true, cursor: "c-1-0-0", live: [full(10)] })];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), ["feed:b-1-0-0", "feed:"]);
+assert.deepEqual(connections.connectionData.live.map((item) => item.id), [10]);
+
+// An older core (404) falls back to the legacy calls and stops asking.
+feeds = [{ ok: false, http_status: 404, error: "not found" }];
+responses = [{ live: [], recent: [row(5)] }];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), ["feed:c-1-0-0", ""]);
+assert.equal(connections.changesSupported, false);
+responses = [{ live: [], recent: [row(6)] }];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), [""]);
+
 const rpc = readFileSync(new URL("../luci-app-spike/root/usr/share/rpcd/ucode/luci.spike", import.meta.url), "utf8");
 const start = rpc.indexOf("\tconnections: {");
 const end = rpc.indexOf("\n\tdevices:", start);
 assert.ok(start >= 0 && end > start);
+const rpcHandler = (name) => new Function("call_api", "req_args", "sprintf", "match", "length",
+  "return ({" + rpc.slice(rpc.indexOf(`\t${name}: {`), rpc.indexOf("\n\t},\n", rpc.indexOf(`\t${name}: {`)) + 4) + "})." + name + ";")(
+  (method, path, body, status) => ({ method, path, status }),
+  (request) => request?.args || {}, (_, value) => String(value), (value, pattern) => value.match(pattern), (value) => value.length);
+const changes = rpcHandler("connections_changes");
+assert.deepEqual(changes.call({ args: { since: "1f-42-3-a" } }), { method: "GET", path: "/spike/connections/changes?since=1f-42-3-a", status: true });
+for (const cursor of [undefined, "", "zz-1", "1f", "1f-4&x=1", "1f-4/../x", "1f-4 2", "a".repeat(200)])
+  assert.deepEqual(changes.call({ args: { since: cursor } }), { method: "GET", path: "/spike/connections/changes", status: true }, String(cursor));
+assert.deepEqual(rpcHandler("refresh_summary").call(), { method: "GET", path: "/spike/refresh/summary", status: true });
+
 const handler = new Function("call_api", "req_args", "sprintf", "match",
   "return ({" + rpc.slice(start, end) + "}).connections;")(
   (method, path) => ({ method, path }),

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "cursor": "1a-12-1-0",
+  "revision": 12,
+  "reset": false,
+  "live": [
+    {
+      "id": 3,
+      "peer": "192.0.2.10:5000",
+      "host": "example.test",
+      "port": 443,
+      "policy": "DIRECT",
+      "kind": "tcp",
+      "ok": true,
+      "started_unix_ms": 1700000000003,
+      "upload_bytes": 10,
+      "download_bytes": 20
+    }
+  ],
+  "removed_live_ids": [
+    2
+  ],
+  "live_stats": [
+    {
+      "id": 3,
+      "upload_bytes": 10,
+      "download_bytes": 20,
+      "duration_ms": 300,
+      "modified": false
+    }
+  ],
+  "recent": [
+    {
+      "id": 2,
+      "peer": "192.0.2.10:5000",
+      "host": "example.test",
+      "port": 443,
+      "policy": "DIRECT",
+      "kind": "tcp",
+      "ok": true,
+      "started_unix_ms": 1700000000002,
+      "upload_bytes": 10,
+      "download_bytes": 20,
+      "duration_ms": 1500
+    }
+  ],
+  "recent_ids": [
+    2,
+    1
+  ]
+}

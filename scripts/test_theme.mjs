@@ -174,6 +174,7 @@ const connections = new Function(
       killed = id;
       return {};
     },
+    connectionsChanges: async () => ({ ok: false, http_status: 404 }),
     connections: async () => ({ live: [row], recent: [] }),
   },
   E,

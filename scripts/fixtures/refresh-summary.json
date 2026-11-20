@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "runtime_revision": 7,
+  "event_namespace": "mock-runtime",
+  "event_sequence": 42,
+  "connections": {
+    "schema_version": 1,
+    "ok": true,
+    "revision": 12,
+    "live": 2,
+    "recent": 1,
+    "started_total": 3,
+    "finished_total": 1,
+    "succeeded_total": 1,
+    "failed_total": 0,
+    "kill_requests_total": 0,
+    "active_upload_bytes": 2048,
+    "active_download_bytes": 4096,
+    "upload_bytes_per_second": 100,
+    "download_bytes_per_second": 200
+  },
+  "http_capture": {
+    "enabled": false,
+    "revision": 0,
+    "cursor": "1a-0",
+    "captured_requests": 0,
+    "captured_bytes": 0
+  }
+}
