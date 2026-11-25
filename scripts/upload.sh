@@ -155,7 +155,10 @@ else
 	echo "error: Spike coordinator activation refused (exit $code)" >&2
 	exit "$code"
 fi
-/usr/libexec/spike-state-migrate
+if ! /usr/libexec/spike-state-migrate; then
+	echo "error: Spike state migration failed; the core binary was not replaced, rerun the upload" >&2
+	exit 1
+fi
 mv -f /usr/bin/spike.next /usr/bin/spike
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike

@@ -200,8 +200,13 @@ fixture-prepare:
   );
   assert.match(
     postUpload,
-    /activate-coordinator[\s\S]*\nfi\n\/usr\/libexec\/spike-state-migrate\n/,
+    /activate-coordinator[\s\S]*\nfi\nif ! \/usr\/libexec\/spike-state-migrate; then\n/,
     'state migration must run after coordinator activation succeeds',
+  );
+  assert.match(
+    postUpload,
+    /spike-state-migrate; then\n\techo "error: [^\n]*" >&2\n\texit 1\nfi\nmv -f \/usr\/bin\/spike\.next \/usr\/bin\/spike\n/,
+    'a failed migration must stop with a message before the core binary is replaced',
   );
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
