@@ -704,11 +704,15 @@ service_stopped() {
 }
 
 reload_service() {
-	"$SPIKE_APPLY" submit apply >/dev/null
+	# rc.common holds the procd service lock on fd 1000 while reloading; the
+	# background apply worker must not inherit it.
+	# shellcheck disable=SC3023
+	"$SPIKE_APPLY" submit apply >/dev/null 1000>&-
 }
 
 reload_profile() {
-	"$SPIKE_APPLY" submit reload
+	# shellcheck disable=SC3023
+	"$SPIKE_APPLY" submit reload 1000>&-
 }
 
 refresh_gateway() {

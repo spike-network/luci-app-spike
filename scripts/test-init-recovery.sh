@@ -198,6 +198,9 @@ grep -Fx apply "$FAKE_FIREWALL_CALLS" >/dev/null
 cat > "$TMP/fake-apply" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "$*" "${SPIKE_CORE_RECOVERY_START:-}" >> "$FAKE_APPLY_CALLS"
+if (printf 'leaked:%s\n' "$*" >&1000) 2>/dev/null; then
+	exit 99
+fi
 exit "${FAKE_APPLY_STATUS:-0}"
 EOF
 chmod +x "$TMP/fake-apply"
@@ -222,8 +225,15 @@ export FAKE_APPLY_CALLS="$TMP/apply.calls"
 	SPIKE_CORE_TRANSITION=1
 	if defer_to_core_recovery; then echo 'worker start was deferred' >&2; exit 1; fi
 	[ ! -s "$FAKE_APPLY_CALLS" ]
-	reload_service
-	reload_profile
+	(
+		# shellcheck disable=SC3045
+		ulimit -n 2048 2>/dev/null || true
+		# shellcheck disable=SC3023
+		exec 1000>"$TMP/fd1000.leak"
+		reload_service
+		reload_profile
+	)
+	[ ! -s "$TMP/fd1000.leak" ]
 	grep -Fx 'submit apply ' "$FAKE_APPLY_CALLS" >/dev/null
 	grep -Fx 'submit reload ' "$FAKE_APPLY_CALLS" >/dev/null
 	rm -rf "$CONTROL_DIR/core"
