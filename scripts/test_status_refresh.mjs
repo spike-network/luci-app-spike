@@ -8,20 +8,74 @@ assert.ok(start >= 0 && end > start);
 
 const calls = [];
 let summary;
+const goodMetrics = { uptime_seconds: 100, traffic: { download_bytes_per_second: 1, upload_bytes_per_second: 1 }, connections: { live: 1 } };
+const goodOutbound = { mode: "rule" };
+let metricsResult = goodMetrics;
+let outboundResult = goodOutbound;
 const spike = {
   status: async () => true,
   applyStatus: async () => ({ phase: "idle", result: "idle" }),
   refreshSummary: async () => { calls.push("summary"); return summary; },
-  metrics: async () => { calls.push("metrics"); return { uptime_seconds: 100, traffic: { download_bytes_per_second: 1, upload_bytes_per_second: 1 }, connections: { live: 1 } }; },
-  outbound: async () => { calls.push("outbound"); return { mode: "rule" }; },
+  metrics: async () => { calls.push("metrics"); return metricsResult; },
+  outbound: async () => { calls.push("outbound"); return outboundResult; },
   formatRate: (value) => `rate:${value}`, stateLabel: (value) => value,
 };
-const page = new Function("spike", "document", "location", "_", "humanDuration",
+const makePage = () => new Function("spike", "document", "location", "_", "humanDuration",
   "return ({" + source.slice(start, end) + "});")(
   spike, { getElementById: () => null }, { reload() { throw new Error("unexpected reload"); } }, (text) => text, (value) => String(value));
+const page = makePage();
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/refresh-summary.json", import.meta.url), "utf8"));
-const tick = async (value) => { summary = value; calls.length = 0; await page.refreshLiveStats(); return [...calls]; };
+const tick = async (value, target = page) => { summary = value; calls.length = 0; await target.refreshLiveStats(); return [...calls]; };
+
+// Failed metrics/outbound RPCs must not be cached or advance liveMetricsAt when summary succeeds.
+{
+  const retryPage = makePage();
+  metricsResult = { ok: false, error: "mock-metrics-error" };
+  outboundResult = { ok: false, error: "mock-outbound-error" };
+  assert.deepEqual(await tick(structuredClone(fixture), retryPage), ["summary", "metrics", "outbound"]);
+  assert.equal(retryPage.liveMetrics, undefined);
+  assert.equal(retryPage.liveMetricsAt, undefined);
+  assert.equal(retryPage.liveOutbound, undefined);
+  // Error-only objects (without ok: false) must also be retried.
+  metricsResult = { error: "mock-metrics-error" };
+  outboundResult = { error: "mock-outbound-error" };
+  assert.deepEqual(await tick(structuredClone(fixture), retryPage), ["summary", "metrics", "outbound"]);
+  assert.equal(retryPage.liveMetrics, undefined);
+  assert.equal(retryPage.liveMetricsAt, undefined);
+  assert.equal(retryPage.liveOutbound, undefined);
+  // Once metrics succeeds while outbound still fails, only outbound retries.
+  metricsResult = goodMetrics;
+  outboundResult = { ok: false, error: "mock-outbound-error" };
+  assert.deepEqual(await tick(structuredClone(fixture), retryPage), ["summary", "metrics", "outbound"]);
+  assert.deepEqual(retryPage.liveMetrics, goodMetrics);
+  assert.equal(typeof retryPage.liveMetricsAt, "number");
+  assert.equal(retryPage.liveOutbound, undefined);
+  outboundResult = goodOutbound;
+  assert.deepEqual(await tick(structuredClone(fixture), retryPage), ["summary", "outbound"]);
+  assert.deepEqual(retryPage.liveOutbound, goodOutbound);
+  assert.deepEqual(await tick(structuredClone(fixture), retryPage), ["summary"]);
+  // After steady state, a failed outbound refresh on event_sequence change retries next tick.
+  const nextEvent = structuredClone(fixture);
+  nextEvent.event_sequence++;
+  outboundResult = { ok: false, error: "mock-transient" };
+  assert.deepEqual(await tick(nextEvent, retryPage), ["summary", "outbound"]);
+  assert.deepEqual(retryPage.liveOutbound, goodOutbound);
+  outboundResult = { mode: "global" };
+  assert.deepEqual(await tick(structuredClone(nextEvent), retryPage), ["summary", "outbound"]);
+  assert.deepEqual(retryPage.liveOutbound, { mode: "global" });
+  // After steady state, a failed 30s metrics renewal must not advance liveMetricsAt.
+  retryPage.liveMetricsAt -= 31000;
+  const staleAt = retryPage.liveMetricsAt;
+  metricsResult = { ok: false, error: "mock-transient" };
+  assert.deepEqual(await tick(structuredClone(nextEvent), retryPage), ["summary", "metrics"]);
+  assert.equal(retryPage.liveMetricsAt, staleAt);
+  assert.deepEqual(retryPage.liveMetrics, goodMetrics);
+  metricsResult = goodMetrics;
+  assert.deepEqual(await tick(structuredClone(nextEvent), retryPage), ["summary", "metrics"]);
+  assert.ok(retryPage.liveMetricsAt > staleAt);
+  outboundResult = goodOutbound;
+}
 
 // First tick reads everything once; later ticks are one summary call.
 assert.deepEqual(await tick(structuredClone(fixture)), ["summary", "metrics", "outbound"]);

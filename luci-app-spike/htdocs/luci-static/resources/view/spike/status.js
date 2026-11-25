@@ -669,14 +669,20 @@ return view.extend({
         plan.metrics ? spike.metrics().catch(() => null) : undefined,
         plan.outbound ? spike.outbound().catch(() => null) : undefined,
       ]).then(([fetchedMetrics, fetchedOutbound]) => {
-        if (fetchedMetrics !== undefined) {
+        const metricsOk = fetchedMetrics != null && fetchedMetrics.ok !== false && !fetchedMetrics.error;
+        const outboundOk = fetchedOutbound != null && fetchedOutbound.ok !== false && !fetchedOutbound.error;
+        if (metricsOk) {
           this.liveMetrics = fetchedMetrics;
           this.liveMetricsAt = now;
         }
-        if (fetchedOutbound !== undefined) this.liveOutbound = fetchedOutbound;
+        if (outboundOk) this.liveOutbound = fetchedOutbound;
+        const prev = this.liveSeen;
+        const metricsFailed = fetchedMetrics !== undefined && !metricsOk;
+        const outboundFailed = fetchedOutbound !== undefined && !outboundOk;
         this.liveSeen = plan.usable ? {
-          revision: summary.runtime_revision, namespace: summary.event_namespace,
-          sequence: summary.event_sequence,
+          revision: metricsFailed ? prev?.revision : summary.runtime_revision,
+          namespace: metricsFailed ? prev?.namespace : summary.event_namespace,
+          sequence: outboundFailed ? null : summary.event_sequence,
         } : null;
         return [running, plan.usable ? summary : null, operation];
       });
