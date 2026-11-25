@@ -97,6 +97,11 @@ class Handler(socketserver.BaseRequestHandler):
             send(response(200, b'{"ok":tr', {"Content-Length": 100}))
         elif path == "/spike/bad-chunk":
             send(response(200, b"zz\r\n{}\r\n0\r\n\r\n", {"Transfer-Encoding": "chunked"}))
+        elif path == "/spike/oversized-chunk":
+            # Advertise a chunk larger than CONTROL_BODY_LIMIT without sending its body;
+            # the client must reject it immediately with 63 instead of buffering or timing out.
+            send(response(200, b"2000001\r\n", {"Transfer-Encoding": "chunked"}))
+            time.sleep(3)
         elif path == "/spike/garbage":
             send(b"MOCK GARBAGE\r\n\r\n")
         elif path == "/spike/slow":
@@ -239,6 +244,14 @@ class ControlTransportTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 2.5)
         self.assertEqual(self.call("/spike/bad path"), {"ok": False, "error": "command exited 3", "exit_code": 3})
 
+    def test_oversized_chunk_rejected_before_buffering(self):
+        started = time.monotonic()
+        self.assertEqual(
+            self.call("/spike/oversized-chunk", include_status=True),
+            {"ok": False, "error": "command exited 63", "exit_code": 63, "http_status": 200},
+        )
+        self.assertLess(time.monotonic() - started, 0.8)
+
     def test_connection_preconditions(self):
         unavailable = {"ok": False, "error": "command exited 1", "exit_code": 1}
         self.assertEqual(self.call("/spike/echo", namespace="mock-other"), unavailable)
@@ -373,6 +386,14 @@ class ControlTransportSourceTests(unittest.TestCase):
         self.assertGreater(len(patterns), 8)
         for pattern in patterns:
             self.assertNotRegex(pattern, r"[*+?]\?|\\x|\\d|\\s", pattern)
+
+    def test_chunked_body_limit_checked_before_buffering(self):
+        chunked_block = section(self.transport, "if (chunked) {", "\n\tif (content_length != null)")
+        zero_check = chunked_block.index("if (chunk == 0)")
+        limit_check = chunked_block.index("if (chunk > CONTROL_BODY_LIMIT - size)\n\t\t\t\treturn fail(63);")
+        buffer_loop = chunked_block.index("while (length(pending) < line_end + 2 + chunk + 2)")
+        self.assertLess(zero_check, limit_check)
+        self.assertLess(limit_check, buffer_loop)
 
     def test_package_depends_on_the_socket_module(self):
         makefile = (ROOT / "luci-app-spike/Makefile").read_text()

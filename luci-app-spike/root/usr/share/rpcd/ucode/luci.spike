@@ -386,6 +386,8 @@ function control_exchange(socket, conn, request, deadline) {
 			const chunk = hex(size_text);
 			if (chunk == 0)
 				return { code: 0, stdout: body(), status };
+			if (chunk > CONTROL_BODY_LIMIT - size)
+				return fail(63);
 			while (length(pending) < line_end + 2 + chunk + 2) {
 				if (eof)
 					return fail(18, body() + substr(pending, line_end + 2, chunk));
