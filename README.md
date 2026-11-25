@@ -472,9 +472,9 @@ delta 和 override 配置混入；显式应用新配置时仍读取 desired UCI�
 - LuCI 已按管理员会话鉴权；rpcd 只把 Control API 暴露给 `luci-app-spike` ACL。
 
 `luci-app-spike` 的 **read** 权限只开放明确列出的观察方法，例如状态、组、
-连接、任务进度和日志。服务控制、配置应用、测速、主动诊断、脚本执行和
-通用 `api` 转发需要 **write** 权限。通用转发即使传入 `GET` 也不对只读角色开放，
-防止新增 Core 路径意外扩大授权。
+连接、任务进度和日志。服务控制、配置应用、测速、主动诊断和脚本执行等
+写操作需要 **write** 权限。rpcd 不再暴露通用 `api` 转发方法，所有 Control API
+调用均通过固定的白名单 RPC 方法分类授权，防止新增 Core 路径意外扩大权限。
 
 原始 UCI、Profile、订阅 diff 与服务命令行可能含可复用凭据，同样要求 write。
 概览页使用只返回 `enabled`、`profile`、`capture` 的 `settings_summary`；
