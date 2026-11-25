@@ -41,16 +41,41 @@ migrate() {
 		sh "$ROOT/spike/files/spike-state-migrate"
 }
 mkdir -p "$TMP/legacy/control/core" "$TMP/legacy/control/configuration-recovery" "$TMP/legacy/cache/remote-generations"
+echo journal > "$TMP/legacy/control/core/journal"
 echo legacy > "$TMP/legacy/control/active.snapshot"
 echo partial > "$TMP/legacy/control/active.uci"
 echo legacy > "$TMP/legacy/cache/remote-cache.json"
-mkdir -p "$TMP/etc/control"
+mkdir -p "$TMP/etc/control/.core.next"
+echo stale > "$TMP/etc/control/.core.next/stale"
 echo current > "$TMP/etc/control/active.snapshot"
+# A dangling symlink in the destination must not be replaced or followed.
+mkdir -p "$TMP/legacy/control/profile-recovery"
+echo recovery > "$TMP/legacy/control/profile-recovery/marker"
+ln -s "$TMP/missing-target" "$TMP/etc/control/profile-recovery"
 migrate
 [ "$(cat "$TMP/etc/control/active.snapshot")" = current ] || fail 'migration replaced newer applied state'
 [ -f "$TMP/legacy/control/active.snapshot" ] || fail 'migration dropped legacy state it did not move'
 [ -d "$TMP/etc/control/core" ] && [ ! -e "$TMP/legacy/control/core" ] || fail 'migration did not move Core state'
+[ -f "$TMP/etc/control/core/journal" ] || fail 'migration lost Core journal contents'
+[ ! -e "$TMP/etc/control/core/core" ] || fail 'interrupted .next directory caused nested core/core'
+[ ! -e "$TMP/etc/control/core/stale" ] || fail 'stale .next contents survived migration'
 [ -d "$TMP/etc/control/configuration-recovery" ] || fail 'migration did not move the recovery journal'
+[ -L "$TMP/etc/control/profile-recovery" ] && [ ! -e "$TMP/missing-target" ] \
+	&& [ -f "$TMP/legacy/control/profile-recovery/marker" ] \
+	|| fail 'migration overwrote or followed a dangling symlink'
+rm -f "$TMP/etc/control/profile-recovery"
+# A failed migration cleans up its .next staging directory and preserves legacy state.
+mkdir -p "$TMP/fail-bin"
+cat > "$TMP/fail-bin/mv" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+chmod +x "$TMP/fail-bin/mv"
+if (PATH="$TMP/fail-bin:$PATH" migrate) 2>/dev/null; then
+	fail 'migration succeeded despite mv failure'
+fi
+[ ! -e "$TMP/etc/control/.profile-recovery.next" ] || fail 'failed migration left .next staging entry'
+[ -f "$TMP/legacy/control/profile-recovery/marker" ] || fail 'failed migration removed legacy state'
 [ ! -e "$TMP/etc/control/active.uci" ] || fail 'migration moved a partial legacy baseline'
 [ "$(cat "$TMP/etc/cache/remote-cache.json")" = legacy ] || fail 'migration did not seed the cache'
 [ "$(stat -c %a "$TMP/etc/control" 2>/dev/null || stat -f %Lp "$TMP/etc/control")" = 700 ] \

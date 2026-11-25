@@ -15,10 +15,16 @@ chmod 0700 "$control" "$cache"
 # rendered Profile.
 if [ -d "$legacy" ] && [ ! -L "$legacy" ]; then
 	for entry in active.snapshot configuration-recovery profile-recovery core; do
-		if [ -e "$legacy/$entry" ] && [ ! -L "$legacy/$entry" ] && [ ! -e "$control/$entry" ]; then
-			cp -a "$legacy/$entry" "$control/.$entry.next" \
-				&& mv "$control/.$entry.next" "$control/$entry" \
-				&& rm -rf "${legacy:?}/$entry"
+		if [ -e "$legacy/$entry" ] && [ ! -L "$legacy/$entry" ] \
+			&& [ ! -e "$control/$entry" ] && [ ! -L "$control/$entry" ]; then
+			rm -rf "${control:?}/.$entry.next"
+			if cp -a "$legacy/$entry" "$control/.$entry.next" \
+				&& mv "$control/.$entry.next" "$control/$entry"; then
+				rm -rf "${legacy:?}/$entry"
+			else
+				rm -rf "${control:?}/.$entry.next"
+				exit 1
+			fi
 		fi
 	done
 fi
