@@ -547,19 +547,7 @@ function ctl_json(args) {
 // published one. Reading it starts no process.
 function runtime_namespace() {
 	try {
-		const file = SOCKET + '.client.json';
-		const info = lstat(file);
-		if (info?.type != 'file' || info.size > 65536)
-			return null;
-		const context = json(readfile('/run/spike/service-context.json') || '{}');
-		const client = json(readfile(file) || '{}');
-		if (context?.version != 1 || type(context?.generation) != 'string' ||
-			client?.startup_generation != context.generation)
-			return null;
-		const namespace = client?.event_namespace;
-		if (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/))
-			return null;
-		return namespace;
+		return control_connection(null)?.namespace || null;
 	}
 	catch (e) {
 		return null;
