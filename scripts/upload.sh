@@ -147,7 +147,7 @@ ssh_ow 'set -e
 chown root:root /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 chmod 0755 /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 mkdir -p /etc/spike/profiles /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
-/usr/libexec/spike-state-migrate
+chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike/apply
 if /usr/libexec/spike-apply.pkg activate-coordinator /usr/libexec/spike-apply.active; then
 	mv -f /usr/libexec/spike-apply.next /usr/libexec/spike-apply
 else
@@ -155,6 +155,7 @@ else
 	echo "error: Spike coordinator activation refused (exit $code)" >&2
 	exit "$code"
 fi
+/usr/libexec/spike-state-migrate
 mv -f /usr/bin/spike.next /usr/bin/spike
 if [ ! -f /etc/config/spike ]; then
 	cp /etc/spike/spike.config.default /etc/config/spike

@@ -193,6 +193,16 @@ fixture-prepare:
   const postUpload = ssh.at(-1).at(-1);
   assert.match(postUpload, /spike-apply\.pkg activate-coordinator \/usr\/libexec\/spike-apply\.active; then\s+mv -f \/usr\/libexec\/spike-apply\.next \/usr\/libexec\/spike-apply/);
   assert.match(postUpload, /exit "\$code"/, 'an activation refusal must fail the upload');
+  assert.match(
+    postUpload,
+    /^chmod 0700 \/etc\/spike\/cache \/etc\/spike\/control \/var\/lib\/spike \/run\/spike\/apply$/m,
+    'private state directories must be chmod 0700',
+  );
+  assert.match(
+    postUpload,
+    /activate-coordinator[\s\S]*\nfi\n\/usr\/libexec\/spike-state-migrate\n/,
+    'state migration must run after coordinator activation succeeds',
+  );
   for (const command of ['chown root:root', 'chmod 0755']) {
     assert(postUpload.split('\n').some(line => line.startsWith(command) && line.includes('/usr/libexec/spike-gateway-guard')));
   }
