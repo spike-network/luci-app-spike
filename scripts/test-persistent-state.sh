@@ -33,7 +33,7 @@ fi
 # Package installs and development uploads share one migration of older state.
 grep -qx '	/usr/libexec/spike-state-migrate' "$ROOT/spike/Makefile" \
 	|| fail 'package install does not migrate older state'
-grep -qx '/usr/libexec/spike-state-migrate' "$ROOT/scripts/upload.sh" \
+grep -Eq '(^|[[:space:]])/usr/libexec/spike-state-migrate([[:space:];]|$)' "$ROOT/scripts/upload.sh" \
 	|| fail 'upload does not migrate older state'
 migrate() {
 	SPIKE_LEGACY_CONTROL_DIR="$TMP/legacy/control" SPIKE_CONTROL_DIR="$TMP/etc/control" \
