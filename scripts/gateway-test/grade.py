@@ -69,25 +69,45 @@ def materialize_dataset(
     client: str,
     capture_mode: str | None = None,
     mixed_port: int | None = None,
+    probe_ip: str | None = None,
+    dns_server: str | None = None,
+    sites: list[str] | None = None,
+    probe_host: str | None = None,
+    dns_name: str | None = None,
 ) -> dict:
     materialized = copy.deepcopy(dataset)
     original_mixed_port = materialized.get("mixed_port")
-    replacements = {
+    ip_replacements = {
         materialized["spike_host"]: gw,
         materialized["upstream_gateway"]: upstream,
         materialized["client_host"]: client,
     }
+    if probe_ip and materialized.get("probe_ip"):
+        ip_replacements[materialized["probe_ip"]] = probe_ip
+    if dns_server and materialized.get("external_dns_server"):
+        ip_replacements[materialized["external_dns_server"]] = dns_server
+    ip_replacements = {k: v for k, v in ip_replacements.items() if k}
+
+    port_replacements = {}
     if mixed_port is not None and original_mixed_port is not None:
-        replacements[f":{original_mixed_port}"] = f":{mixed_port}"
+        port_replacements[f":{original_mixed_port}"] = f":{mixed_port}"
+
+    all_replacements = {**ip_replacements, **port_replacements}
+    branches = []
+    for key in sorted(all_replacements, key=len, reverse=True):
+        if key in port_replacements:
+            branches.append(re.escape(key) + r"(?![0-9])")
+        else:
+            branches.append(r"(?<![0-9.])" + re.escape(key) + r"(?![0-9.])")
+    pattern = re.compile("|".join(branches)) if branches else None
 
     def replace(value):
         if isinstance(value, dict):
             return {key: replace(item) for key, item in value.items()}
         if isinstance(value, list):
             return [replace(item) for item in value]
-        if isinstance(value, str):
-            for old, new in replacements.items():
-                value = value.replace(old, new)
+        if isinstance(value, str) and pattern is not None:
+            return pattern.sub(lambda match: all_replacements[match.group(0)], value)
         return value
 
     materialized = replace(materialized)
@@ -95,6 +115,40 @@ def materialize_dataset(
         materialized["mixed_port"] = mixed_port
     if capture_mode is not None:
         materialized["expected_capture_mode"] = capture_mode
+    if sites:
+        site_cases = [
+            {
+                "id": f"site_{index}",
+                "phase": "gateway",
+                "type": "site",
+                "host": host,
+                "layer": "site_access",
+                "expect": "captured_http_success",
+            }
+            for index, host in enumerate(sites, start=1)
+        ]
+        new_cases = []
+        inserted = False
+        for case in materialized.get("cases", []):
+            if case.get("type") == "site":
+                if not inserted:
+                    new_cases.extend(site_cases)
+                    inserted = True
+                continue
+            new_cases.append(case)
+        if not inserted:
+            new_cases.extend(site_cases)
+        materialized["cases"] = new_cases
+    if dns_name:
+        for case in materialized.get("cases", []):
+            if case.get("qname") == "www.example.test":
+                case["qname"] = dns_name
+            if case.get("id") == "https_example_fakeip":
+                case["host"] = dns_name
+    if probe_host:
+        for case in materialized.get("cases", []):
+            if case.get("id") in ("https_via_upstream_gw", "explicit_mixed_port"):
+                case["host"] = probe_host
     return materialized
 
 
@@ -191,7 +245,8 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
         return result
 
     if cid == "icmp_internet":
-        row = take(lambda r: r.get("id") == "ping" and r.get("target") == "1.1.1.1")
+        target = case.get("target") or "198.51.100.1"
+        row = take(lambda r: r.get("id") == "ping" and r.get("target") == target)
         result["probe"] = row
         result["pass"] = (row or {}).get("result") == "ok"
         result["reason"] = f"optional icmp={(row or {}).get('result')}"
@@ -206,7 +261,7 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
             and r.get("qname") == case.get("qname")
             and r.get("qtype", "a") == qtype
         )
-        # www.example.com a @gw appears twice (baseline + gateway). pick last for gateway phase.
+        # www.example.test a @gw appears twice (baseline + gateway). pick last for gateway phase.
         matches = [
             r
             for r in probes
@@ -238,7 +293,8 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
         return result
 
     if cid == "https_via_upstream_gw":
-        rows = [r for r in probes if r.get("id") == "https" and r.get("host") == "example.com"]
+        host = case.get("host") or "example.test"
+        rows = [r for r in probes if r.get("id") == "https" and r.get("host") == host]
         row = rows[0] if rows else None
         result["probe"] = row
         code = str((row or {}).get("http_code") or "")
@@ -267,8 +323,10 @@ def grade_case(case: dict, probes: list[dict], ctx: dict) -> dict:
         result["reason"] = f"via {via}"
         return result
 
-    if cid in ("https_example_fakeip", "https_cloudflare_ip"):
-        host = "www.example.com" if cid == "https_example_fakeip" else "1.1.1.1"
+    if cid in ("https_example_fakeip", "https_raw_ip"):
+        host = case.get("host") or (
+            "www.example.test" if cid == "https_example_fakeip" else "198.51.100.1"
+        )
         probe_row = take(lambda r: r.get("id") == "https" and r.get("host") == host)
         connections, before_ids = case_connection_view(ctx, cid)
         hits = connection_hits(
@@ -354,11 +412,21 @@ def main() -> int:
     parser.add_argument("--client", required=True)
     parser.add_argument("--capture-mode", choices=("tun", "tproxy"))
     parser.add_argument("--mixed-port", type=int)
+    parser.add_argument("--probe-ip")
+    parser.add_argument("--dns-server")
+    parser.add_argument("--probe-host")
+    parser.add_argument("--dns-name")
+    parser.add_argument("--sites")
     args = parser.parse_args()
     out: Path = args.out
 
     source_dataset = load_json(out / "dataset.json")
     capture_mode = args.capture_mode or source_dataset.get("expected_capture_mode", "tproxy")
+    sites = (
+        [item.strip() for item in args.sites.split(",") if item.strip()]
+        if args.sites
+        else None
+    )
     dataset = materialize_dataset(
         source_dataset,
         args.gw,
@@ -366,6 +434,11 @@ def main() -> int:
         args.client,
         capture_mode,
         args.mixed_port,
+        probe_ip=args.probe_ip,
+        dns_server=args.dns_server,
+        sites=sites,
+        probe_host=args.probe_host,
+        dns_name=args.dns_name,
     )
     (out / "dataset.json").write_text(json.dumps(dataset, indent=2) + "\n")
     probes = load_jsonl(out / "probes.jsonl")

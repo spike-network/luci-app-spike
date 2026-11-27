@@ -35,18 +35,20 @@ CRASH_ROUND="${SOAK_CRASH_ROUND:-0}"
 MAX_CONSECUTIVE="${SOAK_MAX_CONSECUTIVE_FAILURES:-3}"
 MAX_RSS_GROWTH_KB="${SOAK_MAX_RSS_GROWTH_KB:-131072}"
 MAX_FD_GROWTH="${SOAK_MAX_FD_GROWTH:-64}"
-DNS_NAME="${SOAK_DNS_NAME:-www.example.com}"
-FAILSAFE="$((DURATION + 900))"
+DNS_NAME="${SOAK_DNS_NAME:-www.example.test}"
 export SPIKE_PROXY="${SPIKE_PROXY:-}"
 
 require_uint SOAK_DURATION_SEC "$DURATION"
 require_uint SOAK_INTERVAL_SEC "$INTERVAL"
 require_uint SOAK_CRASH_ROUND "$CRASH_ROUND"
 require_uint SOAK_MAX_CONSECUTIVE_FAILURES "$MAX_CONSECUTIVE"
+require_uint SOAK_MAX_RSS_GROWTH_KB "$MAX_RSS_GROWTH_KB"
+require_uint SOAK_MAX_FD_GROWTH "$MAX_FD_GROWTH"
 [ "$DURATION" -gt 0 ] && [ "$INTERVAL" -gt 0 ] && [ "$MAX_CONSECUTIVE" -gt 0 ] || {
 	echo "duration, interval and failure limit must be positive" >&2
 	exit 2
 }
+FAILSAFE="$((DURATION + 900))"
 
 STAMP="$(date +%Y%m%dT%H%M%S)"
 OUT="${SOAK_OUTPUT_DIR:-$HERE/results/soak-$STAMP}"
@@ -105,7 +107,27 @@ consecutive_failures=0
 crash_injected=0
 
 capture_process() {
-	spike 'pid=$(pidof spike | awk '\''{print $1}'\''); [ -n "$pid" ] || exit 1; rss=$(awk '\''$1 == "VmRSS:" {print $2}'\'' /proc/$pid/status); fds=$(find /proc/$pid/fd -mindepth 1 -maxdepth 1 2>/dev/null | wc -l); start=$(awk '\''{print $22}'\'' /proc/$pid/stat); printf '\''{"pid":%s,"rss_kb":%s,"fds":%s,"start_ticks":%s}\n'\'' "$pid" "${rss:-0}" "$fds" "$start"'
+	spike 'set -e
+pid=""
+for p in /proc/[0-9]*; do
+	[ -L "$p/exe" ] || continue
+	exe=$(readlink "$p/exe" 2>/dev/null) || continue
+	case "$exe" in
+	"/usr/bin/spike"|"/usr/bin/spike (deleted)")
+		pid="${p#/proc/}"
+		break
+		;;
+	esac
+done
+[ -n "$pid" ] && [ -d "/proc/$pid/fd" ] || exit 1
+rss=$(awk '\''$1 == "VmRSS:" {print $2}'\'' "/proc/$pid/status")
+fds=$(find "/proc/$pid/fd" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | awk '\''{print $1}'\'')
+start=$(awk '\''{sub(/^.*\) /, ""); print $20}'\'' "/proc/$pid/stat")
+[ -n "$rss" ] && [ -n "$fds" ] && [ -n "$start" ] || exit 1
+case "$pid:$rss:$fds:$start" in
+*[!0-9:]*) exit 1 ;;
+esac
+printf '\''{"pid":%s,"rss_kb":%s,"fds":%s,"start_ticks":%s}\n'\'' "$pid" "$rss" "$fds" "$start"'
 }
 
 capture_runtime() {
@@ -138,10 +160,62 @@ record_probe() {
 	probe "$@" >"$round_dir/$name.json" 2>"$round_dir/$name.err"
 }
 
+verify_round_probes() {
+	round_dir="$1"
+	site_count="$2"
+	python3 - "$round_dir" "$site_count" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+site_count = int(sys.argv[2])
+ping = json.loads((root / "ping-upstream.json").read_text())
+if ping.get("result") != "ok":
+    raise SystemExit(f"upstream ping failed: {ping.get('result')}")
+dns = json.loads((root / "dns-gateway.json").read_text())
+if dns.get("kind") != "fake_ip":
+    raise SystemExit(f"gateway dns failed: {dns.get('kind')}")
+if site_count <= 0:
+    raise SystemExit("no soak sites configured")
+for idx in range(1, site_count + 1):
+    site = json.loads((root / f"site-{idx}.json").read_text())
+    code = str(site.get("http_code") or "")
+    if not (code.startswith("2") or code.startswith("3")):
+        raise SystemExit(f"site-{idx} probe failed: http_code={code}")
+PY
+}
+
 inject_crash() {
 	round_dir="$1"
-	spike 'set -e; before=$(pidof spike | awk '\''{print $1}'\''); [ -n "$before" ]; kill -9 "$before"; started=$(date +%s); i=0; while [ "$i" -lt 90 ]; do if ubus call luci.spike ready 2>/dev/null | grep -Eq '\''"status"[[:space:]]*:[[:space:]]*"(ready|degraded)"'\'' && [ -f /run/spike/gateway-guard.ready ]; then after=$(pidof spike | awk '\''{print $1}'\''); if [ -n "$after" ] && [ "$after" != "$before" ]; then printf '\''{"before_pid":%s,"after_pid":%s,"recovery_seconds":%s}\n'\'' "$before" "$after" "$(( $(date +%s) - started ))"; exit 0; fi; fi; i=$((i+1)); sleep 1; done; exit 1' \
-		>"$round_dir/crash-recovery.json"
+	spike 'set -e
+find_spike_pid() {
+	for p in /proc/[0-9]*; do
+		[ -L "$p/exe" ] || continue
+		exe=$(readlink "$p/exe" 2>/dev/null) || continue
+		case "$exe" in
+		"/usr/bin/spike"|"/usr/bin/spike (deleted)")
+			printf "%s\n" "${p#/proc/}"
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+before=$(find_spike_pid)
+[ -n "$before" ]
+kill -9 "$before"
+started=$(date +%s)
+i=0
+while [ "$i" -lt 90 ]; do
+	if ubus call luci.spike ready 2>/dev/null | grep -Eq '\''"status"[[:space:]]*:[[:space:]]*"(ready|degraded)"'\'' && [ -f /run/spike/gateway-guard.ready ]; then
+		after=$(find_spike_pid || true)
+		if [ -n "$after" ] && [ "$after" != "$before" ]; then
+			printf '\''{"before_pid":%s,"after_pid":%s,"recovery_seconds":%s}\n'\'' "$before" "$after" "$(( $(date +%s) - started ))"
+			exit 0
+		fi
+	fi
+	i=$((i+1))
+	sleep 1
+done
+exit 1' >"$round_dir/crash-recovery.json"
 }
 
 log "gateway soak started duration=${DURATION}s interval=${INTERVAL}s"
@@ -164,13 +238,18 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 
 	old_ifs=$IFS
 	IFS=','
+	set -f
+	# shellcheck disable=SC2086
 	set -- $SOAK_SITES
+	set +f
 	IFS=$old_ifs
 	index=0
 	for site in "$@"; do
+		[ -n "$site" ] || continue
 		index=$((index + 1))
 		if ! record_probe "$round_dir" "site-$index" https "$site"; then round_ok=0; fi
 	done
+	if ! verify_round_probes "$round_dir" "$index"; then round_ok=0; fi
 	spike 'ubus call luci.spike connections' >"$round_dir/connections.json" || round_ok=0
 
 	if [ "$round_ok" -eq 1 ]; then

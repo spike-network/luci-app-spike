@@ -8,12 +8,27 @@ def load(path):
     return json.loads(path.read_text())
 
 
-def load_evidence(path, errors):
+def load_evidence(path, errors, required_keys=None):
     try:
-        return load(path)
+        data = load(path)
     except (OSError, json.JSONDecodeError) as error:
         errors.append({"path": str(path.name), "error": type(error).__name__})
         return None
+    if not isinstance(data, dict):
+        errors.append({"path": str(path.name), "error": "InvalidType"})
+        return None
+    if required_keys:
+        missing = [key for key in required_keys if key not in data]
+        if missing:
+            errors.append(
+                {"path": str(path.name), "error": f"MissingKeys:{','.join(missing)}"}
+            )
+            return None
+    return data
+
+
+def is_valid_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def grade(out, expected_crash, crash_injected, max_rss_growth_kb, max_fd_growth):
@@ -25,12 +40,63 @@ def grade(out, expected_crash, crash_injected, max_rss_growth_kb, max_fd_growth)
     evidence_errors = []
     for round_dir in rounds:
         status = (round_dir / "status").read_text().strip() if (round_dir / "status").exists() else "missing"
-        if status != "passed":
+        round_failed = status != "passed"
+
+        ping_path = round_dir / "ping-upstream.json"
+        if ping_path.exists():
+            ping = load_evidence(ping_path, evidence_errors)
+            if ping is None or ping.get("result") != "ok":
+                round_failed = True
+        else:
+            evidence_errors.append(
+                {"path": f"{round_dir.name}/ping-upstream.json", "error": "MissingFile"}
+            )
+            round_failed = True
+
+        dns_path = round_dir / "dns-gateway.json"
+        if dns_path.exists():
+            dns = load_evidence(dns_path, evidence_errors)
+            if dns is None or dns.get("kind") != "fake_ip":
+                round_failed = True
+        else:
+            evidence_errors.append(
+                {"path": f"{round_dir.name}/dns-gateway.json", "error": "MissingFile"}
+            )
+            round_failed = True
+
+        site_paths = sorted(round_dir.glob("site-*.json"))
+        if not site_paths:
+            evidence_errors.append(
+                {"path": f"{round_dir.name}/site-*.json", "error": "MissingFile"}
+            )
+            round_failed = True
+        for site_path in site_paths:
+            site = load_evidence(site_path, evidence_errors)
+            code = str((site or {}).get("http_code") or "")
+            if site is None or not (code.startswith("2") or code.startswith("3")):
+                round_failed = True
+
+        if round_failed:
             failures.append(round_dir.name)
+
         if (round_dir / "process.json").exists():
-            item = load_evidence(round_dir / "process.json", evidence_errors)
+            item = load_evidence(
+                round_dir / "process.json",
+                evidence_errors,
+                required_keys=("rss_kb", "fds", "start_ticks"),
+            )
             if item is not None:
-                process.append(item)
+                if all(is_valid_int(item[k]) for k in ("rss_kb", "fds", "start_ticks")):
+                    process.append(item)
+                else:
+                    evidence_errors.append(
+                        {"path": f"{round_dir.name}/process.json", "error": "InvalidValues"}
+                    )
+        else:
+            evidence_errors.append(
+                {"path": f"{round_dir.name}/process.json", "error": "MissingFile"}
+            )
+
         if (round_dir / "crash-recovery.json").exists():
             item = load_evidence(round_dir / "crash-recovery.json", evidence_errors)
             if item is not None:
@@ -50,8 +116,23 @@ def grade(out, expected_crash, crash_injected, max_rss_growth_kb, max_fd_growth)
     final_rss = process[-1]["rss_kb"] if process else 0
     initial_fds = process[0]["fds"] if process else 0
     final_fds = process[-1]["fds"] if process else 0
-    rss_growth = final_rss - initial_rss
-    fd_growth = final_fds - initial_fds
+    epochs = {}
+    for item in process:
+        epochs.setdefault(item["start_ticks"], []).append(item)
+    rss_growth = max(
+        (
+            max(sample["rss_kb"] for sample in samples) - samples[0]["rss_kb"]
+            for samples in epochs.values()
+        ),
+        default=0,
+    )
+    fd_growth = max(
+        (
+            max(sample["fds"] for sample in samples) - samples[0]["fds"]
+            for samples in epochs.values()
+        ),
+        default=0,
+    )
 
     checks = {
         "rounds_present": bool(rounds),

@@ -34,7 +34,7 @@ class GatewayGradeTests(unittest.TestCase):
     def test_capture_requires_a_new_matching_connection(self):
         matching = {
             "id": 7,
-            "host": "1.1.1.1",
+            "host": "198.51.100.1",
             "kind": "tproxy-tcp",
             "ok": True,
             "client": {"mac_address": "02:00:00:00:00:06"},
@@ -47,12 +47,13 @@ class GatewayGradeTests(unittest.TestCase):
             "client": {"mac_address": "02:00:00:00:00:06"},
         }
         case = {
-            "id": "https_cloudflare_ip",
+            "id": "https_raw_ip",
             "type": "https",
+            "host": "198.51.100.1",
             "layer": "capture",
             "expect": "captured",
         }
-        probes = [{"id": "https", "host": "1.1.1.1", "http_code": "200"}]
+        probes = [{"id": "https", "host": "198.51.100.1", "http_code": "200"}]
         before = {"live": [], "recent": [matching]}
         after = {"live": [], "recent": [matching, unrelated]}
         self.assertFalse(grade_case(case, probes, self.context(before, after))["pass"])
@@ -81,23 +82,23 @@ class GatewayGradeTests(unittest.TestCase):
 
     def test_site_access_requires_success_and_a_per_probe_connection(self):
         case = {
-            "id": "site_google",
+            "id": "site_1",
             "phase": "gateway",
             "type": "site",
-            "host": "www.google.com",
+            "host": "site-a.example.test",
             "layer": "site_access",
             "expect": "captured_http_success",
         }
         probes = [
             {
                 "id": "https",
-                "host": "www.google.com",
+                "host": "site-a.example.test",
                 "http_code": "200",
             }
         ]
         stale = {
             "id": 10,
-            "host": "www.google.com",
+            "host": "site-a.example.test",
             "kind": "tproxy-tcp",
             "ok": True,
             "client": {"mac_address": "02:00:00:00:00:06"},
@@ -106,7 +107,7 @@ class GatewayGradeTests(unittest.TestCase):
 
         ctx = self.context()
         ctx["case_connections"] = {
-            "site_google": {
+            "site_1": {
                 "before": {"live": [], "recent": [stale]},
                 "after": {"live": [], "recent": [stale]},
             }
@@ -115,7 +116,7 @@ class GatewayGradeTests(unittest.TestCase):
             grade_case(case, probes, ctx)["pass"]
         )
 
-        ctx["case_connections"]["site_google"]["after"]["recent"].append(current)
+        ctx["case_connections"]["site_1"]["after"]["recent"].append(current)
         self.assertTrue(
             grade_case(case, probes, ctx)["pass"]
         )
@@ -141,11 +142,11 @@ class GatewayGradeTests(unittest.TestCase):
 
     def test_topology_overrides_are_materialized_recursively(self):
         dataset = {
-            "spike_host": "10.0.0.2",
-            "upstream_gateway": "10.0.0.1",
-            "client_host": "10.0.0.6",
+            "spike_host": "192.0.2.2",
+            "upstream_gateway": "192.0.2.1",
+            "client_host": "192.0.2.6",
             "cases": [
-                {"target": "10.0.0.1", "proxy": "http://10.0.0.2:6152"}
+                {"target": "192.0.2.1", "proxy": "http://192.0.2.2:6152"}
             ],
         }
         actual = materialize_dataset(
@@ -156,11 +157,35 @@ class GatewayGradeTests(unittest.TestCase):
         self.assertEqual(actual["cases"][0]["target"], "203.0.113.1")
         self.assertEqual(actual["cases"][0]["proxy"], "http://203.0.113.2:6152")
 
+    def test_topology_materialization_handles_swapped_and_overlapping_addresses(self):
+        dataset = {
+            "spike_host": "203.0.113.2",
+            "upstream_gateway": "203.0.113.1",
+            "client_host": "203.0.113.6",
+            "cases": [
+                {"target": "203.0.113.1", "proxy": "http://203.0.113.2:6152"},
+                {"target": "203.0.113.2", "note": "peer 203.0.113.10 client 203.0.113.6"},
+            ],
+        }
+        actual = materialize_dataset(
+            dataset, "203.0.113.1", "203.0.113.2", "203.0.113.10"
+        )
+        self.assertEqual(actual["spike_host"], "203.0.113.1")
+        self.assertEqual(actual["upstream_gateway"], "203.0.113.2")
+        self.assertEqual(actual["client_host"], "203.0.113.10")
+        self.assertEqual(actual["cases"][0]["target"], "203.0.113.2")
+        self.assertEqual(actual["cases"][0]["proxy"], "http://203.0.113.1:6152")
+        self.assertEqual(actual["cases"][1]["target"], "203.0.113.1")
+        self.assertEqual(
+            actual["cases"][1]["note"],
+            "peer 203.0.113.10 client 203.0.113.10",
+        )
+
     def test_topology_materialization_sets_expected_capture_mode(self):
         dataset = {
-            "spike_host": "10.0.0.2",
-            "upstream_gateway": "10.0.0.1",
-            "client_host": "10.0.0.6",
+            "spike_host": "192.0.2.2",
+            "upstream_gateway": "192.0.2.1",
+            "client_host": "192.0.2.6",
             "expected_capture_mode": "tun",
             "cases": [],
         }
@@ -171,11 +196,11 @@ class GatewayGradeTests(unittest.TestCase):
 
     def test_topology_materialization_sets_mixed_port(self):
         dataset = {
-            "spike_host": "10.0.0.2",
-            "upstream_gateway": "10.0.0.1",
-            "client_host": "10.0.0.6",
+            "spike_host": "192.0.2.2",
+            "upstream_gateway": "192.0.2.1",
+            "client_host": "192.0.2.6",
             "mixed_port": 6152,
-            "cases": [{"proxy": "http://10.0.0.2:6152"}],
+            "cases": [{"proxy": "http://192.0.2.2:6152"}],
         }
         actual = materialize_dataset(
             dataset,

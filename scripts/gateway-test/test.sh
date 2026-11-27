@@ -25,20 +25,20 @@ assert_contains() {
 }
 
 numbered="$(parse_nslookup_addrs <<'EOF'
-Server: 10.0.0.2
-Address: 10.0.0.2#53
+Server: 203.0.113.2
+Address: 203.0.113.2#53
 
-Name: www.example.com
-Address 1: 2606:2800:220:1:248:1893:25c8:1946
-Address 2: 2606:2800:220:1:248:1893:25c8:1947
+Name: www.example.test
+Address 1: 2001:db8::1946
+Address 2: 2001:db8::1947
 EOF
 )"
 assert_eq "$numbered" "$(printf '%s\n%s' \
-	'2606:2800:220:1:248:1893:25c8:1946' \
-	'2606:2800:220:1:248:1893:25c8:1947')"
+	'2001:db8::1946' \
+	'2001:db8::1947')"
 
 plain="$(parse_nslookup_addrs <<'EOF'
-Name: www.example.com
+Name: www.example.test
 Address: 198.18.2.90
 EOF
 )"
@@ -89,5 +89,19 @@ if cmd_verify_state "$token" >/dev/null; then
 	echo "FAIL resolver mismatch reported success" >&2
 	exit 1
 fi
+
+printf 'default via 203.0.113.1 dev eth0 metric 10\ndefault via 203.0.113.254 dev eth1 metric 20\n' > "$tmp/routes"
+cp "$tmp/routes" "$state/default.routes"
+printf 'nameserver 203.0.113.53\n' > "$tmp/resolv.conf"
+verify_multi="$(cmd_verify_state "$token")"
+assert_eq "$(printf '%s\n' "$verify_multi" | wc -l | awk '{print $1}')" "1"
+python3 -c '
+import json, sys
+data = json.loads(sys.argv[1])
+assert data["route_match"] is True
+assert data["resolver_match"] is True
+assert "203.0.113.1" in data["current_routes"]
+assert "203.0.113.254" in data["current_routes"]
+' "$verify_multi"
 
 echo "gateway probe fixtures passed"

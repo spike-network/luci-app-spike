@@ -5,7 +5,30 @@
 set -u
 
 json_escape() {
-	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+	printf '%s' "$1" | awk '
+		BEGIN {
+			bs = sprintf("%c", 92)
+			dq = sprintf("%c", 34)
+			tab = sprintf("%c", 9)
+			cr = sprintf("%c", 13)
+			first = 1
+		}
+		{
+			out = ""
+			n = length($0)
+			for (i = 1; i <= n; i++) {
+				c = substr($0, i, 1)
+				if (c == bs) out = out bs bs
+				else if (c == dq) out = out bs dq
+				else if (c == tab) out = out bs "t"
+				else if (c == cr) out = out bs "r"
+				else out = out c
+			}
+			if (!first) printf "%s", bs "n"
+			first = 0
+			printf "%s", out
+		}
+	'
 }
 
 emit() {
@@ -125,19 +148,15 @@ cmd_dns() {
 cmd_https() {
 	local host="${1:-}" ip="${2:-}" insecure="${3:-0}"
 	[ "$ip" = "none" ] && ip=""
-	local args code time_total err started finished
-	resolve=""
-	insec=""
-	[ "$insecure" = 1 ] && insec="-k"
-	if [ -n "$ip" ]; then
-		resolve="--resolve $host:443:$ip --resolve $host:80:$ip"
-	fi
+	local code time_total err started finished
 	started="$(date +%s)"
-	# -w must be a single argument; extra tokens are parsed as URLs.
-	# shellcheck disable=SC2086
-	err="$(curl -sS -o /dev/null --connect-timeout 8 --max-time 15 \
-		-w 'SPIKEHTTP:%{http_code}:%{time_total}' \
-		$insec $resolve "https://$host/" 2>&1)" || true
+	set -- -sS -o /dev/null --connect-timeout 8 --max-time 15 \
+		-w 'SPIKEHTTP:%{http_code}:%{time_total}'
+	[ "$insecure" = 1 ] && set -- "$@" -k
+	if [ -n "$ip" ]; then
+		set -- "$@" --resolve "$host:443:$ip" --resolve "$host:80:$ip"
+	fi
+	err="$(curl "$@" "https://$host/" 2>&1)" || true
 	code="$(echo "$err" | sed -n 's/.*SPIKEHTTP:\([0-9]*\):.*/\1/p' | tail -n 1)"
 	time_total="$(echo "$err" | sed -n 's/.*SPIKEHTTP:[0-9]*:\(.*\)/\1/p' | tail -n 1)"
 	finished="$(date +%s)"
@@ -260,7 +279,7 @@ cmd_restore_state() {
 }
 
 cmd_verify_state() {
-	local token="${1:-}" dir current_routes current_resolv saved_routes saved_resolv
+	local token="${1:-}" dir current_routes current_routes_line current_resolv saved_routes saved_resolv
 	local route_match resolv_match resolv_conf
 	route_match=false
 	resolv_match=false
@@ -279,8 +298,9 @@ cmd_verify_state() {
 	saved_resolv="$(cat "$dir/resolv.conf")"
 	[ "$current_routes" = "$saved_routes" ] && route_match=true
 	[ "$current_resolv" = "$saved_resolv" ] && resolv_match=true
+	current_routes_line="$(printf '%s' "$current_routes" | tr '\n' ';')"
 	emit id=verify-state token="$token" route_match_b="$route_match" \
-		resolver_match_b="$resolv_match" current_routes="$current_routes"
+		resolver_match_b="$resolv_match" current_routes="$current_routes_line"
 	[ "$route_match" = true ] && [ "$resolv_match" = true ]
 }
 
@@ -308,10 +328,14 @@ cmd_failsafe_start() {
 	log_file="/tmp/spike-gw-failsafe.$token.log"
 	rm -f "$pid_file"
 	(
-		sleep "$sec"
+		sleep_pid=""
+		trap 'if [ -n "$sleep_pid" ]; then kill "$sleep_pid" 2>/dev/null || true; fi; exit 0' TERM INT
+		sleep "$sec" &
+		sleep_pid=$!
+		wait "$sleep_pid" || exit 0
 		"$0" restore-state "$token" || true
 		rm -f "$pid_file"
-	) >"$log_file" 2>&1 &
+	) </dev/null >"$log_file" 2>&1 &
 	echo $! > "$pid_file"
 	emit id=failsafe-start token="$token" seconds_n="$sec" pid="$(cat "$pid_file")"
 }
