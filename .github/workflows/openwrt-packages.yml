@@ -80,6 +80,8 @@ jobs:
           cache_path="$cache_root/${OPENWRT_VERSION}/${{ matrix.package_arch }}/v1"
           mkdir -p "$cache_root"
           cache_hit=false
+          exec 9>>"$cache_root/.sdk-cache.lock"
+          flock --exclusive 9
           if [[ -f "$cache_path/.spike-sdk-ready" ]]; then
             touch "$cache_path/.spike-sdk-ready"
             cache_hit=true
@@ -101,11 +103,14 @@ jobs:
           done
           find "$cache_root" -mindepth 1 -type d -empty -delete
 
-          echo "cache-hit=$cache_hit" >> "$GITHUB_OUTPUT"
-          echo "cache-path=$cache_path" >> "$GITHUB_OUTPUT"
           if [[ "$cache_hit" == "true" ]]; then
             echo "Using prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
           fi
+          flock --unlock 9
+          exec 9>&-
+
+          echo "cache-hit=$cache_hit" >> "$GITHUB_OUTPUT"
+          echo "cache-path=$cache_path" >> "$GITHUB_OUTPUT"
 
       - name: Cache OpenWrt SDK archive
         if: steps.local-sdk.outputs.cache-hit != 'true'
@@ -117,10 +122,15 @@ jobs:
       - name: Prepare OpenWrt SDK
         id: sdk
         shell: bash
+        env:
+          CACHE_PATH: ${{ steps.local-sdk.outputs.cache-path }}
+          CACHE_HIT: ${{ steps.local-sdk.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          cache_path="${{ steps.local-sdk.outputs.cache-path }}"
-          if [[ "${{ steps.local-sdk.outputs.cache-hit }}" != "true" ]]; then
+          cache_root="$HOME/.cache/spike/openwrt-sdk"
+          cache_path="$CACHE_PATH"
+          mkdir -p "$cache_root"
+          if [[ "$CACHE_HIT" != "true" ]]; then
             base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
             curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
             sdk_name="$(
@@ -155,30 +165,42 @@ jobs:
               )
             fi
 
-            cache_parent="$(dirname "$cache_path")"
-            mkdir -p "$cache_parent"
-            temporary_sdk="$(mktemp -d "$cache_parent/.sdk.XXXXXX")"
-            trap 'rm -rf -- "$temporary_sdk"' EXIT
-            tar --use-compress-program=unzstd --extract --file "$archive" \
-              --directory "$temporary_sdk" --strip-components=1
-            printf '%s\n' "$sdk_name" > "$temporary_sdk/.spike-sdk-ready"
-            rm -rf -- "$cache_path"
-            mv "$temporary_sdk" "$cache_path"
-            trap - EXIT
-            echo "Prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
+            exec 9>>"$cache_root/.sdk-cache.lock"
+            flock --exclusive 9
+            if [[ ! -f "$cache_path/.spike-sdk-ready" ]]; then
+              cache_parent="$(dirname "$cache_path")"
+              mkdir -p "$cache_parent"
+              temporary_sdk="$(mktemp -d "$cache_parent/.sdk.XXXXXX")"
+              trap 'rm -rf -- "$temporary_sdk"' EXIT
+              tar --use-compress-program=unzstd --extract --file "$archive" \
+                --directory "$temporary_sdk" --strip-components=1
+              printf '%s\n' "$sdk_name" > "$temporary_sdk/.spike-sdk-ready"
+              rm -rf -- "$cache_path"
+              mv "$temporary_sdk" "$cache_path"
+              trap - EXIT
+              echo "Prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
+            fi
+            flock --unlock 9
+            exec 9>&-
           fi
 
+          exec 9>>"$cache_root/.sdk-cache.lock"
+          flock --shared 9
           if [[ ! -f "$cache_path/.spike-sdk-ready" ]]; then
             echo "Prepared SDK cache is incomplete: $cache_path" >&2
             exit 1
           fi
           rm -rf openwrt-sdk
           cp -a --reflink=auto "$cache_path" openwrt-sdk
+          flock --unlock 9
+          exec 9>&-
           echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify Spike core
         id: core
         shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
         run: |
           set -euo pipefail
           version="$(sed -n 's/^SPIKE_VERSION:=//p' spike/Makefile)"
@@ -187,7 +209,8 @@ jobs:
             exit 1
           fi
           tag="v$version"
-          archive="spike-$tag-${{ matrix.rust_target }}.tar.gz"
+          release_dir="spike-$tag-$RUST_TARGET"
+          archive="$release_dir.tar.gz"
           mkdir -p core-release/unpacked
           if ! gh release download "$tag" --repo "$SPIKE_REPOSITORY" \
             --pattern "$archive" --pattern SHA256SUMS --dir core-release; then
@@ -195,20 +218,32 @@ jobs:
             echo "Configure a read-only SPIKE_RELEASE_TOKEN secret when the core repository is private." >&2
             exit 1
           fi
-          checksum="$(grep -F "  $archive" core-release/SHA256SUMS || true)"
-          if [[ -z "$checksum" ]]; then
-            echo "$archive is missing from the core release checksum manifest" >&2
+          checksum="$(
+            awk -v name="$archive" '$2 == name || $2 == "*" name { print }' core-release/SHA256SUMS
+          )"
+          if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
+            echo "Expected exactly one checksum for $archive in the core release manifest" >&2
             exit 1
           fi
           (cd core-release && printf '%s\n' "$checksum" | sha256sum --check --strict -)
-          tar --extract --gzip --file "core-release/$archive" --directory core-release/unpacked
-          core_binary="$(find core-release/unpacked -type f -name spike -print -quit)"
-          if [[ -z "$core_binary" ]]; then
-            echo "$archive does not contain a spike binary" >&2
+          tar --extract --gzip --file "core-release/$archive" \
+            --directory core-release/unpacked \
+            "$release_dir/spike" "$release_dir/spike-apply"
+          if [[ -L "core-release/unpacked/$release_dir" ]]; then
+            echo "$archive contains a symlink release directory" >&2
             exit 1
           fi
-          chmod 0755 "$core_binary"
-          echo "path=$GITHUB_WORKSPACE/$core_binary" >> "$GITHUB_OUTPUT"
+          core_binary="core-release/unpacked/$release_dir/spike"
+          apply_binary="core-release/unpacked/$release_dir/spike-apply"
+          for binary in "$core_binary" "$apply_binary"; do
+            if ! test -f "$binary" || test -L "$binary"; then
+              echo "$archive does not contain regular file $binary" >&2
+              exit 1
+            fi
+            chmod 0755 "$binary"
+          done
+          echo "spike-path=$GITHUB_WORKSPACE/$core_binary" >> "$GITHUB_OUTPUT"
+          echo "apply-path=$GITHUB_WORKSPACE/$apply_binary" >> "$GITHUB_OUTPUT"
 
       - name: Cache LuCI feed
         if: matrix.build_luci
@@ -224,6 +259,8 @@ jobs:
         env:
           BUILD_LUCI: ${{ matrix.build_luci }}
           LUCI_CACHE_HIT: ${{ steps.luci-cache.outputs.cache-hit }}
+          CORE_SPIKE_PATH: ${{ steps.core.outputs.spike-path }}
+          CORE_APPLY_PATH: ${{ steps.core.outputs.apply-path }}
         run: |
           set -euo pipefail
           if [[ "$BUILD_LUCI" == "true" ]]; then
@@ -240,7 +277,8 @@ jobs:
             cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
           fi
           rm -rf package/spike/files/bin
-          install -D -m 0755 "${{ steps.core.outputs.path }}" package/spike/files/bin/spike
+          install -D -m 0755 "$CORE_SPIKE_PATH" package/spike/files/bin/spike
+          install -D -m 0755 "$CORE_APPLY_PATH" package/spike/files/bin/spike-apply
           {
             echo '# CONFIG_ALL is not set'
             echo '# CONFIG_ALL_KMODS is not set'
@@ -358,8 +396,8 @@ jobs:
             exit 1
           fi
           core_metadata="$(staging_dir/host/bin/apk adbdump "${core_packages[0]}")"
-          for dependency in ca-bundle coreutils-cksum curl firewall4 ip-full \
-            jsonfilter kmod-nft-socket kmod-nft-tproxy kmod-tun libc; do
+          for dependency in ca-bundle coreutils-cksum curl firewall4 flock ip-full \
+            jshn jsonfilter kmod-nft-socket kmod-nft-tproxy kmod-tun libc; do
             if ! grep -Fqx "    - $dependency" <<< "$core_metadata"; then
               echo "Core package is missing runtime dependency: $dependency" >&2
               exit 1
@@ -375,7 +413,7 @@ jobs:
               echo "LuCI package is not architecture-independent" >&2
               exit 1
             fi
-            for dependency in libc luci-base spike; do
+            for dependency in diffutils libc luci-base spike ucode-mod-socket; do
               if ! grep -Fqx "    - $dependency" <<< "$luci_metadata"; then
                 echo "LuCI package is missing runtime dependency: $dependency" >&2
                 exit 1
