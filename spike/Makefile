@@ -44,14 +44,14 @@ define Package/spike
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Web Servers/Proxies
-  TITLE:=Linux headless runtime for Surge profiles
+  TITLE:=Linux headless runtime for compatible profiles
   URL:=https://github.com/spike-network/spike
   DEPENDS:=@(aarch64||x86_64) +ca-bundle +coreutils-cksum +curl +flock +jshn +jsonfilter +ip-full +kmod-tun +kmod-nft-tproxy +kmod-nft-socket +firewall4
   USERID:=spike=455:spike=455
 endef
 
 define Package/spike/description
-  Spike runs an existing Surge profile as a Linux proxy engine. This package
+  Spike runs an existing compatible profile as a Linux proxy engine. This package
   installs the OpenWrt service, directories, and (when available) a static
   musl binary for aarch64 or x86_64.
 endef
@@ -180,7 +180,8 @@ else
 fi
 [ -n "$${IPKG_INSTROOT}" ] || {
 	mkdir -p /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
-	chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike /run/spike/apply 2>/dev/null || true
+	chmod 0750 /etc/spike /etc/spike/profiles 2>/dev/null || true
+	chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike /run/spike/apply 2>/dev/null || true
 	# Older releases kept the control state and cache in memory.
 	/usr/libexec/spike-state-migrate
 	/etc/init.d/spike enabled || /etc/init.d/spike enable
@@ -191,6 +192,7 @@ endef
 define Package/spike/postrm
 #!/bin/sh
 if [ -z "$${IPKG_INSTROOT}" ]; then
+	rm -f /usr/libexec/spike-apply.active
 	nft delete table inet spike_fw 2>/dev/null || true
 	if [ -z "$$(uci -q changes firewall 2>/dev/null)" ]; then
 		changed=0

@@ -35,7 +35,7 @@ if ! command -v curl >/dev/null 2>&1; then
 	exit 127
 fi
 
-CURL_ARGS="-sS --max-time $TIMEOUT -X $METHOD -H Accept:application/json -H Spike-Control-Api-Version:1"
+CURL_ARGS="-sS --globoff --max-time $TIMEOUT -X $METHOD -H Accept:application/json -H Spike-Control-Api-Version:1"
 case "$TIMEOUT" in *[!0-9]*|0|"") echo '{"ok":false,"error":"invalid request timeout"}' >&2; exit 2 ;; esac
 
 load_managed_connection() {
@@ -52,7 +52,7 @@ if [ -z "$SOCK" ] && [ -z "$TCP_URL" ]; then
 		echo '{"ok":false,"error":"managed runtime connection is unavailable or has changed"}' >&2
 		exit 1
 	fi
-elif [ -n "${SPIKE_RUNTIME_NAMESPACE:-}" ]; then
+elif [ -n "${SPIKE_RUNTIME_NAMESPACE:-}" ] || [ -n "${SPIKE_RUNTIME_GENERATION:-}" ]; then
 	echo '{"ok":false,"error":"runtime precondition requires a managed connection"}' >&2
 	exit 1
 fi
@@ -89,7 +89,7 @@ run_curl() {
 }
 
 if [ -n "$SOCK" ]; then
-	run_curl --unix-socket "$SOCK" "http://localhost$PATH_INFO"
+	run_curl --unix-socket "$SOCK" -- "http://localhost$PATH_INFO"
 else
-	run_curl "$TCP_URL$PATH_INFO"
+	run_curl -- "$TCP_URL$PATH_INFO"
 fi

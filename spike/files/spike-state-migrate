@@ -31,5 +31,20 @@ fi
 
 # Seed the cache once, so the first start can use the last good rulesets.
 if [ -d "$legacy_cache" ] && [ ! -L "$legacy_cache" ] && [ -z "$(ls -A "$cache" 2>/dev/null)" ]; then
-	cp -a "$legacy_cache/." "$cache/" 2>/dev/null || true
+	cache_failed=0
+	for item in "$legacy_cache"/* "$legacy_cache"/.[!.]* "$legacy_cache"/..?*; do
+		[ -e "$item" ] || [ -L "$item" ] || continue
+		if ! cp -a -- "$item" "$cache/"; then
+			cache_failed=1
+			break
+		fi
+	done
+	if [ "$cache_failed" -ne 0 ]; then
+		for item in "$cache"/* "$cache"/.[!.]* "$cache"/..?*; do
+			[ -e "$item" ] || [ -L "$item" ] || continue
+			rm -rf -- "$item" || true
+		done
+		echo "warning: failed to seed Spike cache from $legacy_cache" >&2
+	fi
+	chmod 0700 "$cache"
 fi

@@ -331,8 +331,19 @@ sys.exit(result.returncode)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"ok": True, "body": body})
         self.assertEqual(len(server.requests), 1)
+        argv = json.loads(self.argv.read_text().splitlines()[-1])
+        self.assertIn("--globoff", argv)
+        self.assertEqual(argv[-2:], ["--", "http://localhost/spike/outbound"])
         self.assertNotIn("mock-secret", self.argv.read_text())
         self.assertNotIn("mock-secret", result.stderr)
+
+    def test_glob_characters_in_path_are_sent_literally(self):
+        server = self.start_server()
+        path = "/spike/status?range=[1-2]"
+        result = self.api("GET", path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(server.requests[0][1], path)
 
     def test_invalid_or_other_generation_never_opens_connection(self):
         server = self.start_server()
@@ -357,6 +368,12 @@ sys.exit(result.returncode)
         self.assertNotEqual(self.api(SPIKE_RUNTIME_NAMESPACE="old-process").returncode, 0)
         self.assertNotEqual(self.api(
             SPIKE_RUNTIME_NAMESPACE="process-one", SPIKE_SOCKET=str(self.socket),
+        ).returncode, 0)
+        self.assertNotEqual(self.api(
+            SPIKE_RUNTIME_GENERATION="startup-one", SPIKE_SOCKET=str(self.socket),
+        ).returncode, 0)
+        self.assertNotEqual(self.api(
+            SPIKE_RUNTIME_GENERATION="startup-one", SPIKE_API_URL="http://127.0.0.1:1",
         ).returncode, 0)
         self.assertEqual(server.requests, [])
         self.assertFalse(self.argv.exists())

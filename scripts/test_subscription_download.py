@@ -67,21 +67,50 @@ printf() {
 ''' + entry))
         self.command("uci", '''
 key = sys.argv[-1].rsplit('.', 1)[-1]
-print({'enabled': '1', 'name': 'fixture', 'url': 'https://subscription.example.test/profile'}[key])
+scenario = os.environ.get('SCENARIO', 'valid')
+url = 'https://subscription.example.test/profile'
+if scenario == 'empty-url':
+    url = ''
+elif scenario == 'http-url':
+    url = 'http://subscription.example.test/profile'
+print({'enabled': '1', 'name': 'fixture', 'url': url}[key])
 ''')
         self.command("logger", "pass\n")
         self.command("curl", '''
 root = pathlib.Path(os.environ['FIXTURE_ROOT'])
 args = sys.argv[1:]
 (root / 'curl-args.json').write_text(json.dumps(args))
+config_path = args[args.index('--config') + 1]
+config_text = pathlib.Path(config_path).read_text()
+(root / 'curl-config.txt').write_text(config_text)
 output = pathlib.Path(args[args.index('--output') + 1])
 headers = pathlib.Path(args[args.index('--dump-header') + 1])
 scenario = os.environ['SCENARIO']
-body = '' if scenario == 'empty' else ('old-profile\\n' if scenario == 'identical' or scenario.startswith('metadata-') else 'new-profile\\n')
+if scenario == 'redirect-proto-relative':
+    output.write_text('')
+    headers.write_text('HTTP/1.1 302 Found\\r\\nLocation: //evil.example.test/profile\\r\\n\\r\\n')
+    print('302', end='')
+    sys.exit(0)
+if scenario == 'redirect-trailing-ws' and '/profile-v2' not in config_text:
+    output.write_text('')
+    headers.write_text('HTTP/1.1 302 Found\\r\\nLocation: /profile-v2   \\r\\n\\r\\n')
+    print('302', end='')
+    sys.exit(0)
+if scenario == 'oversized-body':
+    body = 'x' * (2097152 + 1)
+elif scenario == 'empty':
+    body = ''
+elif scenario == 'identical' or scenario.startswith('metadata-'):
+    body = 'old-profile\\n'
+else:
+    body = 'new-profile\\n'
 output.write_text(body)
-metadata = '' if scenario in ('no-validators', '304-no-validators') else 'ETag: new-etag\\r\\nLast-Modified: new-modified\\r\\n'
-quota = '' if scenario == 'no-quota' else 'subscription-userinfo: upload=30; download=40; total=300; expire=400\\r\\n'
-headers.write_text('HTTP/1.1 200 OK\\r\\n' + metadata + quota + '\\r\\n')
+if scenario == 'oversized-headers':
+    headers.write_text('HTTP/1.1 200 OK\\r\\nX-Pad: ' + ('a' * 70000) + '\\r\\n\\r\\n')
+else:
+    metadata = '' if scenario in ('no-validators', '304-no-validators') else 'ETag: new-etag\\r\\nLast-Modified: new-modified\\r\\n'
+    quota = '' if scenario == 'no-quota' else 'subscription-userinfo: upload=30; download=40; total=300; expire=400\\r\\n'
+    headers.write_text('HTTP/1.1 200 OK\\r\\n' + metadata + quota + '\\r\\n')
 if scenario.startswith('signal-'):
     os.kill(os.getppid(), getattr(signal, 'SIG' + scenario[7:]))
 print('304' if scenario.startswith('304') else '200', end='')
@@ -154,6 +183,15 @@ os.execv({real_chmod!r}, [{real_chmod!r}] + args)
         self.assertEqual((self.stage / "state/last_result").read_text().strip(), "updated")
         self.assertEqual(Path((self.root / "validated").read_text()).parent, self.profiles)
         self.assertEqual(list(self.profiles.glob("*.tmp.*")), [])
+        self.assertEqual(list(self.stage.glob(".download.*")), [])
+        args = json.loads((self.root / "curl-args.json").read_text())
+        self.assertIn("--globoff", args)
+        self.assertIn("--noproxy", args)
+        self.assertIn("--config", args)
+        self.assertNotIn("--show-error", args)
+        self.assertNotIn("https://subscription.example.test/profile", args)
+        self.assertNotIn("subscription.example.test", json.dumps([a for i, a in enumerate(args) if i == 0 or args[i - 1] != "--resolve"]))
+        self.assertIn('url = "https://subscription.example.test/profile"', (self.root / "curl-config.txt").read_text())
 
     def test_identical_body_updates_metadata_without_rotating_backup(self):
         result = self.run_updater("identical")
@@ -232,6 +270,90 @@ if record_response_metadata; then exit 0; else exit 1; fi
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assert_preserved()
         self.assertFalse((self.root / "curl-args.json").exists())
+
+    def run_helper(self, command, arg):
+        prefix = SOURCE.read_text().split('if [ -z "$SECTION" ]; then', 1)[0]
+        helper = self.root / "helper.sh"
+        helper.write_text(prefix + f'\n{command} "$1"\n')
+        return subprocess.run(["sh", str(helper), arg], capture_output=True, text=True, timeout=10)
+
+    def test_is_public_ip_rejects_non_public_and_malformed_ipv6(self):
+        rejected = (
+            "::",
+            "::1",
+            "0:0:0:0:0:0:0:1",
+            "::1%lo",
+            "::127.0.0.1",
+            "::192.0.2.1",
+            "::ffff:127.0.0.1",
+            "::ffff:0:127.0.0.1",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b:1::1",
+            "100::1",
+            "2001::1",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "2001:db8::1",
+            "2002:c000:0201::1",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "fec0::1",
+            "ff02::1",
+            "1::2::3",
+            "1:2:3:4:5:6:7:8:9",
+            "gggg::1",
+        )
+        for ip in rejected:
+            with self.subTest(rejected=ip):
+                self.assertNotEqual(self.run_helper("is_public_ip", ip).returncode, 0)
+        for ip in ("2000::1", "0fc1::1", "2001:30::1"):
+            with self.subTest(accepted=ip):
+                self.assertEqual(self.run_helper("is_public_ip", ip).returncode, 0)
+
+    def test_parse_https_url_rejects_unsafe_characters(self):
+        rejected = (
+            "https://subscription.example.test/profile\nurl = http://127.0.0.1/",
+            "https://subscription.example.test/profile\rX",
+            "https://subscription.example.test/profile\tX",
+            "https://subscription.example.test/profile with space",
+            'https://subscription.example.test/profile"quote',
+            r"https://subscription.example.test/profile\slash",
+        )
+        for url in rejected:
+            with self.subTest(rejected=url):
+                self.assertNotEqual(self.run_helper("parse_https_url", url).returncode, 0)
+        self.assertEqual(
+            self.run_helper("parse_https_url", "https://subscription.example.test/profile?a=1&b=2").returncode,
+            0,
+        )
+
+    def test_oversized_body_and_headers_are_rejected(self):
+        for scenario in ("oversized-body", "oversized-headers"):
+            with self.subTest(scenario=scenario):
+                result = self.run_updater(scenario)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assert_preserved()
+                self.assertEqual(list(self.stage.glob(".download.*")), [])
+                self.assertEqual((self.stage / "state/last_result").read_text().strip(), "failed")
+
+    def test_redirect_rejects_protocol_relative_and_trims_trailing_whitespace(self):
+        rejected = self.run_updater("redirect-proto-relative")
+        self.assertEqual(rejected.returncode, 1, rejected.stderr)
+        self.assert_preserved()
+        accepted = self.run_updater("redirect-trailing-ws")
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn('url = "https://subscription.example.test/profile-v2"', (self.root / "curl-config.txt").read_text())
+
+    def test_empty_and_non_https_url_record_failed_state(self):
+        for scenario in ("empty-url", "http-url"):
+            with self.subTest(scenario=scenario):
+                result = self.run_updater(scenario)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assert_preserved()
+                self.assertEqual((self.stage / "state/last_result").read_text().strip(), "failed")
+                self.assertEqual((self.stage / "state/last_error").read_text().strip(), "invalid_url")
 
 
 if __name__ == "__main__":
