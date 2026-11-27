@@ -8,6 +8,12 @@ if [ ! -x "$SPIKE_APPLY_TEST_BIN" ]; then
 	echo "SPIKE_APPLY_TEST_BIN must point to an executable file" >&2
 	exit 1
 fi
+for runtime in python3 node; do
+	if ! command -v "$runtime" >/dev/null 2>&1; then
+		echo "$runtime is required to run scripts/check.sh" >&2
+		exit 1
+	fi
+done
 fail=0
 python3 "$ROOT/scripts/i18n.py"
 node "$ROOT/scripts/test_i18n.mjs"
@@ -32,40 +38,38 @@ python3 "$ROOT/scripts/test_navigation_contract.py"
 python3 "$ROOT/scripts/test_settings_ownership_contract.py"
 python3 "$ROOT/scripts/test_profile_workflow_contract.py"
 python3 "$ROOT/scripts/test_destructive_actions_contract.py"
-if command -v node >/dev/null 2>&1; then
-	node "$ROOT/scripts/test_theme.mjs"
-	node "$ROOT/scripts/test_upload.mjs"
-	node "$ROOT/scripts/test_profile_transactions.mjs"
-	node "$ROOT/scripts/test_group_probe_paths.mjs"
-	node "$ROOT/scripts/test_acl.mjs"
-	node "$ROOT/scripts/test_active_snapshot_rpc.mjs"
-	node "$ROOT/scripts/test_runtime_rpc.mjs"
-	node "$ROOT/scripts/test_runtime_running.mjs"
-	node "$ROOT/scripts/test_control_schema_contract.mjs"
-	node "$ROOT/scripts/test_core_recovery_ui.mjs"
-	node "$ROOT/scripts/test_configuration_recovery_ui.mjs"
-	node "$ROOT/scripts/test_profile_recovery_ui.mjs"
-	node "$ROOT/scripts/test_status_admission.mjs"
-	node "$ROOT/scripts/test_status_refresh.mjs"
-	node "$ROOT/scripts/test_operations_controls.mjs"
-	node "$ROOT/scripts/test_empty_states.mjs"
-	node "$ROOT/scripts/test_format_rate.mjs"
-	node "$ROOT/scripts/test_module_updates.mjs"
-	node "$ROOT/scripts/test_dns_actions.mjs"
-	node "$ROOT/scripts/test_log_restart.mjs"
-	node "$ROOT/scripts/test_journal_controls.mjs"
-	node "$ROOT/scripts/test_event_actions.mjs"
-	node "$ROOT/scripts/test_panels.mjs"
-	node "$ROOT/scripts/test_throughput.mjs"
-	node "$ROOT/scripts/test_policy_probe.mjs"
-	node "$ROOT/scripts/test_provider_refresh_view.mjs"
-	node "$ROOT/scripts/test_connections_incremental.mjs"
-	node "$ROOT/scripts/test_connection_details.mjs"
-	node "$ROOT/scripts/test_connection_traffic.mjs"
-	node "$ROOT/scripts/test_connection_expansion.mjs"
-else
-	echo "skip Node.js theme tests (not installed)"
-fi
+python3 "$ROOT/scripts/test_subscription_contract.py"
+node "$ROOT/scripts/test_theme.mjs"
+node "$ROOT/scripts/test_upload.mjs"
+node "$ROOT/scripts/test_profile_transactions.mjs"
+node "$ROOT/scripts/test_confirmation_controls.mjs"
+node "$ROOT/scripts/test_group_probe_paths.mjs"
+node "$ROOT/scripts/test_acl.mjs"
+node "$ROOT/scripts/test_active_snapshot_rpc.mjs"
+node "$ROOT/scripts/test_runtime_rpc.mjs"
+node "$ROOT/scripts/test_runtime_running.mjs"
+node "$ROOT/scripts/test_control_schema_contract.mjs"
+node "$ROOT/scripts/test_core_recovery_ui.mjs"
+node "$ROOT/scripts/test_configuration_recovery_ui.mjs"
+node "$ROOT/scripts/test_profile_recovery_ui.mjs"
+node "$ROOT/scripts/test_status_admission.mjs"
+node "$ROOT/scripts/test_status_refresh.mjs"
+node "$ROOT/scripts/test_operations_controls.mjs"
+node "$ROOT/scripts/test_empty_states.mjs"
+node "$ROOT/scripts/test_format_rate.mjs"
+node "$ROOT/scripts/test_module_updates.mjs"
+node "$ROOT/scripts/test_dns_actions.mjs"
+node "$ROOT/scripts/test_log_restart.mjs"
+node "$ROOT/scripts/test_journal_controls.mjs"
+node "$ROOT/scripts/test_event_actions.mjs"
+node "$ROOT/scripts/test_panels.mjs"
+node "$ROOT/scripts/test_throughput.mjs"
+node "$ROOT/scripts/test_policy_probe.mjs"
+node "$ROOT/scripts/test_provider_refresh_view.mjs"
+node "$ROOT/scripts/test_connections_incremental.mjs"
+node "$ROOT/scripts/test_connection_details.mjs"
+node "$ROOT/scripts/test_connection_traffic.mjs"
+node "$ROOT/scripts/test_connection_expansion.mjs"
 python3 "$ROOT/scripts/test_core_channel_contract.py"
 
 check_sh() {
@@ -85,6 +89,12 @@ check_sh "$ROOT/spike/files/spike.init"
 check_sh "$ROOT/scripts/test-init-recovery.sh"
 "$ROOT/scripts/test-init-recovery.sh"
 echo "ok  init recovery tests"
+check_sh "$ROOT/scripts/test-init-proxy-auth.sh"
+"$ROOT/scripts/test-init-proxy-auth.sh"
+echo "ok  init proxy auth tests"
+check_sh "$ROOT/scripts/test-client-policies.sh"
+"$ROOT/scripts/test-client-policies.sh"
+echo "ok  client policies tests"
 python3 "$ROOT/scripts/test_startup_uci.py"
 python3 "$ROOT/scripts/test_candidate_config.py"
 check_sh "$ROOT/spike/files/spike-ctl"
@@ -100,9 +110,10 @@ check_sh "$ROOT/scripts/test-profile-source-fingerprint.sh"
 echo "ok  profile source fingerprint tests"
 check_sh "$ROOT/scripts/test-apply-history.sh"
 "$ROOT/scripts/test-apply-history.sh"
+echo "ok  apply history tests"
 check_sh "$ROOT/scripts/test-persistent-state.sh"
 "$ROOT/scripts/test-persistent-state.sh"
-echo "ok  apply history tests"
+echo "ok  persistent state tests"
 check_sh "$ROOT/spike/files/spike-gateway-guard"
 check_sh "$ROOT/spike/files/spike-runtime-context"
 check_sh "$ROOT/spike/files/spike-state-migrate"
@@ -137,21 +148,17 @@ else
 	fail=1
 fi
 
-if command -v python3 >/dev/null 2>&1; then
-	if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_grade.py"; then
-		echo "ok  gateway grader tests"
-	else
-		echo "FAIL gateway grader tests" >&2
-		fail=1
-	fi
-	if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_soak_grade.py"; then
-		echo "ok  gateway soak grader tests"
-	else
-		echo "FAIL gateway soak grader tests" >&2
-		fail=1
-	fi
+if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_grade.py"; then
+	echo "ok  gateway grader tests"
 else
-	echo "skip python3 gateway grader tests (not installed)"
+	echo "FAIL gateway grader tests" >&2
+	fail=1
+fi
+if PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/scripts/gateway-test/test_soak_grade.py"; then
+	echo "ok  gateway soak grader tests"
+else
+	echo "FAIL gateway soak grader tests" >&2
+	fail=1
 fi
 
 if command -v ucode >/dev/null 2>&1; then
@@ -173,13 +180,32 @@ spike/files/spike.config
 spike/files/profiles/example.conf
 luci-app-spike/Makefile
 luci-app-spike/htdocs/luci-static/resources/tools/spike.js
-luci-app-spike/htdocs/luci-static/resources/view/spike/status.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_dns.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_group_batch.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_journal.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_module_updates.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_provider_refresh.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_tasks.js
+luci-app-spike/htdocs/luci-static/resources/tools/spike_throughput.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/clients.js
 luci-app-spike/htdocs/luci-static/resources/view/spike/config.js
-luci-app-spike/htdocs/luci-static/resources/view/spike/profile.js
-luci-app-spike/htdocs/luci-static/resources/view/spike/groups.js
 luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/core.js
 luci-app-spike/htdocs/luci-static/resources/view/spike/diagnostics.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/dns.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/events.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/gateway.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/groups.js
 luci-app-spike/htdocs/luci-static/resources/view/spike/log.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/modules.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/operations.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/panels.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/policy_probe.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/profile.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/providers.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/scripts.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/status.js
+luci-app-spike/htdocs/luci-static/resources/view/spike/throughput.js
 luci-app-spike/root/usr/share/luci/menu.d/luci-app-spike.json
 luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json
 luci-app-spike/root/usr/share/rpcd/ucode/luci.spike

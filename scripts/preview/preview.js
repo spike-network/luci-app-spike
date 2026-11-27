@@ -39,6 +39,7 @@ window.E = function (tag, attrs, children) {
 };
 window.L = {
   resource: (name) => resourceRoot + name,
+  url: (...parts) => "#" + parts.join("/"),
   env: {},
   bind: (fn, target, ...args) => fn.bind(target, ...args),
 };
@@ -170,6 +171,8 @@ async function main() {
             { policies: [{ name: "Automatic" }, { name: "DIRECT" }] },
             { phase: "idle" },
             { in_sync: true },
+            { ok: true, status: "ready" },
+            { events: [] },
           ];
   if (name === "form") {
     const section = E("div", { class: "cbi-section" }, []);

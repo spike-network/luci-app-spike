@@ -1,9 +1,12 @@
+*.apk
 *.ipk
 *.o
 *.swp
 *~
 .DS_Store
+__pycache__/
 spike/files/bin/spike
+spike/files/bin/spike-apply
 dl/
 tmp/
 bin/

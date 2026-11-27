@@ -11,7 +11,7 @@ const origin = "http://luci.example.test";
 const viewPath = "luci-app-spike/htdocs/luci-static/resources/view/spike/groups.js";
 const baseline = process.env.LAS_BASELINE_REF;
 if (baseline) assert.match(baseline, /^[a-f0-9]{7,40}$/);
-const oldView = baseline && execFileSync("rtk", ["proxy", "git", "show", `${baseline}:${viewPath}`], { cwd: root });
+const oldView = baseline && execFileSync("git", ["show", `${baseline}:${viewPath}`], { cwd: root });
 const info = { name: "Leaf", type: "socks5", udp: true };
 let memberInfo = [{ ...info, last_test_ok: true, last_test_ms: 17, last_test_at_unix_ms: 10 }];
 let tasks = [];

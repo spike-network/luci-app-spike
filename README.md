@@ -2,37 +2,9 @@
 
 OpenWrt 上的 [Spike](https://github.com/spike-network/spike) 服务与 LuCI 界面。
 
-Spike 是 Linux 优先的无头 Surge Profile 运行时。这份 feed 不另做一套节点/规则格式：策略仍是 Surge `.conf`，UCI 保存进程、监听、capture、网关等运维参数，以及可选的 `[General]` 运行时覆盖项。
+Spike 是 Linux 优先的无头兼容 Profile 运行时。这份 feed 不另做一套节点/规则格式：策略仍是兼容格式的 `.conf`，UCI 保存进程、监听、capture、网关等运维参数，以及可选的 `[General]` 运行时覆盖项。
 
 ## 包
-
-UI25：策略页“测试匹配的组”会按隐藏组/搜索条件截取组名，再逐组提交完整组任务，
-不会缩减为搜索后的成员。队列最多一个当前组，跳过已有活动任务，支持启动阶段取消。
-启动回执不明或连续三次查询失败会暂停；重试只读原任务，停止观察需要确认，不伪造
-终态、不重新提交。请求通过现有 RPC 路径附带运行时绑定；配置版本变化、重新打开页面
-或离开页面会停止后续排队，已接受的任务仍在 Core 任务历史中。原有单组调用保持兼容。
-
-UI24：故障排查 → 策略探测可选择 1–16 个已知策略，对用户填写的 HTTP/HTTPS URL
-进行临时探测；不会修改配置或永久测速 URL。读取列表不发探测，执行时绑定运行时，
-逐项显示成功、失败、缺失与延迟；错误只显示安全提示，旧页面和已关闭页面不接收迟到结果。
-
-UI23：故障排查 → 吞吐测试支持按策略上传/下载，展示字节与速率进度、待启动取消、
-最近任务观察及最多三次状态查询重试。回执不明不会自动重发；忘记请求和停止观察均
-需确认，停止观察不会取消 Core 任务或伪造终态。离开页面后停止观察，Core 任务仍有界运行。
-启动、查询、取消及 Panel 刷新都传入运行时前置条件，避免重启后数值 ID 复用。
-
-UI22：故障排查 → 信息面板展示当前配置的静态/脚本只读内容，只有脚本面板可
-手动刷新。打开页面与重新读取列表不会执行脚本；失败保留上次内容，配置版本
-变化或运行时变化时丢弃迟到结果，仅重新查询列表、不重放脚本。
-RPC 在请求前后只读检查事件命名空间，刷新需要独立写权限。
-
-UI21：事件推荐动作可直达概览、策略、外部资源、配置文件、连接、诊断及日志/
-事件页面。目标使用固定本地路由；未知目标只保留动作说明，不执行任意 URL。
-
-UI20：运行日志与事件支持暂停观察、本地清空、时间排序和筛选后记录的
-JSONL/Text 导出。后台仍维护最多 500 条记录，暂停时清空不会隐藏尚未看见的
-新记录；运行时命名空间变化时丢弃旧快照。运行日志可同时包含和排除关键字。
-服务生命周期日志的永久删除仍须确认，支持包仍独立脱敏。
 
 | 包 | 作用 |
 |----|------|
@@ -58,8 +30,8 @@ OpenWrt 没有发布 `25.04` 版本线；这里的 `25.04+` 是最低版本约�
 
 1. 打开 **Actions → Build OpenWrt packages → Run workflow**。
 2. 保持默认 OpenWrt 版本，或填写一个不低于 `25.04` 且在官方 `downloads.openwrt.org` 中存在 SDK 的版本。
-3. 下载与设备架构匹配的 `openwrt-<version>-<arch>` artifact。
-4. 校验 artifact 内的 `SHA256SUMS`，再把 `spike` 和 `luci-app-spike` 两个包一起安装。
+3. 下载与设备架构匹配的 `openwrt-<version>-spike-<arch>` artifact，以及架构无关的 `openwrt-<version>-luci-all` artifact。
+4. 分别校验两个 artifact 内的 `SHA256SUMS`，再把 `spike` 和 `luci-app-spike` 两个 `.apk` 包一起安装。
 
 OpenWrt `25.12+` 使用 APK 包管理器：
 
@@ -70,9 +42,9 @@ apk add --allow-untrusted ./spike-*.apk ./luci-app-spike-*.apk
 /etc/init.d/uhttpd restart
 ```
 
-workflow 从 `spike/Makefile` 的 `PKG_VERSION` 推导 core release tag，下载相同版本的官方 musl archive，并用 release 的 `SHA256SUMS` 校验。若 `spike-network/spike` 对 workflow 不可见，在仓库 Actions secrets 中配置只读的 `SPIKE_RELEASE_TOKEN`；公开 release 或当前 token 已有读取权限时无需额外 secret。
+workflow 从 `spike/Makefile` 的 `SPIKE_VERSION` 推导 core release tag，下载相同版本的官方 musl archive，并用 release 的 `SHA256SUMS` 校验。若 `spike-network/spike` 对 workflow 不可见，在仓库 Actions secrets 中配置只读的 `SPIKE_RELEASE_TOKEN`；公开 release 或当前 token 已有读取权限时无需额外 secret。
 
-workflow 只接受手工触发，避免每次 push 重复下载 SDK。SDK archive 也会依据 OpenWrt 官方 `sha256sums` 校验，最终 artifact 同时包含 `.apk`（以及旧 buildroot 可能产生的 `.ipk`）和本次包的校验和。
+workflow 只接受手工触发，避免每次 push 重复下载 SDK。SDK archive 也会依据 OpenWrt 官方 `sha256sums` 校验；两个 artifact 仅包含 `.apk` 安装包，并各自附带对应的 `SHA256SUMS`。
 
 ## 加入 feeds
 
@@ -140,8 +112,8 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 ## 使用
 
 1. 安装后打开 **服务 → Spike**。
-2. 在 **Profiles** 上传或粘贴 Surge `.conf`，或添加 HTTPS 订阅。
-3. 在 **设置 → 常规** 选择活动 Profile，并在 **监听器** 设置混合端口；capture 模式位于 **设置 → 网关**。
+2. 在 **Profiles** 上传或粘贴兼容格式的 `.conf`，或添加 HTTPS 订阅。
+3. 在 **Profiles** 选择活动 Profile，在 **设置 → 常规** 配置监听器混合端口，capture 模式位于 **设置 → 网关**。
 4. 启用并保存。显式代理默认 `0.0.0.0:6152`；Profile 示例已打开 `proxy-restricted-to-lan`。
 
 ### `[General]` 运行时覆盖
@@ -160,11 +132,11 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 | TPROXY | `--tproxy-port --tproxy-mode managed --tproxy-dns-redirect-port 5353` | Spike 管 nft/route，并在 owner table 内劫持标准 DNS 到专用 listener |
 | LAN 网关 | `--gateway-interface br-lan` | 接纳 LAN 转发源；可另开 IP forwarding |
 
-Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0` 并 redirect DNS。TPROXY managed 的 capture 与 DNS redirect 均由 Spike 自己的 owner-scoped table 负责，LuCI 不重复创建规则。
+Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0` 并 redirect DNS。TPROXY managed 的转发流量 capture 由 Spike 自己的 owner-scoped table 负责，`inet spike_fw` 仅补充发往路由器本机 53 端口的 DNS redirect，LuCI 不重复创建 TPROXY 捕获规则。
 
 TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip`。选择 **Fake IP** 会只在运行时副本移除该键；选择 **Redir host** 会注入 `always-real-ip = *`，让客户端取得真实地址，同时由 Core 保存短期、按客户端隔离的域名映射。上传或订阅得到的原始 Profile 始终不被修改。
 
-公开 listener 必须带 `--proxy-auth` 或 Profile 里的 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
+公开 listener 必须通过环境变量 `SPIKE_PROXY_AUTH` 配置代理鉴权或在 Profile 里启用 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
 
 ## LuCI 页面
 
@@ -175,7 +147,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 | 流量 | 实时/最近连接、kill，以及按 MAC/IP 聚合的 LAN 客户端流量和 `SRC-IP` 策略 |
 | Profiles | `.conf` 编辑、订阅生命周期、Provider 刷新和 Profile module 管理 |
 | 设置 | 基础服务参数、透明网关向导与 preflight、Core 升级和单级回退 |
-| 排障 | Doctor、事件、日志、DNS、事务历史、脚本执行和脱敏支持包 |
+| 排障 | Doctor、事件、日志、DNS、策略探测、吞吐测试、信息面板、事务历史、脚本执行和脱敏支持包 |
 
 旧版页面 URL 保留为隐藏别名，会跳转到新的分组路径。
 
@@ -195,6 +167,31 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 预览和合成 API 验证实际页面的历史隔离、进度刷新、失败恢复和选组联动，不连接设备。
 运行环境需已安装 Playwright 与 Chromium；若 Playwright 不在本仓库的模块搜索路径中，
 可用 `PLAYWRIGHT_MODULE` 指定其 `index.mjs` 的绝对路径。此测试不替代原生 rpcd/procd 验收。
+
+### 近期界面能力说明
+
+- **UI25**：策略页“测试匹配的组”会按隐藏组/搜索条件截取组名，再逐组提交完整组任务，
+  不会缩减为搜索后的成员。队列最多一个当前组，跳过已有活动任务，支持启动阶段取消。
+  启动回执不明或连续三次查询失败会暂停；重试只读原任务，停止观察需要确认，不伪造
+  终态、不重新提交。请求通过现有 RPC 路径附带运行时绑定；配置版本变化、重新打开页面
+  或离开页面会停止后续排队，已接受的任务仍在 Core 任务历史中。原有单组调用保持兼容。
+- **UI24**：故障排查 → 策略探测可选择 1–16 个已知策略，对用户填写的 HTTP/HTTPS URL
+  进行临时探测；不会修改配置或永久测速 URL。读取列表不发探测，执行时绑定运行时，
+  逐项显示成功、失败、缺失与延迟；错误只显示安全提示，旧页面和已关闭页面不接收迟到结果。
+- **UI23**：故障排查 → 吞吐测试支持按策略上传/下载，展示字节与速率进度、待启动取消、
+  最近任务观察及最多三次状态查询重试。回执不明不会自动重发；忘记请求和停止观察均
+  需确认，停止观察不会取消 Core 任务或伪造终态。离开页面后停止观察，Core 任务仍有界运行。
+  启动、查询、取消及 Panel 刷新都传入运行时前置条件，避免重启后数值 ID 复用。
+- **UI22**：故障排查 → 信息面板展示当前配置的静态/脚本只读内容，只有脚本面板可
+  手动刷新。打开页面与重新读取列表不会执行脚本；失败保留上次内容，配置版本
+  变化或运行时变化时丢弃迟到结果，仅重新查询列表、不重放脚本。
+  RPC 在请求前后只读检查事件命名空间，刷新需要独立写权限。
+- **UI21**：事件推荐动作可直达概览、策略、外部资源、配置文件、连接、诊断及日志/
+  事件页面。目标使用固定本地路由；未知目标只保留动作说明，不执行任意 URL。
+- **UI20**：运行日志与事件支持暂停观察、本地清空、时间排序和筛选后记录的
+  JSONL/Text 导出。后台仍维护最多 500 条记录，暂停时清空不会隐藏尚未看见的
+  新记录；运行时命名空间变化时丢弃旧快照。运行日志可同时包含和排除关键字。
+  服务生命周期日志的永久删除仍须确认，支持包仍独立脱敏。
 
 ### 配置生效模型
 
@@ -438,9 +435,14 @@ Core 仓库的 `cargo test -p spike-apply` 在临时目录启动 Rust worker，
 /usr/bin/spike
 /etc/config/spike
 /etc/spike/profiles/*.conf
+/etc/spike/effective.conf
 /etc/init.d/spike
 /usr/libexec/spike-ctl
 /usr/libexec/spike-api
+/usr/libexec/spike-apply*
+/usr/libexec/spike-gateway-guard
+/usr/libexec/spike-runtime-context
+/usr/libexec/spike-state-migrate
 /etc/spike/control
 /etc/spike/cache
 /var/lib/spike

@@ -93,6 +93,10 @@ cp.execFileSync(args[args.indexOf('-e') + 1], ['mock-user@openwrt.example.test',
     UPLOAD_STAGE: stage, UPLOAD_SSH_LOG: sshLog, UPLOAD_TRANSFER_LOG: transferLog,
   };
   assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
+    env: { ...env, SPIKE_PROXY: '-oProxyCommand=bad' }, stdio: 'pipe',
+  }), 'leading-dash SPIKE_PROXY must abort locally');
+  assert(!existsSync(sshLog));
+  assert.throws(() => execFileSync('sh', [join(project, 'scripts/upload.sh')], {
     env: { ...env, SPIKE_APPLY_BIN: join(temp, 'missing-coordinator') }, stdio: 'pipe',
   }), 'a missing coordinator must abort locally');
   assert(!existsSync(sshLog));
@@ -195,8 +199,13 @@ fixture-prepare:
   assert.match(postUpload, /exit "\$code"/, 'an activation refusal must fail the upload');
   assert.match(
     postUpload,
-    /^chmod 0700 \/etc\/spike\/cache \/etc\/spike\/control \/var\/lib\/spike \/run\/spike\/apply$/m,
+    /^chmod 0700 \/etc\/spike\/cache \/etc\/spike\/control \/var\/lib\/spike \/run\/spike \/run\/spike\/apply$/m,
     'private state directories must be chmod 0700',
+  );
+  assert.match(
+    postUpload,
+    /\/etc\/init\.d\/rpcd restart[\s\S]*ubus list luci\.spike[\s\S]*ubus call luci\.spike version/,
+    'post-upload must wait for luci.spike ubus registration before calling version',
   );
   assert.match(
     postUpload,

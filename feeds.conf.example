@@ -1,6 +1,6 @@
 # Add this line to your OpenWrt feeds.conf.default (or feeds.conf):
 #
-# src-git spike https://github.com/<you>/luci-app-spike.git
+# src-git spike https://github.com/spike-network/luci-app-spike.git
 #
 # Then:
 #   ./scripts/feeds update spike

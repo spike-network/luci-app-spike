@@ -19,7 +19,7 @@ case "$HOST" in
 	;;
 esac
 case "$PROXY" in
-*[!A-Za-z0-9._:-]*)
+-*|*[!A-Za-z0-9._:-]*)
 	echo "error: SPIKE_PROXY must be an HTTP CONNECT host:port" >&2
 	exit 1
 	;;
@@ -58,7 +58,7 @@ exec ssh -o BatchMode=yes -o ConnectTimeout=20 "$@"
 EOF
 	transport="direct SSH"
 fi
-chmod 0755 "$SSH_WRAP"
+chmod 0700 "$SSH_WRAP"
 
 ssh_ow() {
 	"$SSH_WRAP" "$HOST" "$@"
@@ -147,7 +147,7 @@ ssh_ow 'set -e
 chown root:root /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 chmod 0755 /usr/bin/spike.next /usr/libexec/spike-ctl /usr/libexec/spike-api /usr/libexec/spike-apply.next /usr/libexec/spike-apply.pkg /usr/libexec/spike-gateway-guard /usr/libexec/spike-runtime-context /usr/libexec/spike-state-migrate /etc/init.d/spike
 mkdir -p /etc/spike/profiles /etc/spike/cache /etc/spike/control /var/lib/spike /var/log/spike /run/spike/apply
-chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike/apply
+chmod 0700 /etc/spike/cache /etc/spike/control /var/lib/spike /run/spike /run/spike/apply
 if /usr/libexec/spike-apply.pkg activate-coordinator /usr/libexec/spike-apply.active; then
 	mv -f /usr/libexec/spike-apply.next /usr/libexec/spike-apply
 else
@@ -167,6 +167,14 @@ rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 /etc/init.d/rpcd restart
 /etc/init.d/uhttpd restart
 /usr/bin/spike --version
+i=0
+while [ "$i" -lt 20 ]; do
+	if ubus list luci.spike >/dev/null 2>&1; then
+		break
+	fi
+	i=$((i + 1))
+	sleep 1
+done
 ubus call luci.spike version
 '
 
