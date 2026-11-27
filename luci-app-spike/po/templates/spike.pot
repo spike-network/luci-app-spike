@@ -676,7 +676,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
-msgid "Download a remote Surge profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
+msgid "Download a remote compatible profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
 msgstr ""
 
 msgid "Download and install"
@@ -723,7 +723,7 @@ msgstr ""
 msgid "Duration"
 msgstr ""
 
-msgid "Edit and validate Surge profiles, choose the active file, and manage remote subscriptions."
+msgid "Edit and validate compatible profiles, choose the active file, and manage remote subscriptions."
 msgstr ""
 
 msgctxt "spike"
@@ -1338,6 +1338,10 @@ msgstr ""
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
 msgstr ""
 
+msgctxt "spike"
+msgid "Manual override"
+msgstr ""
+
 msgid "Matched sub-rules"
 msgstr ""
 
@@ -1565,6 +1569,10 @@ msgid "Observe"
 msgstr ""
 
 msgid "Observe throughput task"
+msgstr ""
+
+msgctxt "spike"
+msgid "Observed"
 msgstr ""
 
 msgid "Observed devices"
@@ -1885,6 +1893,9 @@ msgid "Profile unavailable"
 msgstr ""
 
 msgid "Profile validation"
+msgstr ""
+
+msgid "Profile validation failed"
 msgstr ""
 
 msgid "Profiles"
@@ -2994,6 +3005,9 @@ msgid "Unable to queue subscription rollback"
 msgstr ""
 
 msgid "Unable to queue subscription update"
+msgstr ""
+
+msgid "Unable to read connection updates."
 msgstr ""
 
 msgid "Unable to read profile"

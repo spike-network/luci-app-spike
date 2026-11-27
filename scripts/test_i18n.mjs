@@ -46,6 +46,10 @@ assert.equal(helper.errorText({ ...rpcReply, args: {}, error: 'mock timed out' }
   '操作超时，请检查网络后重试。');
 assert.equal(helper.errorText({ ...rpcReply, code: 'mock.unknown', error: 'Profile source changed' }),
   translations['spike\x01The Profile changed. Reload it before retrying.']);
+assert.equal(helper.errorText({ ok: false, error: 'invalid profile name' }),
+  translations['spike\x01Invalid Profile name']);
+assert.equal(helper.messageText('invalid profile name'),
+  translations['spike\x01Invalid Profile name']);
 language = 'en';
 assert.equal(helper.errorText(rpcReply), rpcReply.error);
 assert.equal(helper.errorText({ ...rpcReply, error: 'mock timed out' }),
