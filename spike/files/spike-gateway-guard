@@ -13,6 +13,7 @@ RUNTIME_DIR="${SPIKE_RUNTIME_DIR:-/run/spike}"
 STOPPING_FILE="${SPIKE_STOPPING_FILE:-$RUNTIME_DIR/service-stopping}"
 READY_FILE="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
 LOG_FILE="${SPIKE_LOG_FILE:-/var/log/spike/spike.log}"
+MAX_LOG_BYTES=262144
 SPIKE_PROC="${SPIKE_PROC:-/proc}"
 POLL_INTERVAL="${SPIKE_GATEWAY_GUARD_INTERVAL:-1}"
 RUN_ONCE="${SPIKE_GATEWAY_GUARD_ONCE:-0}"
@@ -95,10 +96,25 @@ mark_ready_locked() {
 	mv "$tmp" "$READY_FILE"
 }
 
+rotate_log() {
+	local size
+	[ -f "$LOG_FILE" ] && [ ! -L "$LOG_FILE" ] || return 0
+	size="$(wc -c < "$LOG_FILE" 2>/dev/null | tr -d '[:space:]')" || return 0
+	case "$size" in
+	""|*[!0-9]*) return 0 ;;
+	esac
+	if [ "$size" -gt "$MAX_LOG_BYTES" ]; then
+		mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null || return 0
+		chmod 0600 "$LOG_FILE.1" 2>/dev/null || true
+	fi
+}
+
 activate_gateway_locked() {
 	probe_is_current && gateway_enabled || return 1
 	rm -f "$READY_FILE" || return 1
-	"$FIREWALL" apply >>"$LOG_FILE" 2>&1 || return 1
+	mkdir -p "$(dirname "$LOG_FILE")"
+	rotate_log
+	(umask 077; "$FIREWALL" apply >>"$LOG_FILE" 2>&1) || return 1
 	mark_ready_locked
 }
 
@@ -112,24 +128,38 @@ recover_capture_locked() {
 	[ -x "$PROG" ] || return 0
 	[ -f "$EFFECTIVE_PROFILE" ] || return 0
 	mkdir -p "$(dirname "$LOG_FILE")"
-	if "$PROG" \
+	rotate_log
+	if (umask 077; "$PROG" \
 		--cache-dir "$CACHE_DIR" \
 		--state-dir "$STATE_DIR" \
 		--runtime-dir "$RUNTIME_DIR" \
 		capture-recover \
 		--file "$EFFECTIVE_PROFILE" \
-		--json >>"$LOG_FILE" 2>&1; then
+		--json >>"$LOG_FILE" 2>&1); then
 		return 0
 	fi
-	logger -t spike -p daemon.warning "gateway capture recovery failed"
-	return 1
+	return 2
 }
 
 state=unknown
 active_namespace=""
 process_state=unknown
+last_state_error=""
+last_recovery_error=""
+in_failure=0
+backoff="$POLL_INTERVAL"
+max_backoff=16
+[ "$max_backoff" -ge "$POLL_INTERVAL" ] || max_backoff="$POLL_INTERVAL"
 shutdown=0
 trap 'shutdown=1' INT TERM
+
+log_state_error_once() {
+	local priority="$1" message="$2"
+	if [ "$last_state_error" != "$message" ]; then
+		logger -t spike -p "$priority" "$message"
+		last_state_error="$message"
+	fi
+}
 
 while [ "$shutdown" -eq 0 ]; do
 	# A superseded guard must not remove the new generation's rules or readiness.
@@ -138,22 +168,27 @@ while [ "$shutdown" -eq 0 ]; do
 		if [ "$state" != inactive ]; then
 			if clear_gateway force; then
 				state=inactive
+				last_state_error=""
 			else
 				state=failed
+				log_state_error_once daemon.warning "gateway clear failed while disabling; retrying"
 			fi
 		fi
 		process_state=unknown
+		last_recovery_error=""
 	elif runtime_ready; then
 		process_state=up
+		last_recovery_error=""
 		if [ "$state" != ready ] || [ "$active_namespace" != "$PROBE_NAMESPACE" ]; then
 			if with_runtime_context_lock activate_gateway_locked; then
 				state=ready
 				active_namespace="$PROBE_NAMESPACE"
+				last_state_error=""
 				logger -t spike -p daemon.notice "gateway capture is ready"
 			else
 				clear_gateway
 				state=failed
-				logger -t spike -p daemon.err "gateway firewall activation failed"
+				log_state_error_once daemon.err "gateway firewall activation failed"
 			fi
 		fi
 	else
@@ -161,26 +196,50 @@ while [ "$shutdown" -eq 0 ]; do
 			[ "$active_namespace" = "$PROBE_NAMESPACE" ] || process_state=unknown
 			if clear_gateway; then
 				state=waiting
+				last_state_error=""
 				logger -t spike -p daemon.warning "gateway capture is not ready; external rules cleared"
 			else
 				state=failed
-				logger -t spike -p daemon.warning "gateway clear failed or runtime changed; retrying"
+				log_state_error_once daemon.warning "gateway clear failed or runtime changed; retrying"
 			fi
 			active_namespace="$PROBE_NAMESPACE"
 		fi
 		if spike_running; then
 			process_state=up
+			last_recovery_error=""
 		elif [ "$process_state" != down ]; then
-			if recover_capture; then
+			recover_status=0
+			recover_capture || recover_status=$?
+			if [ "$recover_status" -eq 0 ]; then
 				process_state=down
+				last_recovery_error=""
 			else
 				process_state=recovery_failed
+				if [ "$recover_status" -eq 2 ] && [ "$last_recovery_error" != "recovery" ]; then
+					logger -t spike -p daemon.warning "gateway capture recovery failed"
+					last_recovery_error="recovery"
+				fi
 			fi
 		fi
 	fi
 
+	if [ "$state" = failed ] || [ "$process_state" = recovery_failed ]; then
+		if [ "$in_failure" -eq 0 ]; then
+			in_failure=1
+			backoff="$POLL_INTERVAL"
+		else
+			backoff=$((backoff * 2))
+			[ "$backoff" -le "$max_backoff" ] || backoff="$max_backoff"
+		fi
+		sleep_interval="$backoff"
+	else
+		in_failure=0
+		backoff="$POLL_INTERVAL"
+		sleep_interval="$POLL_INTERVAL"
+	fi
+
 	[ "$RUN_ONCE" = 1 ] && exit 0
-	sleep "$POLL_INTERVAL"
+	sleep "$sleep_interval"
 done
 
-clear_gateway
+clear_gateway force

@@ -184,15 +184,45 @@ mkdir -p "$SPIKE_ETC/scripts"
 cat > "$SPIKE_ETC/scripts/firewall.include" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_FIREWALL_CALLS"
+exit "${FAKE_FIREWALL_STATUS:-0}"
 EOF
 chmod +x "$SPIKE_ETC/scripts/firewall.include"
 export FAKE_FIREWALL_CALLS="$TMP/firewall.calls"
+export SPIKE_TEST_ROOT="$ROOT"
+SPIKE_RUNTIME_CONTEXT="$ROOT/scripts/fixtures/runtime-context"
+printf '%s\n' '{"version":1,"generation":"gen-one","enabled":"1","gateway_enabled":"1","capture":"tproxy","tun_name":"spike0","gateway_interface":"br-test"}' > "$RUNTIME_DIR/service-context.json"
+: > "$RUNTIME_DIR/service-context.lock"
 touch "$STOPPING_FILE"
 refresh_gateway
 [ ! -e "$FAKE_FIREWALL_CALLS" ]
 rm -f "$STOPPING_FILE"
+# Missing ready file: refresh_gateway must defer activation to gateway-guard.
+refresh_gateway
+[ ! -e "$FAKE_FIREWALL_CALLS" ]
+# Mismatched generation: refresh_gateway must not apply rules.
+printf 'other-gen process-one\n' > "$RUNTIME_DIR/gateway-guard.ready"
+refresh_gateway
+[ ! -e "$FAKE_FIREWALL_CALLS" ]
+# Matching generation: refresh_gateway applies rules.
+printf 'gen-one process-one\n' > "$RUNTIME_DIR/gateway-guard.ready"
 refresh_gateway
 grep -Fx apply "$FAKE_FIREWALL_CALLS" >/dev/null
+
+# stop_service logs a visible warning if firewall clear fails without aborting stop.
+: > "$LOG_FILE"
+sync_subscription_cron() { printf 'cron:%s\n' "$*" >> "$TMP/cron.calls"; }
+FAKE_FIREWALL_STATUS=1 stop_service
+grep -F 'gateway firewall clear failed; inspect firewall UCI' "$LOG_FILE" >/dev/null
+grep -Fx 'cron:stop' "$TMP/cron.calls" >/dev/null
+rm -f "$STOPPING_FILE"
+
+# safe_profile_name rejects empty, dot, parent, and root paths.
+for bad_name in '' '.' '..' '/'; do
+	if safe_profile_name "$bad_name" >/dev/null 2>&1; then
+		echo "safe_profile_name accepted invalid name: $bad_name" >&2
+		exit 1
+	fi
+done
 
 # A pending Core journal hands startup to Core recovery, except for the worker.
 cat > "$TMP/fake-apply" <<'EOF'

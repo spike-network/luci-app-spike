@@ -21,6 +21,7 @@ RUNTIME_DIR="/run/spike"
 STOPPING_FILE="$RUNTIME_DIR/service-stopping"
 LOG_DIR="/var/log/spike"
 LOG_FILE="$LOG_DIR/spike.log"
+MAX_LOG_BYTES=262144
 DNS_HIJACK_PORT="5353"
 CLIENT_POLICY_MODULE_NAME="Spike-LAN-Client-Policies"
 CLIENT_POLICY_MODULE_DIR=""
@@ -50,10 +51,25 @@ flock_wait_fd() {
 	done
 }
 
+rotate_log() {
+	local size
+	[ -f "$LOG_FILE" ] && [ ! -L "$LOG_FILE" ] || return 0
+	size="$(wc -c < "$LOG_FILE" 2>/dev/null | tr -d '[:space:]')" || return 0
+	case "$size" in
+	""|*[!0-9]*) return 0 ;;
+	esac
+	if [ "$size" -gt "$MAX_LOG_BYTES" ]; then
+		mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null || return 0
+		chmod 0600 "$LOG_FILE.1" 2>/dev/null || true
+	fi
+}
+
 log() {
 	logger -t spike "$*"
 	mkdir -p "$LOG_DIR"
-	echo "$(date '+%Y-%m-%d %H:%M:%S') [service] $*" >> "$LOG_FILE"
+	chmod 0700 "$LOG_DIR" 2>/dev/null || true
+	rotate_log
+	(umask 077; echo "$(date '+%Y-%m-%d %H:%M:%S') [service] $*" >> "$LOG_FILE")
 }
 
 prepare_dirs() {
@@ -61,18 +77,26 @@ prepare_dirs() {
 	mkdir -p "$PROFILE_DIR" "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" "$LOG_DIR"
 	chmod 0750 "$SPIKE_ETC" 2>/dev/null || true
 	chmod 0750 "$PROFILE_DIR" 2>/dev/null || true
-	chmod 0700 "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" 2>/dev/null || true
+	chmod 0700 "$CACHE_DIR" "$STATE_DIR" "$CLIENT_POLICY_MODULE_DIR" "$RUNTIME_DIR" "$LOG_DIR" 2>/dev/null || true
 }
 
 safe_profile_name() {
-	basename "$1" | tr -d '\n\r\t'
+	local name
+	[ -n "${1:-}" ] || return 1
+	name="$(basename -- "$1" | tr -d '\n\r\t')" || return 1
+	case "$name" in
+	""|.|..|*/*) return 1 ;;
+	esac
+	printf '%s\n' "$name"
 }
 
 profile_path() {
 	local name
-	name="$(safe_profile_name "$1")"
-	[ -n "$name" ] || return 1
-	echo "$PROFILE_DIR/$name"
+	name="$(safe_profile_name "$1")" || return 1
+	case "$name" in
+	""|.|..|*/*) return 1 ;;
+	esac
+	printf '%s\n' "$PROFILE_DIR/$name"
 }
 
 load_applied_uci() {
@@ -158,10 +182,13 @@ append_general_override() {
 		return 0
 		;;
 	esac
-	if printf '%s' "$entry" | grep -q '[[:cntrl:]]'; then
+	case "$entry" in
+	*[[:cntrl:]]*|*"
+"*)
 		GENERAL_OVERRIDE_INVALID=1
 		return 0
-	fi
+		;;
+	esac
 	key="${entry%%=*}"
 	value="${entry#*=}"
 	key="$(printf '%s' "$key" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -204,12 +231,9 @@ append_client_policy() {
 	""|*[!0-9A-Fa-f:.\/]*) CLIENT_POLICY_INVALID=1; return 0 ;;
 	esac
 	case "$policy" in
-	""|*,*) CLIENT_POLICY_INVALID=1; return 0 ;;
+	""|*,*|*[[:cntrl:]]*|*"
+"*) CLIENT_POLICY_INVALID=1; return 0 ;;
 	esac
-	if printf '%s' "$policy" | grep -q '[[:cntrl:]]'; then
-		CLIENT_POLICY_INVALID=1
-		return 0
-	fi
 	if ! printf 'SRC-IP,%s,%s\n' "$source" "$policy" >> "$CLIENT_POLICY_FILE"; then
 		CLIENT_POLICY_INVALID=1
 		return 0
@@ -422,12 +446,13 @@ prepare_startup_profile() (
 run_check() {
 	local file="$1" compat_strict="$2"
 	local args="-f $file"
+	rotate_log
 	if bool_true "$compat_strict"; then
-		"$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
-			check -f "$file" --compat-strict --compat-partial warn >> "$LOG_FILE" 2>&1
+		(umask 077; "$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
+			check -f "$file" --compat-strict --compat-partial warn >> "$LOG_FILE" 2>&1)
 	else
-		"$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
-			check -f "$file" >> "$LOG_FILE" 2>&1
+		(umask 077; "$PROG" --cache-dir "$CACHE_DIR" --state-dir "$STATE_DIR" --runtime-dir "$RUNTIME_DIR" \
+			check -f "$file" >> "$LOG_FILE" 2>&1)
 	fi
 }
 
@@ -479,7 +504,10 @@ start_service() {
 		return 1
 	fi
 	# shellcheck disable=SC1090
-	. "$SPIKE_RUNTIME_CONTEXT" || return 1
+	if ! . "$SPIKE_RUNTIME_CONTEXT"; then
+		cleanup_applied_state
+		return 1
+	fi
 	if ! runtime_client_supported "$PROG"; then
 		cleanup_applied_state
 		log "Core lacks managed local client configuration support"
@@ -625,10 +653,12 @@ start_service() {
 
 	if [ "$gateway_enabled" = 1 ] && [ "$capture" != "none" ]; then
 		local iface cidr
+		set -f
 		for iface in $gateway_interface; do
 			[ -n "$iface" ] || continue
 			procd_append_param command --gateway-interface "$iface"
 		done
+		set +f
 		config_list_foreach "main" "gateway_client_cidr" append_gateway_cidr
 	fi
 
@@ -648,7 +678,7 @@ start_service() {
 	procd_close_instance
 
 	sync_subscription_cron
-	log "started profile=$(basename "$profile_file") capture=$capture source=$STARTUP_CONFIG_SOURCE"
+	log "started profile=$(basename -- "$profile_file") capture=$capture source=$STARTUP_CONFIG_SOURCE"
 }
 
 append_gateway_cidr() {
@@ -660,7 +690,9 @@ stop_service() {
 	prepare_dirs
 	: > "$STOPPING_FILE"
 	chmod 0600 "$STOPPING_FILE"
-	"$SPIKE_ETC/scripts/firewall.include" clear || true
+	if ! "$SPIKE_ETC/scripts/firewall.include" clear; then
+		log "gateway firewall clear failed; inspect firewall UCI"
+	fi
 	sync_subscription_cron stop
 	log "stopped"
 }
@@ -696,7 +728,8 @@ service_stopped() {
 		fi
 		sleep 1
 	done
-	cat "$output" >>"$LOG_FILE" 2>/dev/null || true
+	rotate_log
+	(umask 077; cat "$output" >>"$LOG_FILE" 2>/dev/null) || true
 	rm -f "$output" "$STOPPING_FILE"
 	if [ "$recovered" -ne 1 ]; then
 		log "capture recovery failed; inspect $LOG_FILE"
@@ -715,10 +748,28 @@ reload_profile() {
 	"$SPIKE_APPLY" submit reload 1000>&-
 }
 
+refresh_gateway_locked() {
+	local ready="${SPIKE_GATEWAY_GUARD_READY:-$RUNTIME_DIR/gateway-guard.ready}"
+	local ready_gen="" ready_rest=""
+	[ ! -f "$STOPPING_FILE" ] || return 0
+	runtime_context_load || return 0
+	runtime_context_gateway_enabled || return 0
+	[ ! -L "$ready" ] && [ -f "$ready" ] || return 0
+	IFS=' ' read -r ready_gen ready_rest < "$ready" || [ -n "$ready_gen" ] || return 0
+	[ "$ready_gen" = "$RUNTIME_GENERATION" ] || return 0
+	SPIKE_RUNTIME_DIR="$RUNTIME_DIR" SPIKE_RUNTIME_GENERATION="$RUNTIME_GENERATION" \
+		"$SPIKE_ETC/scripts/firewall.include" apply
+}
+
 refresh_gateway() {
 	prepare_dirs
 	[ ! -f "$STOPPING_FILE" ] || return 0
-	"$SPIKE_ETC/scripts/firewall.include" apply
+	(
+		# shellcheck disable=SC1090
+		. "$SPIKE_RUNTIME_CONTEXT" || exit 1
+		export SPIKE_RUNTIME_DIR="$RUNTIME_DIR"
+		with_runtime_context_lock refresh_gateway_locked
+	)
 }
 
 render_candidate() {
@@ -745,6 +796,10 @@ check() {
 	config_get profile "main" "profile" "example.conf"
 	config_get_bool compat_strict "main" "compat_strict" 0
 	profile_file="$(profile_path "$profile")" || exit 1
+	[ -f "$profile_file" ] || {
+		log "profile not found: $profile_file"
+		exit 1
+	}
 	run_check "$profile_file" "$compat_strict"
 }
 
@@ -757,40 +812,51 @@ update_subscription() {
 	"$SPIKE_ETC/scripts/update-subscription.sh" "$section"
 }
 
-sync_subscription_cron() {
-	local mode="$1" stamp="#spike-subscription" crontab="/etc/crontabs/root"
-	local tmp="/etc/crontabs/.root.spike.$$"
-	mkdir -p /etc/crontabs
-	touch "$crontab"
-	sed "/${stamp}/d" "$crontab" > "$tmp" || {
+sync_subscription_cron_commit() {
+	local tmp="$1" crontab="$2"
+	if cmp -s "$tmp" "$crontab"; then
 		rm -f "$tmp"
-		return 1
-	}
-	chmod 0600 "$tmp"
+		return 0
+	fi
+	mv "$tmp" "$crontab" || return 1
+	/etc/init.d/cron restart >/dev/null 2>&1 || true
+}
+
+sync_subscription_cron() (
+	local mode="${1:-}" stamp="#spike-subscription" crontab="/etc/crontabs/root"
+	local tmp="/etc/crontabs/.root.spike.$$" lock="$RUNTIME_DIR/crontab.lock"
+	local locked=0 enabled
+	mkdir -p /etc/crontabs "$RUNTIME_DIR"
+	if command -v flock >/dev/null 2>&1; then
+		[ ! -L "$lock" ] && { [ ! -e "$lock" ] || [ -f "$lock" ]; } || return 1
+		(umask 077; : >> "$lock") || return 1
+		exec 7>>"$lock" || return 1
+		flock_wait_fd 7 10 || return 1
+		locked=1
+	fi
+	trap 'rm -f "$tmp"; [ "$locked" -eq 1 ] && flock -u 7 2>/dev/null || true' EXIT
+	touch "$crontab" || return 1
+	sed "/${stamp}/d" "$crontab" > "$tmp" || return 1
+	chmod 0600 "$tmp" || return 1
 	SUBSCRIPTION_CRON_FILE="$tmp"
 	SUBSCRIPTION_SCHEDULE_INVALID=0
 	if [ "$mode" = "stop" ]; then
-		mv "$tmp" "$crontab"
-		/etc/init.d/cron restart >/dev/null 2>&1
+		sync_subscription_cron_commit "$tmp" "$crontab"
 		return
 	fi
 
-	local enabled
 	config_get_bool enabled "main" "enabled" 0
-	[ "$enabled" = 1 ] || {
-		mv "$tmp" "$crontab"
-		/etc/init.d/cron restart >/dev/null 2>&1
+	if [ "$enabled" != 1 ]; then
+		sync_subscription_cron_commit "$tmp" "$crontab"
 		return
-	}
+	fi
 
 	config_foreach add_subscription_cron subscription
 	if [ "$SUBSCRIPTION_SCHEDULE_INVALID" -ne 0 ]; then
-		rm -f "$tmp"
 		return 1
 	fi
-	mv "$tmp" "$crontab"
-	/etc/init.d/cron restart >/dev/null 2>&1
-}
+	sync_subscription_cron_commit "$tmp" "$crontab"
+)
 
 add_subscription_cron() {
 	local section="$1"

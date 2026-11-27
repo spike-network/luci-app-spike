@@ -51,6 +51,20 @@ case "$*" in
 esac
 """)
         self.script("nft", """
+if [ "${1:-}" = -f ] && [ "${2:-}" = - ]; then
+    batch="$(cat)"
+    printf '%s\n' "$batch" | while IFS= read -r line; do
+        printf 'nft %s\n' "$line" >> "$TRACE"
+    done
+    if [ "${BLOCK_NFT:-0}" = 1 ] && printf '%s\n' "$batch" | grep -F 'add table inet spike_fw' >/dev/null; then
+        touch "$FIXTURE/nft-entered"
+        while [ ! -f "$FIXTURE/release" ]; do sleep 0.02; done
+    fi
+    if [ "${FAIL_NFT:-0}" = 1 ] && printf '%s\n' "$batch" | grep -F 'add ' >/dev/null; then
+        exit 1
+    fi
+    exit 0
+fi
 printf 'nft %s\n' "$*" >> "$TRACE"
 if [ "${BLOCK_NFT:-0}" = 1 ] && [ "$1" = add ] && [ "$2" = table ]; then
     touch "$FIXTURE/nft-entered"
@@ -155,8 +169,41 @@ printf '{"ok":true,"status":"ready"}\\n'
     def test_firewall_uses_runtime_inputs_without_reading_desired_uci(self):
         result = self.firewall()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("iifname br-test fib daddr type local", self.trace.read_text())
+        self.assertIn('iifname "br-test" fib daddr type local', self.trace.read_text())
         self.assertNotIn("desired UCI", self.trace.read_text())
+
+    def test_refresh_gateway_requires_matching_ready_generation(self):
+        etc_scripts = self.root / "etc/scripts"
+        etc_scripts.mkdir(parents=True)
+        (etc_scripts / "firewall.include").symlink_to(FILES / "scripts/firewall.include")
+        script = '''
+extra_command() { :; }
+. "$SPIKE_TEST_ROOT/spike/files/spike.init"
+SPIKE_ETC="$FIXTURE/etc"
+PROFILE_DIR="$SPIKE_ETC/profiles"
+CACHE_DIR="$FIXTURE/cache"
+STATE_DIR="$FIXTURE/state"
+RUNTIME_DIR="$SPIKE_RUNTIME_DIR"
+STOPPING_FILE="$RUNTIME_DIR/service-stopping"
+LOG_DIR="$FIXTURE/log"
+LOG_FILE="$LOG_DIR/spike.log"
+refresh_gateway
+'''
+        ready = self.runtime / "gateway-guard.ready"
+        # Missing ready marker: refresh_gateway does not apply nft rules.
+        result = self.run_shell(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.trace.read_text(), "")
+        # Mismatched generation: refresh_gateway does not apply nft rules.
+        ready.write_text("other process-one\n")
+        result = self.run_shell(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.trace.read_text(), "")
+        # Matching generation: refresh_gateway applies nft rules.
+        ready.write_text("first process-one\n")
+        result = self.run_shell(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("nft add table inet spike_fw", self.trace.read_text())
 
     def test_stale_generation_cannot_apply_or_clear_rules(self):
         self.context("second", gateway_interface="br-new")
