@@ -281,6 +281,7 @@ function knownMessage(text) {
 		'Profile source changed': _('The Profile changed. Reload it before retrying.', 'spike'),
 		'another Spike transition is active': _('Another operation is in progress. Wait for it to finish.', 'spike'),
 		'Profile name must end in .conf': _('Profile name must end in .conf', 'spike'),
+		'invalid profile name': _('Invalid Profile name', 'spike'),
 		'invalid Profile name': _('Invalid Profile name', 'spike'),
 		'invalid Core version': _('Invalid Core version', 'spike'),
 	};
@@ -504,7 +505,7 @@ return baseclass.extend({
 	providerRefreshStart: function (id) {
 		if (Array.isArray(id) && id.length === 0)
 			return Promise.reject(new Error(_('Select at least one resource.')));
-		return Array.isArray(id) ? callProviderRefreshStart('', id) : callProviderRefreshStart(id || '', []);
+		return Array.isArray(id) ? callProviderRefreshStart('', id) : callProviderRefreshStart(id || '');
 	},
 	providerRefreshTask: function (id) { return callProviderRefreshTask(String(id)); },
 	modules: function () { return callModules(); },

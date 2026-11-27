@@ -286,7 +286,7 @@ return view.extend({
   },
 
   handleToggle: function (name, enabled) {
-    return this.submit({ [name]: enabled }, () => spike.moduleToggle(name, enabled));
+    return this.submit({ name, enabled: !!enabled }, () => spike.moduleToggle(name, enabled));
   },
 
   handleUninstall: function (name) {

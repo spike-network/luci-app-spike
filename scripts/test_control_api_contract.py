@@ -42,11 +42,11 @@ def main():
     assert 'row.decision_trace' in CONNECTIONS.read_text()
     rpc = RPC.read_text()
     assert "args: { id: '', ids: [] }" in rpc
-    assert "body.ids = request.args.ids" in rpc
+    assert "body.ids = args.ids" in rpc
     tools = (ROOT / 'luci-app-spike/htdocs/luci-static/resources/tools/spike.js').read_text()
     assert "callProviderRefreshStart('', id)" in tools
-    assert "group select ' + quote(group) + ' ' + quote(member) + ' --keep-active'" in rpc
-    assert "group auto ' + quote(group) + ' --keep-active'" in rpc
+    assert "call_api('POST', '/spike/select', { group, member, retest_active: false })" in rpc
+    assert "call_api('DELETE', '/spike/select', { group, retest_active: false })" in rpc
     assert "call_api('POST', '/spike/policies/avoided', { action, policies: [ policy ] })" in rpc
     assert "callPolicyAvoid(action, policy)" in tools
 

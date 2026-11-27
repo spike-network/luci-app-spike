@@ -146,3 +146,65 @@ assert.deepEqual(inventory.providers.map(({ source }) => source), [
 ]);
 assert.ok(!JSON.stringify(inventory).includes("mock-"), "read-only provider inventory must not expose credentials");
 console.log("Read-only provider inventory redaction passed");
+
+let moduleResponse = {
+  ok: true,
+  modules: [
+    {
+      name: "mock-overlay",
+      source: "remote",
+      enabled: true,
+      url: "https://mock-user:mock-pass@example.test/modules/mock-secret.sgmodule?token=mock-secret#frag",
+      sections: ["[General]", "[Rule]"],
+      arguments: { token: "mock-secret" },
+      argument_defaults: { token: "mock-default" },
+      headers: { Authorization: "Bearer mock-secret" },
+      source_path: "/etc/spike/modules/mock-secret.sgmodule",
+      profile_path: "/etc/spike/profiles/mock-secret.conf",
+    },
+    {
+      name: "local-overlay",
+      source: "local",
+      enabled: false,
+      url: null,
+      sections: ["[Rule]"],
+      source_path: "/etc/spike/modules/local.sgmodule",
+    },
+  ],
+};
+const modulesHandler = handler("modules", {
+  type: ucodeType,
+  length: (value) => value.length,
+  push: (list, item) => list.push(item),
+  redact_provider_source: redact,
+  call_api: (method, path) => {
+    assert.deepEqual([method, path], ["GET", "/spike/modules"]);
+    return moduleResponse;
+  },
+});
+const moduleInventory = modulesHandler();
+assert.equal(moduleInventory.ok, true);
+assert.deepEqual(moduleInventory.modules, [
+  {
+    name: "mock-overlay",
+    source: "remote",
+    enabled: true,
+    url: "https://example.test/REDACTED?REDACTED",
+  },
+  {
+    name: "local-overlay",
+    source: "local",
+    enabled: false,
+    url: null,
+  },
+]);
+for (const entry of moduleInventory.modules) {
+  for (const forbidden of ["sections", "arguments", "argument_defaults", "headers", "source_path", "profile_path"]) {
+    assert.equal(Object.hasOwn(entry, forbidden), false, `modules entry must omit ${forbidden}`);
+  }
+}
+assert.ok(!JSON.stringify(moduleInventory.modules[0].url).includes("mock-"), "read-only modules URL must not expose credentials");
+assert.ok(!JSON.stringify(moduleInventory).includes("mock-secret"), "read-only modules inventory must not expose secrets or metadata");
+moduleResponse = { ok: false, error: "runtime unavailable" };
+assert.deepEqual(modulesHandler(), { ok: false, error: "runtime unavailable" });
+console.log("Read-only module inventory projection and redaction passed");

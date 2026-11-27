@@ -524,7 +524,17 @@ return view.extend({
           class: "btn cbi-button-negative",
           click: ui.createHandlerFn(this, function () {
             ui.hideModal();
-            return spike.clearLog().then(() => this.handleRefresh());
+            return spike.clearLog().then((result) => {
+              if (result?.ok === false || result?.error) {
+                ui.addNotification(
+                  null,
+                  E("p", spike.errorText(result, _("Request failed"))),
+                  "danger",
+                );
+                return;
+              }
+              return this.handleRefresh();
+            });
           }),
         }, _("Delete log")),
       ]),

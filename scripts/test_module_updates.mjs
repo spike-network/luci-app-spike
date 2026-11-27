@@ -342,6 +342,21 @@ test("module view disables mutations, preserves inventory and offers read-only r
   assert.equal(page.updates.state().phase, "succeeded");
   assert.equal(page.installButton.disabled, false);
   assert.equal(f.context.posts, 1, "manual retry never repeats the mutation");
+
+  let submittedChanges = null;
+  const origStart = f.api.moduleUpdateStart;
+  f.api.moduleUpdateStart = async (request) => {
+    submittedChanges = request.changes;
+    return origStart(request);
+  };
+  await page.handleToggle("url", false);
+  assert.deepEqual(
+    submittedChanges,
+    { name: "url", enabled: false },
+    "module toggle uses explicit { name, enabled } payload even for reserved keys",
+  );
+  f.api.moduleUpdateStart = origStart;
+
   page.root.isConnected = false;
   timers.at(-1)?.();
 });

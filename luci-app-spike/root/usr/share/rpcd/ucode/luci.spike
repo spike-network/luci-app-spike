@@ -1,6 +1,6 @@
 'use strict';
 
-import { popen, readfile, writefile, lsdir, stat, lstat, readlink, unlink, basename } from 'fs';
+import { popen, open, readfile, writefile, lsdir, stat, lstat, readlink, unlink, basename } from 'fs';
 import { cursor } from 'uci';
 
 const PROFILE_DIR = '/etc/spike/profiles';
@@ -53,7 +53,14 @@ function parse_json_output(raw, code) {
 		return { ok: false, error: code ? `command exited ${code}` : 'empty response' };
 
 	try {
-		return json(text);
+		const value = json(text);
+		if (type(value) != 'object')
+			return {
+				ok: false,
+				error: 'invalid JSON from spike',
+				raw: substr(text, 0, 400)
+			};
+		return value;
 	}
 	catch (err) {
 		return {
@@ -64,14 +71,53 @@ function parse_json_output(raw, code) {
 	}
 }
 
+function run_check_command(path) {
+	let stderr_path = null;
+	try {
+		const temp = run('mktemp /tmp/spike-check-stderr.XXXXXX');
+		const candidate = trim(temp.stdout);
+		if (temp.code == 0 && match(candidate, /^\/tmp\/spike-check-stderr\.[A-Za-z0-9]+$/))
+			stderr_path = candidate;
+		let command = SPIKE_CTL + ' check -f ' + quote(path) + ' --compat';
+		if (stderr_path)
+			command += ' 2>' + quote(stderr_path);
+		const result = run(command);
+		let stderr_text = '';
+		if (stderr_path) {
+			if (result.code != 0)
+				stderr_text = trim(nonempty(readfile(stderr_path, 4096), ''));
+			unlink(stderr_path);
+			stderr_path = null;
+		}
+		const parsed = parse_json_output(result.stdout, result.code);
+		if (result.code != 0 && stderr_text != '') {
+			stderr_text = replace(stderr_text, /[[:cntrl:]]+/g, ' ');
+			parsed.stderr = stderr_text;
+			if (!parsed.error || match(sprintf('%s', parsed.error), /^command exited [0-9]+$/))
+				parsed.error = stderr_text;
+		}
+		parsed.exit_code = result.code;
+		parsed.ok = result.code == 0;
+		return parsed;
+	}
+	catch (e) {
+		if (stderr_path)
+			unlink(stderr_path);
+		return { ok: false, error: sprintf('%s', e) };
+	}
+}
+
 function safe_profile_name(name) {
-	name = basename(nonempty(name, ''));
-	if (name == '' || name == '.' || name == '..')
+	if (type(name) != 'string' || name == '')
+		return null;
+	if (index(name, '/') >= 0 || index(name, chr(0)) >= 0)
 		return null;
 	if (!match(name, /^[A-Za-z0-9._-]+$/))
 		return null;
 	if (!match(name, /\.conf$/))
 		name += '.conf';
+	if (substr(name, 0, 1) == '.' || index(name, '..') >= 0 || match(name, /\.conf\.conf$/))
+		return null;
 	return name;
 }
 
@@ -256,7 +302,7 @@ function control_connection(expected_namespace) {
 		client.socket != RUNTIME_DIR + '/control.sock')
 		return null;
 	const namespace = client.event_namespace;
-	if (type(namespace) != 'string' || !match(namespace, /^[a-zA-Z0-9_.-]{1,128}$/))
+	if (type(namespace) != 'string' || !match(namespace, /^[a-zA-Z0-9_.-]{1,128}$/) || index(namespace, chr(0)) >= 0)
 		return null;
 	if (expected_namespace != null && namespace != expected_namespace)
 		return null;
@@ -470,7 +516,7 @@ function control_request(method, path, payload, namespace) {
 }
 
 function ctl_connection() {
-	const context = json(readfile('/run/spike/service-context.json') || '{}');
+	const context = control_json_file(RUNTIME_DIR + '/service-context.json').value;
 	if (context?.version != 1 || type(context?.generation) != 'string' ||
 		!match(context.generation, /^[a-zA-Z0-9-]+$/))
 		die('managed runtime connection is unavailable');
@@ -506,7 +552,7 @@ function call_api(method, path, body, include_status, namespace) {
 			return { ok: false, error: 'unsupported method' };
 		if (!match(path, /^\/spike(\/|$)/))
 			return { ok: false, error: 'path must be under /spike' };
-		if (namespace != null && (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/)))
+		if (namespace != null && (type(namespace) != 'string' || !match(namespace, /^[A-Za-z0-9_.-]{1,128}$/) || index(namespace, chr(0)) >= 0))
 			return { ok: false, error: 'invalid runtime namespace' };
 
 		let payload = null;
@@ -520,11 +566,15 @@ function call_api(method, path, body, include_status, namespace) {
 			control_fallback_notice();
 			result = legacy_api_request(method, path, payload, include_status, namespace);
 		}
-		const parsed = parse_json_output(result.stdout, result.code);
+		let parsed = parse_json_output(result.stdout, result.code);
+		if (result.code != 0) {
+			if (!parsed.error)
+				parsed = { ok: false, error: 'command exited ' + result.code, exit_code: result.code };
+			else
+				parsed.exit_code = result.code;
+		}
 		if (include_status)
 			parsed.http_status = result.status;
-		if (result.code != 0 && parsed.error)
-			parsed.exit_code = result.code;
 		return parsed;
 	}
 	catch (e) {
@@ -614,6 +664,20 @@ function config_values_equal(left, right) {
 	return sprintf('%J', left) == sprintf('%J', right);
 }
 
+function config_sections(uci, config, stype) {
+	const sections = [];
+	uci.foreach(config, stype, function (section) {
+		const normalized = {};
+		for (let key in sort(keys(section))) {
+			if (substr(key, 0, 1) == '.')
+				continue;
+			normalized[key] = section[key];
+		}
+		push(sections, normalized);
+	});
+	return sections;
+}
+
 function config_value_text(key, value) {
 	if (key == 'proxy_auth')
 		return value == null || value == '' ? 'unset' : 'configured';
@@ -681,6 +745,7 @@ function configuration_diff_snapshot(applied_dir) {
 		{ key: 'log_format' },
 		{ key: 'log_level' },
 		{ key: 'capture' },
+		{ key: 'dns_mode' },
 		{ key: 'tun_name' },
 		{ key: 'tun_mtu' },
 		{ key: 'tun_auto_route' },
@@ -692,9 +757,11 @@ function configuration_diff_snapshot(applied_dir) {
 		{ key: 'ensure_forwarding' },
 		{ key: 'disable_skip_proxy' },
 		{ key: 'check_profile' },
-		{ key: 'compat_strict' }
-		,{ key: 'core_download_source' }
-		,{ key: 'core_github_token', sensitive: true }
+		{ key: 'compat_strict' },
+		{ key: 'apply_ready_timeout' },
+		{ key: 'core_release_channel' },
+		{ key: 'core_download_source' },
+		{ key: 'core_github_token', sensitive: true }
 	];
 	const desired = cursor();
 	const applied = cursor(applied_dir);
@@ -713,6 +780,24 @@ function configuration_diff_snapshot(applied_dir) {
 					before: config_value_text(field.key, before),
 					after: config_value_text(field.key, after),
 					sensitive: field.sensitive === true
+				});
+			}
+		}
+		for (let section_type in [
+			{ key: 'client_policy', sensitive: false },
+			{ key: 'subscription', sensitive: true }
+		]) {
+			const before = config_sections(applied, 'active.uci', section_type.key);
+			const after = config_sections(desired, 'spike', section_type.key);
+			if (!config_values_equal(before, after)) {
+				const same_count = length(before) == length(after);
+				push(changes, {
+					field: section_type.key,
+					before: sprintf('%d entries', length(before)),
+					after: !section_type.sensitive && same_count
+						? sprintf('%d entries (modified)', length(after))
+						: sprintf('%d entries', length(after)),
+					sensitive: section_type.sensitive === true
 				});
 			}
 		}
@@ -1008,7 +1093,7 @@ const methods = {
 			const member = req_args(request).member;
 			if (!group || !member)
 				return { ok: false, error: 'group and member are required' };
-			return ctl_json('group select ' + quote(group) + ' ' + quote(member) + ' --keep-active');
+			return call_api('POST', '/spike/select', { group, member, retest_active: false });
 		}
 	},
 
@@ -1018,7 +1103,7 @@ const methods = {
 			const group = req_args(request).group;
 			if (!group)
 				return { ok: false, error: 'group is required' };
-			return ctl_json('group auto ' + quote(group) + ' --keep-active');
+			return call_api('DELETE', '/spike/select', { group, retest_active: false });
 		}
 	},
 
@@ -1165,9 +1250,10 @@ const methods = {
 			const id = req_args(request).id;
 			if (id == null || id == '')
 				return { ok: false, error: 'id is required' };
-			if (!match(sprintf('%s', id), /^[0-9]+$/))
+			const text = sprintf('%s', id);
+			if (!match(text, /^[0-9]+$/))
 				return { ok: false, error: 'invalid connection id' };
-			return ctl_json('connection kill ' + id);
+			return call_api('DELETE', '/spike/connections/' + text);
 		}
 	},
 
@@ -1183,10 +1269,10 @@ const methods = {
 			const mode = req_args(request).mode;
 			if (mode != 'rule' && mode != 'direct' && mode != 'global')
 				return { ok: false, error: 'mode must be rule, direct, or global' };
-			let args = 'outbound set ' + mode;
+			const body = { mode };
 			if (req_args(request).policy)
-				args += ' --policy ' + quote(request.args.policy);
-			return ctl_json(args);
+				body.policy = request.args.policy;
+			return call_api('PUT', '/spike/outbound', body);
 		}
 	},
 
@@ -1220,11 +1306,14 @@ const methods = {
 	provider_refresh_start: {
 		args: { id: '', ids: [] },
 		call: function (request) {
+			const args = req_args(request);
+			if (type(args.ids) == 'array' && length(args.ids) == 0)
+				return { ok: false, http_status: 400, error: 'ids must not be empty' };
 			const body = {};
-			if (req_args(request).id)
-				body.id = request.args.id;
-			if (length(req_args(request).ids || []))
-				body.ids = request.args.ids;
+			if (args.id)
+				body.id = args.id;
+			if (type(args.ids) == 'array' && length(args.ids) > 0)
+				body.ids = args.ids;
 			return call_api('POST', '/spike/provider-refreshes', body);
 		}
 	},
@@ -1241,7 +1330,23 @@ const methods = {
 
 	modules: {
 		call: function () {
-			return call_api('GET', '/spike/modules');
+			const result = call_api('GET', '/spike/modules');
+			if (type(result) == 'object' && type(result.modules) == 'array') {
+				const projected = [];
+				for (let i = 0; i < length(result.modules); i++) {
+					const item = result.modules[i];
+					if (type(item) != 'object')
+						continue;
+					push(projected, {
+						name: item.name,
+						source: item.source,
+						enabled: item.enabled,
+						url: redact_provider_source(item.url)
+					});
+				}
+				result.modules = projected;
+			}
+			return result;
 		}
 	},
 
@@ -1280,9 +1385,10 @@ const methods = {
 			const name = sprintf('%s', req_args(request).name || '');
 			if (!name)
 				return { ok: false, error: 'module name is required' };
-			const body = {};
-			body[name] = req_args(request).enabled ? true : false;
-			return call_api('POST', '/spike/modules', body);
+			return call_api('POST', '/spike/modules', {
+				name,
+				enabled: req_args(request).enabled ? true : false
+			});
 		}
 	},
 
@@ -1387,7 +1493,8 @@ const methods = {
 		args: { id: '', namespace: '' },
 		call: function (request) {
 			const args = req_args(request);
-			if (!args.namespace || !throughput_task_id(args.id)) return { ok: false, http_status: 400 };
+			if (type(args.namespace) != 'string' || !match(args.namespace, /^[A-Za-z0-9_.-]{1,128}$/) || index(args.namespace, chr(0)) >= 0 || !throughput_task_id(args.id))
+				return { ok: false, http_status: 400 };
 			return observed_api_request('GET', '/spike/throughput-tests/' + args.id, null, args.namespace);
 		}
 	},
@@ -1396,7 +1503,8 @@ const methods = {
 		args: { id: '', namespace: '' },
 		call: function (request) {
 			const args = req_args(request);
-			if (!args.namespace || !throughput_task_id(args.id)) return { ok: false, http_status: 400 };
+			if (type(args.namespace) != 'string' || !match(args.namespace, /^[A-Za-z0-9_.-]{1,128}$/) || index(args.namespace, chr(0)) >= 0 || !throughput_task_id(args.id))
+				return { ok: false, http_status: 400 };
 			return observed_api_request('DELETE', '/spike/throughput-tests/' + args.id, null, args.namespace);
 		}
 	},
@@ -1444,20 +1552,30 @@ const methods = {
 			destination_ip: ''
 		},
 		call: function (request) {
-			const host = req_args(request).host;
+			const args = req_args(request);
+			const host = args.host;
 			if (!host)
 				return { ok: false, error: 'host is required' };
+			const raw_port = sprintf('%s', args.port == null ? '443' : args.port);
+			const port = int(raw_port) || 0;
+			if (!match(raw_port, /^[0-9]+$/) || port < 1 || port > 65535)
+				return { ok: false, error: 'invalid route port' };
 			const body = {
 				host,
-				port: int(req_args(request).port || 443) || 443,
-				protocol: uc(req_args(request).protocol || 'TCP')
+				port,
+				protocol: uc(args.protocol || 'TCP')
 			};
-			if (req_args(request).source_ip)
-				body.source_ip = request.args.source_ip;
-			if (req_args(request).in_port)
-				body.in_port = int(request.args.in_port);
-			if (req_args(request).destination_ip)
-				body.destination_ip = request.args.destination_ip;
+			if (args.source_ip)
+				body.source_ip = args.source_ip;
+			const raw_in_port = args.in_port == null ? '' : sprintf('%s', args.in_port);
+			if (raw_in_port != '') {
+				const in_port = int(raw_in_port) || 0;
+				if (!match(raw_in_port, /^[0-9]+$/) || in_port < 1 || in_port > 65535)
+					return { ok: false, error: 'invalid route context port' };
+				body.in_port = in_port;
+			}
+			if (args.destination_ip)
+				body.destination_ip = args.destination_ip;
 			return call_api('POST', '/spike/rules/explain', body);
 		}
 	},
@@ -1558,11 +1676,7 @@ const methods = {
 			const path = profile_path(name);
 			if (!path || !stat(path))
 				return { ok: false, error: 'profile not found' };
-			const result = run(SPIKE_CTL + ' check -f ' + quote(path) + ' --compat');
-			const parsed = parse_json_output(result.stdout, result.code);
-			parsed.exit_code = result.code;
-			parsed.ok = result.code == 0;
-			return parsed;
+			return run_check_command(path);
 		}
 	},
 
@@ -1579,17 +1693,14 @@ const methods = {
 				path = trim(temporary.stdout);
 				if (temporary.code != 0 || !match(path, /^\/tmp\/spike-profile-check\.[A-Za-z0-9]+$/))
 					return { ok: false, error: 'failed to create temporary profile' };
-				if (!writefile(path, content)) {
+				if (writefile(path, content) == null) {
 					unlink(path);
 					return { ok: false, error: 'failed to stage profile for validation' };
 				}
 
-				const result = run(SPIKE_CTL + ' check -f ' + quote(path) + ' --compat');
+				const parsed = run_check_command(path);
 				unlink(path);
 				path = null;
-				const parsed = parse_json_output(result.stdout, result.code);
-				parsed.exit_code = result.code;
-				parsed.ok = result.code == 0;
 				return parsed;
 			}
 			catch (e) {
@@ -1609,13 +1720,15 @@ const methods = {
 					return { profiles: profiles };
 				let name;
 				for (name in names) {
-					if (found_at(name, '.conf') == null)
+					if (safe_profile_name(name) != name)
 						continue;
-					const info = stat(PROFILE_DIR + '/' + name);
+					const info = lstat(PROFILE_DIR + '/' + name);
+					if (!info || info.type != 'file')
+						continue;
 					push(profiles, {
 						name: name,
-						size: (info ? info.size : 0) || 0,
-						mtime: (info ? info.mtime : 0) || 0
+						size: info.size || 0,
+						mtime: info.mtime || 0
 					});
 				}
 				return { profiles: profiles };
@@ -1632,12 +1745,17 @@ const methods = {
 			const path = profile_path(req_args(request).name);
 			if (!path)
 				return { ok: false, error: 'invalid profile name' };
-			const info = stat(path);
-			if (!info)
+			const info = lstat(path);
+			if (!info || info.type != 'file')
 				return { ok: false, error: 'profile not found' };
 			if (info.size > MAX_PROFILE_BYTES)
 				return { ok: false, error: 'profile is too large to edit in LuCI' };
-			return { ok: true, name: basename(path), content: readfile(path) || '' };
+			const content = readfile(path, MAX_PROFILE_BYTES + 1);
+			if (content == null)
+				return { ok: false, error: 'failed to read profile' };
+			if (length(content) > MAX_PROFILE_BYTES)
+				return { ok: false, error: 'profile is too large to edit in LuCI' };
+			return { ok: true, name: basename(path), content };
 		}
 	},
 
@@ -1658,11 +1776,11 @@ const methods = {
 				return { ok: false, error: 'invalid operation id from apply worker' };
 			const dir = APPLY_OPERATIONS_DIR + '/' + id;
 			try {
-				if (!writefile(dir + '/input.conf', content)) {
+				if (writefile(dir + '/input.conf', content) == null) {
 					writefile(dir + '/input.error', 'write failed\n');
 					return { ok: false, operation_id: id, error: 'failed to stage Profile' };
 				}
-				if (!writefile(dir + '/input.ready', 'ready\n')) {
+				if (writefile(dir + '/input.ready', 'ready\n') == null) {
 					writefile(dir + '/input.error', 'ready marker failed\n');
 					return { ok: false, operation_id: id, error: 'failed to commit Profile staging' };
 				}
@@ -1728,10 +1846,30 @@ const methods = {
 			uci.unload();
 			const previous = SUBSCRIPTION_STATE_DIR + '/' + section + '/previous.conf';
 			const current = profile ? PROFILE_DIR + '/' + profile : '';
-			if (!stat(previous) || !stat(current))
+			if (lstat(previous)?.type != 'file' || !current || lstat(current)?.type != 'file')
 				return { ok: false, error: 'no previous subscription Profile is available' };
-			const result = run('diff -u --label previous --label current ' + quote(previous) + ' ' + quote(current) + ' | head -c 131072');
-			return { ok: true, changed: result.code != 0, diff: result.stdout };
+			const proc = popen('diff -u -L previous -L current ' + quote(previous) + ' ' + quote(current), 'r');
+			if (!proc)
+				return { ok: false, error: 'failed to compare subscription versions' };
+			const limit = 131072;
+			let diff = '';
+			while (length(diff) < limit) {
+				const chunk = proc.read(limit - length(diff));
+				if (chunk == null || chunk == '')
+					break;
+				diff += chunk;
+			}
+			while (true) {
+				const extra = proc.read(16384);
+				if (extra == null || extra == '')
+					break;
+			}
+			const code = proc.close();
+			if (code == 0)
+				return { ok: true, changed: false, diff };
+			if (code == 1)
+				return { ok: true, changed: true, diff };
+			return { ok: false, error: 'failed to compare subscription versions' };
 		}
 	},
 
@@ -1748,17 +1886,39 @@ const methods = {
 	read_log: {
 		args: { bytes: '65536' },
 		call: function (request) {
-			const bytes = int(req_args(request).bytes || 65536) || 65536;
-			const content = readfile(LOG_FILE) || '';
-			if (length(content) <= bytes)
-				return { content };
-			return { content: substr(content, length(content) - bytes) };
+			const raw = req_args(request).bytes;
+			let bytes = 65536;
+			if (raw != null && raw != '') {
+				const text = sprintf('%s', raw);
+				if (match(text, /^-?[0-9]+$/))
+					bytes = max(1, min(int(text), 262144));
+			}
+			const info = lstat(LOG_FILE);
+			if (!info || info.type != 'file')
+				return { content: '' };
+			const file = open(LOG_FILE, 'r');
+			if (!file)
+				return { content: '' };
+			let content = '';
+			try {
+				file.seek(max(0, info.size - bytes), 0);
+				content = nonempty(file.read(bytes), '');
+			}
+			catch (e) {
+				content = '';
+			}
+			file.close();
+			return { content };
 		}
 	},
 
 	clear_log: {
 		call: function () {
-			writefile(LOG_FILE, '');
+			const info = lstat(LOG_FILE);
+			if (info && info.type != 'file')
+				return { ok: false, error: 'failed to clear log' };
+			if (writefile(LOG_FILE, '') == null)
+				return { ok: false, error: 'failed to clear log' };
 			return { ok: true };
 		}
 	}

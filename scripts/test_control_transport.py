@@ -95,6 +95,10 @@ class Handler(socketserver.BaseRequestHandler):
             send(b"HTTP/1.1 100 Continue\r\n\r\n" + response(200, payload, {"Content-Length": len(payload)}))
         elif path == "/spike/truncated":
             send(response(200, b'{"ok":tr', {"Content-Length": 100}))
+        elif path == "/spike/partial-chunk":
+            send(response(200, b'b\r\n{"ok":true}\r\n', {"Transfer-Encoding": "chunked"}))
+        elif path == "/spike/non-object":
+            send(response(200, b"[1,2,3]", {"Content-Length": 7}))
         elif path == "/spike/bad-chunk":
             send(response(200, b"zz\r\n{}\r\n0\r\n\r\n", {"Transfer-Encoding": "chunked"}))
         elif path == "/spike/oversized-chunk":
@@ -234,6 +238,12 @@ class ControlTransportTests(unittest.TestCase):
         self.assertEqual(self.call("/spike/truncated", include_status=True),
                          {"ok": False, "error": "invalid JSON from spike", "raw": '{"ok":tr', "exit_code": 18,
                           "http_status": 200})
+        self.assertEqual(self.call("/spike/partial-chunk", include_status=True),
+                         {"ok": False, "error": "command exited 18", "exit_code": 18, "http_status": 200})
+        self.assertEqual(self.call("/spike/partial-chunk"),
+                         {"ok": False, "error": "command exited 18", "exit_code": 18})
+        self.assertEqual(self.call("/spike/non-object", include_status=True),
+                         {"ok": False, "error": "invalid JSON from spike", "raw": "[1,2,3]", "http_status": 200})
         self.assertEqual(self.call("/spike/bad-chunk"),
                          {"ok": False, "error": "command exited 56", "exit_code": 56})
         self.assertEqual(self.call("/spike/garbage", include_status=True),
@@ -264,6 +274,8 @@ class ControlTransportTests(unittest.TestCase):
         self.write_client(socket=str(self.root / "elsewhere.sock"))
         self.assertEqual(self.call("/spike/echo"), unavailable)
         self.write_client(event_namespace="mock/namespace")
+        self.assertEqual(self.call("/spike/echo"), unavailable)
+        self.write_client(event_namespace="mock\u0000namespace")
         self.assertEqual(self.call("/spike/echo"), unavailable)
         self.write_client()
         self.write_context(capture="mock")

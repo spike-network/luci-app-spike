@@ -218,6 +218,7 @@ const ucode = {
   index: (value, needle) => String(value).indexOf(needle),
   chr: (code) => String.fromCharCode(code),
   length: (value) => (value === null || value === undefined ? null : typeof value === "object" && !Array.isArray(value) ? Object.keys(value).length : value.length),
+  push: (list, ...items) => list.push(...items),
   min: Math.min,
   max: Math.max,
   quote: (value) => `'${value}'`,
@@ -243,10 +244,14 @@ function call(name, args) {
 
 // rpc method, arguments the UI sends, expected path, schema request type.
 const requestCases = [
+  ["outbound_set", { mode: "rule" }, "/spike/outbound", "ControlOutboundRequest"],
+  ["outbound_set", { mode: "direct" }, "/spike/outbound", "ControlOutboundRequest"],
+  ["outbound_set", { mode: "global", policy: "PROXY" }, "/spike/outbound", "ControlOutboundRequest"],
   ["policy_avoid", { action: "add", policy: "PROXY" }, "/spike/policies/avoided", "ControlPolicyAvoidanceRequest"],
   ["policy_avoid", { action: "remove", policy: "PROXY" }, "/spike/policies/avoided", "ControlPolicyAvoidanceRequest"],
   ["provider_refresh", {}, "/spike/providers/refresh", "ControlProviderRefreshRequest"],
   ["provider_refresh", { id: "provider-one" }, "/spike/providers/refresh", "ControlProviderRefreshRequest"],
+  ["provider_refresh_start", {}, "/spike/provider-refreshes", "ControlProviderRefreshRequest"],
   ["provider_refresh_start", { id: "provider-one" }, "/spike/provider-refreshes", "ControlProviderRefreshRequest"],
   ["provider_refresh_start", { ids: ["provider-one", "provider-two"] }, "/spike/provider-refreshes", "ControlProviderRefreshRequest"],
   ["module_update_start", { id: "mock-task-1", task_namespace: "mock-runtime", changes: { "example-module": true } }, "/spike/module-updates", "ControlModuleUpdateRequest"],
@@ -308,8 +313,41 @@ for (const action of accepted("policy_avoid", "action", { policy: "PROXY" }, [..
   assert(avoidance.includes(action), `policy_avoid accepts ${action}, which ControlPolicyAvoidanceAction lacks`);
 assert(avoidance.includes("add") && avoidance.includes("remove"), "ControlPolicyAvoidanceAction lost add or remove");
 
+// Direct-API request contracts for endpoints whose request payloads are
+// untyped JSON values in spike-core (no request $def) or path-only verbs.
+const directRequestCases = [
+  ["outbound_set", { mode: "global", policy: "PROXY" }, { method: "PUT", path: "/spike/outbound", body: { mode: "global", policy: "PROXY" } }],
+  ["group_select", { group: "PROXY", member: "DIRECT" }, { method: "POST", path: "/spike/select", body: { group: "PROXY", member: "DIRECT", retest_active: false } }],
+  ["group_auto", { group: "PROXY" }, { method: "DELETE", path: "/spike/select", body: { group: "PROXY", retest_active: false } }],
+  ["connection_kill", { id: "42" }, { method: "DELETE", path: "/spike/connections/42", body: null }],
+  ["group_test", { group: "PROXY" }, { method: "POST", path: "/spike/group-tests", body: { group: "PROXY" } }],
+  ["group_test", { group: "PROXY", member: "DIRECT", namespace: "mock-runtime" }, { method: "POST", path: "/spike/group-tests", body: { group: "PROXY", member: "DIRECT" } }],
+  ["policy_probe", { policy_names: ["DIRECT", "PROXY"], url: "https://example.test/mock", namespace: "mock-runtime" }, { method: "POST", path: "/spike/policies/test", body: { policy_names: ["DIRECT", "PROXY"], url: "https://example.test/mock" } }],
+  ["dns_query", { name: "example.test", qtype: "A", client: false }, { method: "POST", path: "/spike/dns/query", body: { name: "example.test", qtype: "A", client: false } }],
+  ["dns_query", { name: "example.test", qtype: "AAAA", client: true }, { method: "POST", path: "/spike/dns/query", body: { name: "example.test", qtype: "AAAA", client: true } }],
+  ["dns_flush", {}, { method: "POST", path: "/spike/dns/flush", body: null }],
+  ["outbound", {}, { method: "GET", path: "/spike/outbound", body: null }],
+  ["module_toggle", { name: "url", enabled: false }, { method: "POST", path: "/spike/modules", body: { name: "url", enabled: false } }],
+  ["module_toggle", { name: "uninstall", enabled: true }, { method: "POST", path: "/spike/modules", body: { name: "uninstall", enabled: true } }],
+];
+for (const [name, args, expected] of directRequestCases) {
+  const outcome = call(name, args);
+  assert.deepEqual(outcome.requests, [expected], `${name} sent unexpected control request`);
+}
+const emptyIds = call("provider_refresh_start", { ids: [] });
+assert.equal(emptyIds.requests.length, 0);
+assert.equal(emptyIds.result.ok, false);
+assert.equal(emptyIds.result.http_status, 400);
+for (const method of ["throughput_task", "throughput_cancel"]) {
+  for (const ns of ["", "mock/ns", "mock\0ns"]) {
+    const rejected = call(method, { id: "1", namespace: ns });
+    assert.equal(rejected.requests.length, 0, `${method} must reject invalid namespace`);
+    assert.equal(rejected.result.http_status, 400);
+  }
+}
+
 assert.deepEqual(failures, [], `request contract:\n  ${failures.join("\n  ")}`);
-console.log(`control schema request contract passed (${requestCases.length} bodies, 3 enums)`);
+console.log(`control schema request contract passed (${requestCases.length} bodies, ${directRequestCases.length} direct routes, 3 enums)`);
 
 // ---------------------------------------------------------------------------
 // Responses: fields the LuCI code reads.
@@ -333,6 +371,18 @@ const responseCases = [
     "listeners[].kind": "string", "listeners[].address": "string",
     "outbound.mode": "string", "outbound.global_policy": "string",
   }],
+  ["view/spike/status.js", "ControlReadiness", {
+    "ok!": "boolean",
+  }],
+  ["view/spike/status.js", "ControlOutbound", {
+    "ok!": "boolean", "mode!": "string", global_policy: "string",
+  }],
+  ["view/spike/status.js", "ControlPolicies", {
+    "policies!": "array", "policies[].name": "string",
+  }],
+  ["view/spike/policy_probe.js", "ControlPolicies", {
+    "policies!": "array", "policies[].name": "string",
+  }],
   ["view/spike/status.js", "ControlMetrics", {
     "connections.live": "integer", "connections.started_total": "integer", "connections.finished_total": "integer",
     "traffic.download_bytes_per_second": "integer", "traffic.upload_bytes_per_second": "integer",
@@ -350,6 +400,9 @@ const responseCases = [
     "cursor!": "string", "reset!": "boolean", "live!": "array", "removed_live_ids": "array", "recent!": "array",
     "recent_ids!": "array", "live_stats[].id": "integer", "live_stats[].upload_bytes": "integer",
     "live_stats[].download_bytes": "integer", "live_stats[].duration_ms": "integer",
+  }],
+  ["view/spike/connections.js", "ControlConnectionKill", {
+    "ok!": "boolean", "id!": "integer",
   }],
   ["view/spike/status.js", "ControlRefreshSummary", {
     "runtime_revision!": "integer", "event_namespace": "string", "event_sequence!": "integer",
@@ -369,6 +422,12 @@ const responseCases = [
     "id!": "integer", "status!": "string", "group!": "string", "completed": "integer", "total": "integer",
     "results[].member": "string", "results[].ok": "boolean", "results[].latency_ms": "integer",
   }],
+  ["view/spike/groups.js", "ControlGroupTestTasks", {
+    "tasks!": "array", "active_tasks!": "array", task_namespace: "string",
+  }],
+  ["view/spike/groups.js", "ControlGroupSelection", {
+    "ok!": "boolean", "group!": "string", "member!": "string", "revision!": "integer",
+  }],
   ["tools/spike_group_batch.js", "ControlGroupTestTask", {
     "id!": "integer", "status!": "string", "task_namespace": "string", "update_sequence": "integer",
   }],
@@ -383,6 +442,26 @@ const responseCases = [
   ["view/spike/diagnostics.js", "ControlRouteExplanation", {
     "matched_rule.kind": "string", "matched_rule.value": "string", "rule_policy": "string",
     "resolution.policy_chain": "array", "resolution.groups[].name": "string", "resolution.groups[].selected": "string",
+  }],
+  ["view/spike/diagnostics.js", "ControlDnsQuery", {
+    "ok!": "boolean", "name!": "string", "qtype!": "string", "mode!": "string", "source!": "string",
+    "cached!": "boolean", "addresses!": "array",
+    "steps[].stage": "string", "steps[].status": "string", "steps[].latency_ms": "integer",
+  }],
+  ["tools/spike_dns.js", "ControlDnsFlush", {
+    "ok!": "boolean",
+  }],
+  ["tools/spike.js", "ControlDnsFlush", {
+    "cache_entries_removed!": "integer", "fake_ip_entries_removed!": "integer", "revision!": "integer",
+  }],
+  ["view/spike/diagnostics.js", "ControlReloadPreview", {
+    "classification!": "string",
+    "hot_applied[].field": "string", "hot_applied[].before": "string", "hot_applied[].after": "string",
+    "restart_required[].field": "string", "restart_required[].before": "string", "restart_required[].after": "string",
+    "errors[].code": "string", "errors[].message": "string", "errors[].args": "object",
+  }],
+  ["tools/spike_throughput.js", "ControlThroughputTestTasks", {
+    "tasks!": "array",
   }],
   ["tools/spike_throughput.js", "ControlThroughputTestTask", {
     "id!": "integer", "status!": "string", "direction": "string", "policy": "string", "bytes": "integer", "cancel_requested": "boolean",

@@ -256,16 +256,22 @@ const callsBeforeEmptySelection = rpcCalls.length;
 await assert.rejects(client.providerRefreshStart([]), /localized:Select at least one resource\./);
 assert.equal(rpcCalls.length, callsBeforeEmptySelection, 'An explicit empty selection must not issue an all-resources RPC');
 assert.deepEqual(rpcCalls, [
-  { method: 'provider_refresh_start', params: ['id', 'ids'], args: ['a', []] },
+  { method: 'provider_refresh_start', params: ['id', 'ids'], args: ['a'] },
   { method: 'provider_refresh_start', params: ['id', 'ids'], args: ['', ['a', 'b']] },
-  { method: 'provider_refresh_start', params: ['id', 'ids'], args: ['', []] }
+  { method: 'provider_refresh_start', params: ['id', 'ids'], args: [''] }
 ]);
 const rpcSource = await readFile(new URL('../luci-app-spike/root/usr/share/rpcd/ucode/luci.spike', import.meta.url), 'utf8');
 const handler = rpcSource.slice(rpcSource.indexOf('provider_refresh_start: {'), rpcSource.indexOf('provider_refresh_task: {'));
-const refreshRpc = new Function('req_args', 'length', 'call_api', 'return ({' + handler + '});')(
-  request => request.args, value => value.length, (method, path, body) => ({ method, path, body })
+const refreshRpc = new Function('req_args', 'length', 'type', 'call_api', 'return ({' + handler + '});')(
+  request => request.args,
+  value => value.length,
+  value => Array.isArray(value) ? 'array' : (value === null || value === undefined ? null : typeof value),
+  (method, path, body) => ({ method, path, body })
 ).provider_refresh_start;
 assert.deepEqual(refreshRpc.call({ args: { id: '', ids: ['a', 'b'] } }), {
   method: 'POST', path: '/spike/provider-refreshes', body: { ids: ['a', 'b'] }
 });
-assert.deepEqual(refreshRpc.call({ args: { id: '', ids: [] } }).body, {});
+assert.deepEqual(refreshRpc.call({ args: { id: '' } }).body, {});
+assert.deepEqual(refreshRpc.call({ args: { id: '', ids: [] } }), {
+  ok: false, http_status: 400, error: 'ids must not be empty'
+});

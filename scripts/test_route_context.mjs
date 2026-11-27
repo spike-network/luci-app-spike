@@ -56,3 +56,30 @@ assert.match(JSON.stringify(out),/Invalid route context\. Check the input fields
 assert.equal(requests.length,2);
 assert.ok(bridge,'the actual view, JS bridge and RPC method all ran');
 console.log('Route view → RPC bridge → Core payload retains all context fields, omits blanks and rejects invalid metadata without replay');
+
+const rmStart = rpcSource.indexOf('\trule_match: {');
+const rmEnd = rpcSource.indexOf('\n\troute_explain: {', rmStart);
+assert.ok(rmStart >= 0 && rmEnd > rmStart);
+const rmRequests = [];
+const ruleMatchRpc = new Function('req_args', 'sprintf', 'int', 'match', 'uc', 'call_api', `return ({${rpcSource.slice(rmStart, rmEnd)}}).rule_match;`)(
+  request => request.args,
+  (_format, value) => String(value),
+  value => Number.parseInt(value, 10),
+  (value, pattern) => value.match(pattern),
+  value => String(value).toUpperCase(),
+  (method, path, body) => { rmRequests.push({ method, path, body }); return { ok: true }; },
+);
+assert.equal(ruleMatchRpc.call({ args: { host: 'example.test', port: '443', protocol: 'tcp' } }).ok, true);
+assert.deepEqual(rmRequests[0], { method: 'POST', path: '/spike/rules/explain', body: { host: 'example.test', port: 443, protocol: 'TCP' } });
+assert.equal(ruleMatchRpc.call({ args: { host: 'example.test', port: '53', protocol: 'udp', in_port: '7893' } }).ok, true);
+assert.deepEqual(rmRequests[1], { method: 'POST', path: '/spike/rules/explain', body: { host: 'example.test', port: 53, protocol: 'UDP', in_port: 7893 } });
+for (const badPort of ['', '0', 0, '65536', 'abc', '-1']) {
+  const result = ruleMatchRpc.call({ args: { host: 'example.test', port: badPort } });
+  assert.deepEqual(result, { ok: false, error: 'invalid route port' });
+}
+for (const badInPort of ['0', 0, '65536', 'abc', '-1']) {
+  const result = ruleMatchRpc.call({ args: { host: 'example.test', port: '443', in_port: badInPort } });
+  assert.deepEqual(result, { ok: false, error: 'invalid route context port' });
+}
+assert.equal(rmRequests.length, 2, 'invalid rule_match ports must not reach the control API');
+console.log('rule_match port validation passed');

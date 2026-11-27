@@ -34,10 +34,11 @@ const runtime = new Function('call_api', 'runtime_namespace', 'type', 'match', '
 const handlers = {};
 for (const name of ['throughput_tasks', 'throughput_start', 'throughput_task', 'throughput_cancel']) {
   const block = source.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0];
-  handlers[name] = new Function('req_args', 'observed_api_request', 'throughput_task_id', 'type', 'match', 'length',
+  handlers[name] = new Function('req_args', 'observed_api_request', 'throughput_task_id', 'type', 'match', 'length', 'index', 'chr',
     'return ({' + block + '}).' + name + '.call;')(
     request => request.args, runtime.observed_api_request, runtime.throughput_task_id,
-    value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), value => value.length);
+    value => typeof value, (value, pattern) => typeof value === 'string' && value.match(pattern), value => value.length,
+    (str, needle) => String(str).indexOf(needle), code => String.fromCharCode(code));
 }
 const bridge = new Function('baseclass', 'rpc', read('htdocs/luci-static/resources/tools/spike.js'))(
   { extend: value => value }, { declare: spec => async (...values) => {
