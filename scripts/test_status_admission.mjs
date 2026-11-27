@@ -1,3 +1,4 @@
+import { presentation } from "./fixtures/presentation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -23,7 +24,7 @@ for (const action of actions) for (const scenario of responses) {
   const page = new Function("ui", "E", "_", "spike", "location",
     "return ({" + source.slice(start, end) + "});")(
     { addNotification: (...args) => notifications.push(args) }, E, (text) => text,
-    { applySubmit: async (submitted) => {
+    { ...presentation, applySubmit: async (submitted) => {
       calls++;
       assert.equal(submitted, action);
       if (scenario.reject) throw new Error("fixture disconnection");
@@ -33,7 +34,10 @@ for (const action of actions) for (const scenario of responses) {
   await page.runTransition(action);
   assert.equal(calls, 1, "unaccepted operations must not be retried automatically");
   assert.equal(reloads, scenario.level ? 0 : 1, action + ": only an accepted operation may navigate away");
-  if (scenario.level) assert.equal(notifications.at(-1)[2], scenario.level);
+  if (scenario.level) {
+    assert.equal(notifications.at(-1)[2], scenario.level);
+    assert.ok(notifications.at(-1)[1].attrs, action + ": error/warning notification must have non-empty message");
+  }
   if (scenario.result?.busy) {
     assert.match(JSON.stringify(notifications), /This request was not submitted/);
   }

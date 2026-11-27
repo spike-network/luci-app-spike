@@ -19,7 +19,7 @@ function E(tag, attrs, children) {
 const source = readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/view/spike/connections.js', import.meta.url), 'utf8');
 const load = translate => new Function('view', 'ui', 'poll', 'spike', 'E', '_',
   source.replace('return view.extend({', 'return view.extend({ __test: { connectionDetails, renderTable },'))(
-  {extend: value => value}, {}, {}, {statusError: record => record?.error, formatBytes: value => `${value || 0} B`, formatCompactBytes: presentation.formatCompactBytes}, E, translate).__test;
+  {extend: value => value}, {}, {}, {statusError: record => record?.error, formatBytes: value => `${value || 0} B`, formatCompactBytes: presentation.formatCompactBytes, stateLabel: presentation.stateLabel}, E, translate).__test;
 const row = {id:1,host:'example.test',peer:'192.0.2.1:4000',port:443,policy:'Mock Policy',kind:'tcp',ok:true,
   started_unix_ms:1700000000000,duration_ms:600,process:{pid:0,name:'mock-service',path:'/mock-bin/mock-service',lookup:'matched'},
   decision_trace:{rule:'AND#1',matched_sub_rules:['DOMAIN-SUFFIX,example.test','PROCESS-NAME,mock-service'],dns:{mode:'resolved',addresses:['192.0.2.2']},route:{policy_chain:['Mock Outer','Mock Inner','Mock Leaf'],
@@ -53,4 +53,6 @@ const localized = load(value => ({'Rule evaluation (including DNS)':'规则评�
 const translated = localized.connectionDetails(row);
 assert.match(translated.find(([key]) => key === 'Phase timings')[1],/规则评估（含 DNS）/);
 assert.equal(translated.find(([key]) => key === 'Process')[1],'mock-service');
+const fakeIpRendered = JSON.stringify(view.renderTable('Recent', [{ ...row, decision_trace: { ...row.decision_trace, dns: { mode: 'fake-ip', addresses: ['198.51.100.1'] } } }], false));
+assert.ok(fakeIpRendered.includes('DNS Fake IP'), 'DNS mode is localized via stateLabel');
 console.log('Actual connection detail rendering preserves ordered choices, identity, phase/event precision, legacy absence and user content');

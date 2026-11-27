@@ -164,8 +164,8 @@ return view.extend({
 		]);
 		spike.decorate(body);
 		if (transitioning) {
-			poll.add(() => spike.applyStatus(current.operation_id || '').then((next) => {
-				if (next.result !== 'running')
+			poll.add(() => spike.applyStatus(current.operation_id || '').catch(() => null).then((next) => {
+				if (next && next.result !== 'running')
 					location.reload();
 			}), 1);
 		}
@@ -174,7 +174,9 @@ return view.extend({
 	},
 
 	refreshBackgroundTasks: function () {
-		return Promise.all([
+		if (this.refreshInFlight)
+			return this.refreshInFlight;
+		this.refreshInFlight = Promise.all([
 			spike.groupTestTasks(100).catch(() => ({ tasks: [] })),
 			providerTasks()
 		]).then((data) => {
@@ -183,7 +185,10 @@ return view.extend({
 			const box = document.getElementById('spike-background-tasks');
 			if (box)
 				box.replaceChildren(backgroundTable(this.groupTasks, this.providerTasks));
+		}).finally(() => {
+			this.refreshInFlight = null;
 		});
+		return this.refreshInFlight;
 	},
 
 	handleSaveApply: null,

@@ -12,6 +12,7 @@ def main():
         assert field in view
     assert "E('summary', _('Technical details')), pre(result)" in view
     assert ".routeExplain({" in view
+    assert view.count("spike.messageText(err?.message)") >= 4
 
 
 if __name__ == '__main__':

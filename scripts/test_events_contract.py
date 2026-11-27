@@ -14,4 +14,8 @@ assert "event.kind !== 'log'" in view
 assert "spike-events-table" in view
 assert "No action required" in view
 assert "event.details || event.context || event.data" in view
+assert "handleSaveApply: null" in view
+assert "handleSave: null" in view
+assert "handleReset: null" in view
+assert ".catch(() => null)" in view
 print("event center contract tests passed")

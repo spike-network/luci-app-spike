@@ -155,8 +155,8 @@ return view.extend({
 			]);
 			spike.decorate(body);
 			if (transitioning) {
-				poll.add(() => spike.applyStatus(operation.operation_id || '').then((next) => {
-					if (next.result !== 'running')
+				poll.add(() => spike.applyStatus(operation.operation_id || '').catch(() => null).then((next) => {
+					if (next && next.result !== 'running')
 						location.reload();
 				}), 1);
 			}
@@ -166,13 +166,17 @@ return view.extend({
 
 	runOperation: function (promise) {
 		return promise.then((result) => {
-			if (!result || result.ok === false) {
-				ui.addNotification(null, E('p', [ text(result?.error || _('Operation submission failed')) ]), 'danger');
+			if (result?.busy) {
+				ui.addNotification(null, E('p', [ text(_('Another operation is running. This request was not submitted.')) ]), 'warning');
+				return;
+			}
+			if (!result || result.ok === false || !result.operation_id) {
+				ui.addNotification(null, E('p', [ text(spike.errorText(result, _('Operation submission failed')) || _('Operation submission failed')) ]), 'danger');
 				return;
 			}
 			location.reload();
 		}).catch((error) => {
-			ui.addNotification(null, E('p', [ text(error?.message || String(error)) ]), 'danger');
+			ui.addNotification(null, E('p', [ text(spike.messageText(error?.message)) ]), 'danger');
 		});
 	},
 

@@ -132,11 +132,15 @@ return view.extend({
 			const frozen = this.journal.frozen;
 			this.journal.accept((data?.events || []).filter((event) => event.kind !== 'log'), data?.event_namespace);
 			if (this.journal.frozen === null || frozen !== this.journal.frozen) this.renderRows();
-		});
+		}).catch(() => null);
 	},
 
 	exportRecords: function (json) {
 		try { journal.download(this.visibleRecords || [], json, 'spike-events'); }
 		catch { ui.addNotification(null, E('p', _('Unable to export the selected records.')), 'error'); }
-	}
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
 });

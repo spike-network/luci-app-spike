@@ -285,7 +285,7 @@ function modeControls(outbound, policies, disabled) {
   return E("div", { class: "spike-mode-control" }, [
     E("div", { class: "spike-mode-heading" }, [
       E("span", _("Outbound mode")),
-      E("strong", { id: "spike-current-outbound" }, mode),
+      E("strong", { id: "spike-current-outbound" }, spike.stateLabel(mode)),
     ]),
     E("div", { class: "spike-segmented", role: "group", "aria-label": _("Outbound mode") }, buttons),
     E(
@@ -359,6 +359,7 @@ return view.extend({
     const readiness = data[9];
     const problems = problemEvents(data[10]?.events);
     const transitioning = operation.result === "running";
+    this.transitioning = transitioning;
     this.profileRecoveryPending = operation.profile_recovery_pending === true;
     this.configurationRecoveryPending = operation.configuration_recovery_pending === true;
     const lifecycleBlocked = transitioning || this.profileRecoveryPending || this.configurationRecoveryPending;
@@ -378,7 +379,7 @@ return view.extend({
             _("Service"),
             running ? "is-good" : "is-warn",
           ),
-          spike.signal(capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
+          spike.signal(capture === "none" ? _("None", "spike") : capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
           spike.signal(
             transitioning
               ? spike.stateLabel(operation.phase)
@@ -511,7 +512,7 @@ return view.extend({
         summaryCard(
           _("Active profile"),
           profile,
-          _("%s capture").format(capture.toUpperCase()),
+          capture === "none" ? _("Explicit proxy only") : _("%s capture").format(capture.toUpperCase()),
           "resources/profile",
         ),
       ]),
@@ -554,8 +555,8 @@ return view.extend({
                   event.occurred_at_unix_ms
                     ? new Date(event.occurred_at_unix_ms).toLocaleString()
                     : "—"),
-                E("strong", event.summary || event.kind || "—"),
-                E("span", event.category || "runtime"),
+                E("strong", spike.eventSummary(event) || "—"),
+                E("span", spike.stateLabel(event.category || "runtime")),
               ]),
             ),
           ),
@@ -623,8 +624,8 @@ return view.extend({
     if (transitioning) {
       poll.add(
         L.bind(function () {
-          return spike.applyStatus(operation.operation_id || "").then((next) => {
-            if (next.result !== "running") location.reload();
+          return spike.applyStatus(operation.operation_id || "").catch(() => null).then((next) => {
+            if (next && next.result !== "running") location.reload();
           });
         }, this),
         1,
@@ -659,11 +660,12 @@ return view.extend({
     const summaryCall = this.refreshModel === false ? Promise.resolve(null)
       : spike.refreshSummary().catch(() => null);
     return Promise.all([
-      spike.status(),
+      spike.status().catch(() => false),
       summaryCall,
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
     ]).then(([running, summary, operation]) => {
       if (summary?.http_status === 404 || summary?.http_status === 405) this.refreshModel = false;
+      if (running !== true) return [false, null, operation];
       const plan = this.planLive(summary, now);
       return Promise.all([
         plan.metrics ? spike.metrics().catch(() => null) : undefined,
@@ -688,7 +690,13 @@ return view.extend({
       });
     }).then((data) => {
       const running = data[0] === true;
-      const summary = data[1];
+      if (!running) {
+        this.liveMetrics = null;
+        this.liveMetricsAt = 0;
+        this.liveOutbound = null;
+        this.liveSeen = null;
+      }
+      const summary = running ? data[1] : null;
       const metrics = this.liveMetrics;
       const outbound = this.liveOutbound;
       const operation = data[2];
@@ -705,7 +713,7 @@ return view.extend({
         location.reload();
         return;
       }
-      if (operation?.result === "running") {
+      if (!this.transitioning && operation?.result === "running") {
         location.reload();
         return;
       }
@@ -719,10 +727,12 @@ return view.extend({
       if (summaryService) summaryService.textContent = running ? _("Running") : _("Stopped");
       const rates = document.getElementById("spike-summary-rates");
       if (rates)
-        rates.textContent = "%s ↓ · %s ↑".format(
-          spike.formatRate(traffic?.download_bytes_per_second),
-          spike.formatRate(traffic?.upload_bytes_per_second),
-        );
+        rates.textContent = running
+          ? "%s ↓ · %s ↑".format(
+              spike.formatRate(traffic?.download_bytes_per_second),
+              spike.formatRate(traffic?.upload_bytes_per_second),
+            )
+          : "—";
       const connections = document.getElementById("spike-summary-connections");
       if (connections)
         connections.textContent = _("%s live connection(s)").format(liveCount ?? "—");
@@ -749,7 +759,7 @@ return view.extend({
         if (!result || result.ok === false || !result.operation_id) {
           ui.addNotification(
             null,
-            E("p", result?.error || _("Operation submission failed")),
+            E("p", spike.errorText(result, _("Operation submission failed")) || _("Operation submission failed")),
             "danger",
           );
           return;
@@ -828,9 +838,9 @@ return view.extend({
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     const current = document.getElementById("spike-current-outbound");
-    if (current) current.textContent = mode;
+    if (current) current.textContent = spike.stateLabel(mode);
     const summary = document.getElementById("spike-summary-outbound");
-    if (summary) summary.textContent = mode;
+    if (summary) summary.textContent = spike.stateLabel(mode);
     const globalPolicy = document.getElementById("spike-global-policy-wrap");
     if (globalPolicy) globalPolicy.hidden = mode !== "global";
   },

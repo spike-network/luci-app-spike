@@ -349,6 +349,9 @@ return view.extend({
       .then((result) => {
         out.replaceChildren(result?.ok === false && /^invalid route (context|host|port)/.test(result.error || "")
           ? E("p", _("Invalid route context. Check the input fields.")) : renderRoute(result));
+      })
+      .catch((err) => {
+        out.replaceChildren(E("p", { class: "alert-message warning", role: "alert" }, spike.messageText(err?.message)));
       });
   },
 
@@ -360,6 +363,8 @@ return view.extend({
     out.replaceChildren(E("p", _("Querying…")));
     return spike.dnsQuery(name, qtype, client).then((result) => {
       out.replaceChildren(renderDns(result));
+    }).catch((err) => {
+      out.replaceChildren(E("p", { class: "alert-message warning", role: "alert" }, spike.messageText(err?.message)));
     });
   },
 
@@ -380,13 +385,17 @@ return view.extend({
     const gateway = document.getElementById("diag-gateway").checked;
     const out = document.getElementById("diag-misc-out");
     out.replaceChildren(E("p", _("Running doctor…")));
-    return spike.doctor(gateway).then((result) => out.replaceChildren(renderDoctor(result)));
+    return spike.doctor(gateway).then((result) => out.replaceChildren(renderDoctor(result))).catch((err) => {
+      out.replaceChildren(E("p", { class: "alert-message warning", role: "alert" }, spike.messageText(err?.message)));
+    });
   },
 
   handlePreview: function () {
     const out = document.getElementById("diag-misc-out");
     out.replaceChildren(E("p", _("Previewing…")));
-    return spike.reloadPreview().then((result) => out.replaceChildren(renderReload(result)));
+    return spike.reloadPreview().then((result) => out.replaceChildren(renderReload(result))).catch((err) => {
+      out.replaceChildren(E("p", { class: "alert-message warning", role: "alert" }, spike.messageText(err?.message)));
+    });
   },
 
   handleProviders: function () {

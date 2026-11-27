@@ -101,4 +101,126 @@ for (const action of ["save", "create", "delete"]) {
   assert.equal(changed.page.editorDirty, true, `${action}: success cannot discard a newer draft`);
   assert.equal(changed.reloads(), 0);
 }
-console.log("Profile save/create/delete admission, operation identity and draft protection passed");
+
+async function subscriptionFixture() {
+  const notifications = [], waits = [], calls = [], subOptions = {};
+  let modal, reloads = 0;
+  let admission = { ok: true, operation_id: "123-456" };
+  let completion = { operation_id: "123-456", result: "succeeded" };
+  const makeNode = (tag, attrs, children) => ({
+    ...(typeof attrs === "object" && !Array.isArray(attrs)
+      ? { tag, attrs, children } : { tag, attrs: {}, children: attrs }),
+    querySelector: () => ({ addEventListener() {}, value: "" }),
+  });
+  const ui = {
+    addNotification: (_title, body, level) => notifications.push({ body, level }),
+    showModal: (_title, children) => { modal = children; },
+    hideModal() {},
+    createHandlerFn: (owner, fn) => () => fn.call(owner),
+  };
+  const submit = async (...args) => {
+    calls.push(args);
+    if (admission instanceof Error) throw admission;
+    return await admission;
+  };
+  const form = {
+    Map: class {
+      section(_type, name) {
+        return {
+          option: (_optType, optName) => {
+            const opt = { section: { section: "cfg01" }, value() {} };
+            if (name === "subscription") subOptions[optName] = opt;
+            return opt;
+          },
+        };
+      }
+      render() { return Promise.resolve(makeNode("div", {}, [])); }
+    },
+    NamedSection: "NamedSection",
+    GridSection: "GridSection",
+    ListValue: "ListValue",
+    Flag: "Flag",
+    Value: "Value",
+    Button: "Button",
+    DummyValue: "DummyValue",
+  };
+  const page = new Function("view", "form", "ui", "uci", "spike", "document", "window", "E", "_", source)(
+    { extend: (value) => value },
+    form,
+    ui,
+    { get: () => "mock.conf" },
+    {
+      ...presentation,
+      pageHeader: () => makeNode("div", {}, []),
+      signal: () => makeNode("div", {}, []),
+      decorate() {},
+      updateSubscription: submit,
+      subscriptionRollback: submit,
+      waitApply: async (id) => { waits.push(id); return await completion; },
+      errorText: (result, fallback) => result?.error || fallback,
+    },
+    { getElementById: () => null },
+    {
+      location: { reload: () => reloads++ },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    makeNode,
+    (text) => text,
+  );
+  await page.render([
+    null,
+    { profiles: [{ name: "mock.conf" }] },
+    { subscriptions: [{ id: "cfg01", name: "mock-sub", profile: "mock-sub.conf", rollback_available: true }] },
+  ]);
+  return {
+    waits, calls, notifications,
+    setAdmission(value) { admission = value; },
+    setCompletion(value) { completion = value; },
+    reloads: () => reloads,
+    run(action) {
+      if (action === "subscription-update")
+        return subOptions._update.onclick();
+      subOptions._rollback.onclick();
+      return modal[1].children[2].attrs.click();
+    },
+  };
+}
+
+for (const action of ["subscription-update", "subscription-rollback"]) {
+  for (const admission of [
+    { ok: false, busy: true, operation_id: "999-999", error: "another transition is active" },
+    { ok: true, busy: true, operation_id: "999-999" },
+    { ok: false, error: "not accepted" },
+    { ok: true },
+    null,
+    new Error("mock-rpc-failure"),
+  ]) {
+    const f = await subscriptionFixture();
+    f.setAdmission(admission);
+    await f.run(action);
+    assert.deepEqual(f.waits, [], `${action}: rejected/busy request must never wait for another operation`);
+    assert.equal(f.reloads(), 0);
+    assert.ok(f.notifications.some(({ level }) => level === "danger"));
+    assert.ok(!f.notifications.some(({ level }) => level === "info"));
+  }
+  for (const completion of [
+    { operation_id: "999-999", result: "succeeded" },
+    { operation_id: "123-456", result: "failed", message: "apply failed" },
+  ]) {
+    const f = await subscriptionFixture();
+    f.setCompletion(completion);
+    await f.run(action);
+    assert.deepEqual(f.waits, ["123-456"]);
+    assert.equal(f.reloads(), 0);
+    assert.ok(f.notifications.some(({ level }) => level === "danger"));
+    assert.ok(!f.notifications.some(({ body }) => body.children === "Subscription downloaded and applied."));
+  }
+  const ok = await subscriptionFixture();
+  await ok.run(action);
+  assert.deepEqual(ok.waits, ["123-456"]);
+  assert.equal(ok.reloads(), action === "subscription-rollback" ? 1 : 0);
+  if (action === "subscription-update")
+    assert.ok(ok.notifications.some(({ level, body }) => level === "info" && body.children === "Subscription downloaded and applied."));
+}
+console.log("Profile save/create/delete and subscription admission, operation identity and draft protection passed");

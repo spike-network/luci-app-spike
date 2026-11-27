@@ -110,4 +110,89 @@ assert.equal(page.refreshModel, false);
 assert.deepEqual(await tick(undefined), ["metrics", "outbound"]);
 assert.deepEqual(await tick(undefined), ["metrics", "outbound"]);
 
+// P1-6: transitioning pages must not reload every 5s when an operation is already running;
+// non-transitioning pages must reload when an operation starts running.
+{
+  let reloads = 0;
+  const makeTransitionPage = (transitioning) => {
+    const target = new Function("spike", "document", "location", "_", "humanDuration",
+      "return ({" + source.slice(start, end) + "});")(
+      {
+        ...spike,
+        applyStatus: async () => ({ phase: "applying", result: "running" }),
+      },
+      { getElementById: () => null },
+      { reload() { reloads++; } },
+      (text) => text,
+      (value) => (value == null ? "—" : String(value)),
+    );
+    target.transitioning = transitioning;
+    return target;
+  };
+  const alreadyTransitioning = makeTransitionPage(true);
+  await tick(structuredClone(fixture), alreadyTransitioning);
+  assert.equal(reloads, 0, "transitioning page must not reload during live stats poll");
+
+  const idlePage = makeTransitionPage(false);
+  await tick(structuredClone(fixture), idlePage);
+  assert.equal(reloads, 1, "idle page must reload when an operation starts running");
+}
+
+// P2-16: stopped service (or status RPC rejection) clears cached metrics, uptime, outbound and DOM.
+{
+  String.prototype.format ??= function (...values) {
+    let index = 0;
+    return this.replace(/%[sd]/g, () => String(values[index++]));
+  };
+  const elements = {
+    "spike-live-state": { textContent: "", classList: { toggle() {} } },
+    "spike-summary-service": { textContent: "" },
+    "spike-summary-rates": { textContent: "" },
+    "spike-summary-connections": { textContent: "" },
+    "spike-runtime-uptime": { textContent: "" },
+    "spike-summary-outbound": { textContent: "" },
+  };
+  let statusOutcome = () => Promise.resolve(true);
+  const stoppedPage = new Function("spike", "document", "location", "_", "humanDuration",
+    "return ({" + source.slice(start, end) + "});")(
+    {
+      ...spike,
+      status: () => statusOutcome(),
+      stateLabel: (value) => value == null ? "—" : value,
+    },
+    { getElementById: (id) => elements[id] || null },
+    { reload() { throw new Error("unexpected reload"); } },
+    (text) => text,
+    (value) => (value == null ? "—" : String(value)),
+  );
+  await tick(structuredClone(fixture), stoppedPage);
+  assert.deepEqual(stoppedPage.liveMetrics, goodMetrics);
+  assert.deepEqual(stoppedPage.liveOutbound, goodOutbound);
+  assert.ok(stoppedPage.liveMetricsAt > 0);
+  assert.notEqual(stoppedPage.liveSeen, null);
+
+  statusOutcome = () => Promise.resolve(false);
+  await tick(structuredClone(fixture), stoppedPage);
+  assert.equal(stoppedPage.liveMetrics, null);
+  assert.equal(stoppedPage.liveMetricsAt, 0);
+  assert.equal(stoppedPage.liveOutbound, null);
+  assert.equal(stoppedPage.liveSeen, null);
+  assert.equal(elements["spike-live-state"].textContent, "Stopped");
+  assert.equal(elements["spike-summary-service"].textContent, "Stopped");
+  assert.equal(elements["spike-summary-rates"].textContent, "—");
+  assert.equal(elements["spike-summary-connections"].textContent, "— live connection(s)");
+  assert.equal(elements["spike-runtime-uptime"].textContent, "—");
+  assert.equal(elements["spike-summary-outbound"].textContent, "—");
+
+  statusOutcome = () => Promise.resolve(true);
+  await tick(structuredClone(fixture), stoppedPage);
+  assert.deepEqual(stoppedPage.liveMetrics, goodMetrics);
+  statusOutcome = () => Promise.reject(new Error("mock-rpc-down"));
+  await tick(structuredClone(fixture), stoppedPage);
+  assert.equal(stoppedPage.liveMetrics, null);
+  assert.equal(stoppedPage.liveMetricsAt, 0);
+  assert.equal(stoppedPage.liveOutbound, null);
+  assert.equal(stoppedPage.liveSeen, null);
+}
+
 console.log("status live refresh: summary gating and older-core fallback passed");

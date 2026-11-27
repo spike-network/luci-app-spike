@@ -12,12 +12,14 @@ function notifyError(result, fallback) {
 	return err;
 }
 
-function waitProfileOperation(result, fallback) {
+function waitProfileOperation(result, fallback, onAccepted) {
 	if (result?.busy)
 		return Promise.reject(new Error(_('Another operation is running. This request was not submitted.')));
 	const id = result?.operation_id;
 	if (result?.ok !== true || typeof id !== 'string' || !/^[0-9-]+$/.test(id))
 		return Promise.reject(new Error(spike.errorText(result, fallback) || fallback));
+	if (onAccepted)
+		onAccepted(id);
 	return spike.waitApply(id).then((operation) => {
 		if (operation?.operation_id !== id)
 			throw new Error(_('The operation response does not match this request.'));
@@ -53,7 +55,7 @@ return view.extend({
 			o.value('example.conf', 'example.conf');
 
 		const sub = m.section(form.GridSection, 'subscription', _('Subscriptions'),
-			_('Download a remote Surge profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI.'));
+			_('Download a remote compatible profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI.'));
 		sub.anonymous = true;
 		sub.addremove = true;
 		sub.sortable = true;
@@ -70,19 +72,21 @@ return view.extend({
 		const update = sub.option(form.Button, '_update', _('Update now'));
 		update.inputstyle = 'action';
 		update.onclick = function () {
-			return spike.updateSubscription(this.section.section).then((result) => {
-				if ((!result || result.ok === false) && !result?.busy) {
-					notifyError(result, _('Unable to queue subscription update'));
-					return;
-				}
-				ui.addNotification(null, E('p', _('Subscription update is running…')), 'info');
-				return spike.waitApply(result.operation_id).then((operation) => {
+			return spike.updateSubscription(this.section.section)
+				.then((result) => waitProfileOperation(
+					result,
+					_('Unable to queue subscription update'),
+					() => ui.addNotification(null, E('p', _('Subscription update is running…')), 'info')
+				))
+				.then((operation) => {
 					if (operation?.result === 'succeeded')
 						ui.addNotification(null, E('p', _('Subscription downloaded and applied.')), 'info');
 					else
 						ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription update failed'))), 'danger');
+				})
+				.catch((error) => {
+					ui.addNotification(null, E('p', spike.messageText(error?.message)), 'danger');
 				});
-			});
 		};
 		const status = sub.option(form.DummyValue, '_status', _('Status'));
 		status.textvalue = function (sectionId) {
@@ -127,21 +131,20 @@ return view.extend({
 					' ',
 					E('button', {
 						'class': 'btn cbi-button-negative',
-						'click': function () {
+						'click': ui.createHandlerFn(this, function () {
 							ui.hideModal();
-							return spike.subscriptionRollback(section).then((result) => {
-								if ((!result || result.ok === false) && !result?.busy) {
-									notifyError(result, _('Unable to queue subscription rollback'));
-									return;
-								}
-								return spike.waitApply(result.operation_id).then((operation) => {
+							return spike.subscriptionRollback(section)
+								.then((result) => waitProfileOperation(result, _('Unable to queue subscription rollback')))
+								.then((operation) => {
 									if (operation?.result === 'succeeded')
 										window.location.reload();
 									else
 										ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription rollback failed'))), 'danger');
+								})
+								.catch((error) => {
+									ui.addNotification(null, E('p', spike.messageText(error?.message)), 'danger');
 								});
-							});
-						}
+						})
 					}, _('Roll back'))
 				])
 			]);
@@ -207,7 +210,7 @@ return view.extend({
 				spike.pageHeader(
 					_('Policy source'),
 					_('Profiles'),
-					_('Edit and validate Surge profiles, choose the active file, and manage remote subscriptions.'),
+					_('Edit and validate compatible profiles, choose the active file, and manage remote subscriptions.'),
 					[
 						spike.signal(active, _('Active Profile')),
 						spike.signal(profiles.length, _('Local files'))
@@ -420,10 +423,13 @@ return view.extend({
 		out.replaceChildren(E('p', _('Checking draft…')));
 		return spike.checkContent(textarea.value).then((result) => {
 			const ok = result?.ok === true;
+			const errorText = !ok || result?.error
+				? spike.errorText(result, _('Profile validation failed')) || _('Profile validation failed')
+				: '';
 			out.replaceChildren(
 				E('div', { 'class': 'alert-message ' + (ok ? 'success' : 'warning') }, [
 					E('strong', ok ? _('Draft is compatible') : _('Draft needs attention')),
-					result?.error ? E('p', result.error) : ''
+					errorText ? E('p', errorText) : ''
 				]),
 				E('details', {}, [
 					E('summary', _('Technical details')),

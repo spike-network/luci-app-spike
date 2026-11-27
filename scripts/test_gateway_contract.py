@@ -24,6 +24,7 @@ def main():
     assert 'this.map.save()' in view
     assert 'spike.gatewayPreflight()' in view
     assert 'it does not apply or bypass preflight' in view
+    assert 'spike.messageText(err?.message)' in view
 
 
 if __name__ == '__main__':

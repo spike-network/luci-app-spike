@@ -21,7 +21,7 @@ function decisionTrace(row) {
 	const chain = Array.isArray(trace.route?.policy_chain) ? trace.route.policy_chain.join(' → ') : (trace.rule_policy || '—');
 	const addresses = Array.isArray(trace.dns?.addresses) && trace.dns.addresses.length ? ' (%s)'.format(trace.dns.addresses.join(', ')) : '';
 	const underlying = Array.isArray(trace.route?.underlying_chain) && trace.route.underlying_chain.length ? ' · %s %s'.format(_('underlying'), trace.route.underlying_chain.join(' → ')) : '';
-	return '%s · DNS %s%s · %s%s'.format(trace.rule || _('unknown rule'), trace.dns?.mode || _('unknown'), addresses, chain, underlying);
+	return '%s · DNS %s%s · %s%s'.format(trace.rule || _('unknown rule'), trace.dns?.mode ? spike.stateLabel(trace.dns.mode) : _('unknown'), addresses, chain, underlying);
 }
 
 // Requests show their method; tunnels and raw flows show the application Core
@@ -418,7 +418,7 @@ return view.extend({
 				return applied;
 			if (cursor)
 				return feed('');
-			throw new Error('connections change feed returned an unusable response');
+			throw new Error(_('Unable to read connection updates.'));
 		});
 		const fetch = this.changesSupported === false ? () => legacy(this.connectionData?.recent_cursor || '')
 			: () => feed(this.connectionData?.changes_cursor || '');

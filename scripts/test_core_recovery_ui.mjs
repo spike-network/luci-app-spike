@@ -91,4 +91,60 @@ for (const recovery of [false, true]) {
     }
   }
 }
+{
+  const pollers = [];
+  let applyOutcome = () => Promise.reject(new Error("mock-rpc-down"));
+  const scenarios = [
+    { result: { ok: false, busy: true, operation_id: "other" }, level: "warning", reloads: 0 },
+    { result: { ok: true, busy: true, operation_id: "other" }, level: "warning", reloads: 0 },
+    { result: { ok: true }, level: "danger", reloads: 0 },
+    { result: { ok: true, operation_id: "" }, level: "danger", reloads: 0 },
+    { result: { ok: false, error: "mock-core-error" }, level: "danger", reloads: 0 },
+    { result: null, level: "danger", reloads: 0 },
+    { reject: true, level: "danger", reloads: 0 },
+    { result: { ok: true, operation_id: "100-2" }, level: null, reloads: 1 },
+  ];
+  for (const scenario of scenarios) {
+    let reloads = 0;
+    const notifications = [];
+    const page = new Function("view", "form", "uci", "poll", "ui", "spike", "document", "location", "E", "_", source)(
+      { extend: (value) => value },
+      { Map: class { section() { return { option: () => ({ value() {} }) }; } async render() { return E("settings", {}); } } },
+      {},
+      { add: (fn, interval) => pollers.push({ fn, interval }) },
+      { createHandlerFn: (owner, fn) => (...args) => fn.apply(owner, args), addNotification: (...args) => notifications.push(args) },
+      { ...presentation, pageHeader: () => "", signal: () => "", decorate() {}, applyStatus: () => applyOutcome() },
+      { createTextNode: (value) => ({ text: value }) },
+      { reload: () => reloads++ }, E, (text) => text,
+    );
+    await page.runOperation(scenario.reject ? Promise.reject(new Error("mock-disconnect")) : Promise.resolve(scenario.result));
+    assert.equal(reloads, scenario.reloads);
+    if (scenario.level) {
+      assert.equal(notifications.at(-1)[2], scenario.level);
+      assert.ok(notifications.at(-1)[1].children[0].text, "notification text must be non-empty");
+    }
+    if (scenario.result?.busy)
+      assert.match(notifications.at(-1)[1].children[0].text, /This request was not submitted/);
+  }
+
+  let pollReloads = 0;
+  pollers.length = 0;
+  const pollPage = new Function("view", "form", "uci", "poll", "ui", "spike", "document", "location", "E", "_", source)(
+    { extend: (value) => value },
+    { Map: class { section() { return { option: () => ({ value() {} }) }; } async render() { return E("settings", {}); } } },
+    {},
+    { add: (fn, interval) => pollers.push({ fn, interval }) },
+    { createHandlerFn: (owner, fn) => (...args) => fn.apply(owner, args), addNotification() {} },
+    { ...presentation, pageHeader: () => "", signal: () => "", decorate() {}, applyStatus: () => applyOutcome() },
+    { createTextNode: (value) => ({ text: value }) },
+    { reload: () => pollReloads++ }, E, (text) => text,
+  );
+  await pollPage.render([{}, { api_compatible: true, supported: true }, { phase: "downloading", result: "running", operation_id: "99" }]);
+  assert.equal(pollers.length, 1);
+  await pollers[0].fn();
+  assert.equal(pollReloads, 0, "caught applyStatus error must not reload");
+  applyOutcome = () => Promise.resolve({ result: "succeeded" });
+  await pollers[0].fn();
+  assert.equal(pollReloads, 1);
+}
 console.log("Core recovery RPC status, page controls and confirmation passed; rpcd/browser gates are separate");

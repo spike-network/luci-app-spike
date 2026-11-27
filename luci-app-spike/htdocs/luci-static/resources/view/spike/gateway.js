@@ -258,6 +258,8 @@ return view.extend({
 		result.replaceChildren(E('p', _('Running preflight…')));
 		return this.map.save().then(() => spike.gatewayPreflight()).then((report) => {
 			result.replaceChildren(renderPreflight(report));
+		}).catch((err) => {
+			result.replaceChildren(E('p', { 'class': 'alert-message warning', 'role': 'alert' }, spike.messageText(err?.message)));
 		});
 	},
 

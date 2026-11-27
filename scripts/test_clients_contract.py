@@ -31,6 +31,9 @@ def main():
     assert "'data-title': _('Device')" in view
     rendered_body = view.split("const body = E('div', { 'class': 'cbi-map' }", 1)[1]
     assert rendered_body.index("spike.pageHeader") < rendered_body.index("policyNode")
+    assert "_('Observed', 'spike')" in view
+    assert "_('Manual override', 'spike')" in view
+    assert "sourceLabel(row.source)" in view
 
 
 if __name__ == '__main__':

@@ -5,6 +5,14 @@
 'require uci';
 'require tools.spike as spike';
 
+function sourceLabel(source) {
+	if (source === 'observed')
+		return _('Observed', 'spike');
+	if (source === 'override')
+		return _('Manual override', 'spike');
+	return source || '—';
+}
+
 function aggregate(devices, connections) {
 	const rows = new Map();
 	(devices || []).forEach((device) => rows.set(device.mac_address.toLowerCase(), {
@@ -94,7 +102,7 @@ return view.extend({
 		rows.forEach((row, index) => table.appendChild(E('tr', { 'class': 'tr cbi-rowstyle-%d'.format((index % 2) + 1) }, [
 			E('td', { 'class': 'td', 'data-title': _('Device') }, row.name || _('Unnamed device')),
 			E('td', { 'class': 'td', 'data-title': _('MAC / IP') }, [ row.mac, E('small', row.ips.size ? Array.from(row.ips).join(', ') : '—') ]),
-			E('td', { 'class': 'td', 'data-title': _('Source', 'spike') }, row.source || '—'),
+			E('td', { 'class': 'td', 'data-title': _('Source', 'spike') }, sourceLabel(row.source)),
 			E('td', { 'class': 'td', 'data-title': _('Connections') }, [
 				E('a', {
 					'href': L.url('admin/services/spike/traffic/connections') + '?client=' + encodeURIComponent(row.mac)
