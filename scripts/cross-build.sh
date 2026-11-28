@@ -40,7 +40,9 @@ fi
 
 WRAP_DIR="$(mktemp -d)"
 cleanup() { rm -rf "$WRAP_DIR"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 cat > "$WRAP_DIR/zig" <<'EOF'
 #!/usr/bin/env python3
