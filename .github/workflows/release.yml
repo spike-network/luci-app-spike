@@ -140,17 +140,20 @@ jobs:
           if [[ "$TAG" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
+          title="LuCI $TAG"
+          draft_title="$title [draft $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB]"
           cleanup_release() {
             local draft
-            if draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')" && [[ "$draft" == true ]]; then
+            if draft="$(gh release view "$TAG" --json isDraft,name --jq 'select(.isDraft) | .name')" && [[ "$draft" == "$draft_title" ]]; then
               gh release delete "$TAG" --yes >/dev/null || echo "Could not remove draft $TAG" >&2
             fi
           }
-          gh release create "$TAG" --draft --verify-tag --generate-notes --title "LuCI $TAG" "${flags[@]}"
+          # GitHub may save our draft even if the create response never reaches the runner.
           trap cleanup_release EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
+          gh release create "$TAG" --draft --verify-tag --generate-notes --title "$draft_title" "${flags[@]}"
           gh release upload "$TAG" "luci-app-spike-$TAG-all.tar.gz" RELEASE-MANIFEST.json SHA256SUMS
           verify_ref
-          gh release edit "$TAG" --draft=false "${flags[@]}"
+          gh release edit "$TAG" --draft=false --title "$title" "${flags[@]}"
           trap - EXIT INT TERM

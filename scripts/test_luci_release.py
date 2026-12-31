@@ -24,12 +24,35 @@ class ReleaseTest(unittest.TestCase):
         # Exercise the actual publish step without invoking any GitHub command.
         stubs = """
         sha256sum() { return 0; }
+        release_title() {
+            while [[ $# -gt 1 ]]; do
+                if [[ "$1" == --title ]]; then echo "$2"; return; fi
+                shift
+            done
+            return 1
+        }
         gh() {
             case "$1 $2" in
-            'release view') if [[ "$*" == *isDraft* ]]; then echo true; else test "$MOCK" = exists; fi ;;
-            'release create') echo created ;;
+            'release view')
+                if [[ "$4" == --json ]]; then
+                    [[ "$5" == isDraft,name && "$7" == 'select(.isDraft) | .name' ]] || return 1
+                    if [[ -f draft ]]; then cat draft; fi
+                else test "$MOCK" = exists; fi ;;
+            'release create')
+                if [[ "$MOCK" == concurrent ]]; then
+                    echo "LuCI $TAG [draft 42-1-publish]" > draft
+                    return 1
+                fi
+                release_title "$@" > draft
+                test "$(cat draft)" = "LuCI $TAG [draft 42-2-publish]"
+                echo created
+                test "$MOCK" != lost_create ;;
             'release upload') echo uploaded; test "$MOCK" != upload ;;
-            'release edit') echo published ;;
+            'release edit')
+                test "$(release_title "$@")" = "LuCI $TAG"
+                rm draft
+                echo published
+                test "$MOCK" != lost_edit ;;
             'release delete') echo removed >> events ;;
             'api repos/mock-repo/git/refs') return 1 ;;
             'api repos/mock-repo/git/ref/tags/'*)
@@ -42,12 +65,15 @@ class ReleaseTest(unittest.TestCase):
         """
         for case, events in {
             "retry": ["created", "uploaded", "published"], "collision": [], "exists": [],
+            "concurrent": [], "lost_create": ["created", "removed"],
+            "lost_edit": ["created", "uploaded", "published"],
             "upload": ["created", "uploaded", "removed"], "moved": ["created", "uploaded", "removed"],
         }.items():
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 run = subprocess.run(["bash", "-eo", "pipefail", "-c", stubs + publish],
                                      cwd=tmp, text=True, capture_output=True,
                                      env=dict(self.env, MOCK=case, GH_REPO="mock-repo", MODE="dev",
+                                              GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", GITHUB_JOB="publish",
                                               TAG="v0.1.0-20261231195930-" + self.sha[:8],
                                               TAG_OBJECT=self.sha, COMMIT=self.sha))
                 self.assertEqual(run.returncode == 0, case == "retry", run.stderr)
