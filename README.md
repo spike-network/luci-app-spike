@@ -137,7 +137,7 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 | TPROXY | `--tproxy-port --tproxy-mode managed --tproxy-dns-redirect-port 5353` | Spike 管 nft/route，并在 owner table 内劫持标准 DNS 到专用 listener |
 | LAN 网关 | `--gateway-interface br-lan` | 接纳 LAN 转发源；可另开 IP forwarding |
 
-预检按启动配置检查网关接口和客户端网段。TUN 接纳 LAN 客户端时必须启用自动路由，托管 TPROXY 的监听端口必须避开 DNS 重定向使用的 5353。预检失败时保留当前运行实例。
+网关页预检通过 rpcd 读取当前 LuCI 会话暂存的设置和有序客户端策略。预检在私有副本上检查网关接口和客户端网段，不会提交 UCI。TUN 接纳 LAN 客户端时必须启用自动路由，托管 TPROXY 的监听端口必须避开 DNS 重定向使用的 5353。预检失败时保留当前运行实例。
 
 Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_fw`，放行 LAN ↔ `spike0` 并 redirect DNS。TPROXY managed 的转发流量 capture 由 Spike 自己的 owner-scoped table 负责，`inet spike_fw` 仅补充发往路由器本机 53 端口的 DNS redirect，LuCI 不重复创建 TPROXY 捕获规则。
 

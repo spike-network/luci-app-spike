@@ -21,11 +21,11 @@ chmod 0600 "$TMP/context/control.sock.client.json"
 cat >"$TMP/bin/uci" <<'EOF'
 #!/bin/sh
 case "$*" in
-*spike.main.gateway_enabled) echo 1 ;;
-*spike.main.capture) echo none ;;
-*spike.main.listen) echo 127.0.0.1 ;;
-*spike.main.mixed_port) echo 6789 ;;
-*spike.main.compat_strict) echo 0 ;;
+*.main.gateway_enabled) echo 1 ;;
+*.main.capture) echo none ;;
+*.main.listen) echo 127.0.0.1 ;;
+*.main.mixed_port) echo 6789 ;;
+*.main.compat_strict) echo 0 ;;
 *) exit 1 ;;
 esac
 EOF

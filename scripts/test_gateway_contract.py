@@ -9,7 +9,9 @@ def main():
     rpcd = (ROOT / 'luci-app-spike/root/usr/share/rpcd/ucode/luci.spike').read_text()
     view = (ROOT / 'luci-app-spike/htdocs/luci-static/resources/view/spike/gateway.js').read_text()
     assert 'gateway_preflight:' in rpcd
-    assert "run(SPIKE_APPLY + ' preflight')" in rpcd
+    assert "args.ubus_rpc_session = session" in rpcd
+    assert "bus.defer('uci', 'get', args" in rpcd
+    assert "run('SPIKE_CONFIG=' + quote(path) + ' ' + SPIKE_APPLY + ' preflight')" in rpcd
     assert 'capture_recover:' in rpcd
     assert "submit_apply('capture-recover')" in rpcd
     assert 'renderPreflight' in view

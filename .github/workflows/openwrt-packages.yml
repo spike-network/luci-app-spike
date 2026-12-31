@@ -423,7 +423,7 @@ jobs:
               echo "LuCI package is not architecture-independent" >&2
               exit 1
             fi
-            for dependency in diffutils libc luci-base spike ucode-mod-socket; do
+            for dependency in diffutils libc luci-base spike ucode-mod-socket ucode-mod-ubus; do
               if ! grep -Fqx "    - $dependency" <<< "$luci_metadata"; then
                 echo "LuCI package is missing runtime dependency: $dependency" >&2
                 exit 1

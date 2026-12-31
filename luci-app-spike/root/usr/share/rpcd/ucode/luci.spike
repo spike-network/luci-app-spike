@@ -808,6 +808,62 @@ function runtime_preview() {
 	}
 }
 
+// rpcd isolates pending changes by session. Ask its UCI service for a
+// single ordered snapshot instead of guessing the session's save directory.
+function preflight_package(sections) {
+	if (type(sections) != 'object' || sections.main?.['.type'] != 'spike')
+		return null;
+	let lines = [];
+	const ordered = sort(keys(sections), (a, b) => sections[a]['.index'] - sections[b]['.index']);
+	for (let name in ordered) {
+		const section = sections[name];
+		if (name == 'main')
+			push(lines, "config spike 'main'");
+		else if (section['.type'] == 'client_policy')
+			push(lines, 'config client_policy');
+		else
+			continue;
+		for (let key in keys(section)) {
+			if (substr(key, 0, 1) == '.')
+				continue;
+			if (!match(key, /^[A-Za-z0-9_]+$/))
+				return null;
+			const list = type(section[key]) == 'array';
+			for (let item in (list ? section[key] : [ section[key] ])) {
+				if (type(item) != 'string' || match(item, /[\r\n]/))
+					return null;
+				push(lines, (list ? 'list ' : 'option ') + key + ' ' + quote(item));
+			}
+		}
+	}
+	return join('\n', lines) + '\n';
+}
+
+function gateway_preflight(sections) {
+	const failure = { ok: false, failed_step: 'render' };
+	const input = preflight_package(sections);
+	if (!input)
+		return failure;
+	const tmp = run('mktemp /tmp/spike-preflight.XXXXXX');
+	const path = trim(tmp.stdout);
+	if (tmp.code != 0 || !match(path, /^\/tmp\/spike-preflight\.[A-Za-z0-9]+$/))
+		return failure;
+	let report = failure;
+	try {
+		if (writefile(path, input) == length(input)) {
+			const result = run('SPIKE_CONFIG=' + quote(path) + ' ' + SPIKE_APPLY + ' preflight');
+			report = parse_json_output(result.stdout, result.code);
+			if (result.code != 0)
+				report.exit_code = result.code;
+		}
+	}
+	catch (e) {
+		report = failure;
+	}
+	unlink(path);
+	return report;
+}
+
 function configuration_diff() {
 	const temporary = run('mktemp -d /tmp/spike-applied.XXXXXX');
 	const applied_dir = trim(temporary.stdout);
@@ -1127,12 +1183,15 @@ const methods = {
 	},
 
 	gateway_preflight: {
-		call: function () {
-			const result = run(SPIKE_APPLY + ' preflight');
-			const parsed = parse_json_output(result.stdout, result.code);
-			if (result.code != 0)
-				parsed.exit_code = result.code;
-			return parsed;
+		call: function (request) {
+			const session = req_args(request).ubus_rpc_session;
+			const args = { config: 'spike' };
+			if (session)
+				args.ubus_rpc_session = session;
+			const bus = require('ubus').connect();
+			return bus.defer('uci', 'get', args, function (code, response) {
+				request.reply(gateway_preflight(code == 0 ? response?.values : null), 0);
+			});
 		}
 	},
 

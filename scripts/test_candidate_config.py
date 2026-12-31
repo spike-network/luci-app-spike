@@ -98,6 +98,45 @@ esac
                         SPIKE_API=str(bindir / "api"), SPIKE_PROC=str(self.root / "proc"),
                         SPIKE_BINARY=str(self.root / "mock-engine"))
 
+    @unittest.skipUnless(shutil.which("ucode"), "requires ucode")
+    def test_rpc_preflight_freezes_session_options_without_committing(self):
+        self.native_apply_tools("""
+cp "$SPIKE_CANDIDATE_UCI" "$TEST_ROOT/frozen"
+test "$(uci -q get spike.main.capture)" = tun
+""")
+        rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
+        helpers = rpc[rpc.index("function nonempty("):rpc.index("function parse_json_output(")]
+        functions = rpc[rpc.index("function preflight_package("):rpc.index("function configuration_diff()")]
+        program = """
+import { popen, writefile, unlink } from 'fs';
+const SPIKE_APPLY = getenv('SPIKE_APPLY_TEST_BIN');
+function parse_json_output(stdout, code) { return json(stdout); }
+""" + helpers + functions + """
+print(sprintf('%J', gateway_preflight({
+    later: { '.index': 2, '.type': 'client_policy', policy: "mock-group" },
+    main: { '.index': 0, '.type': 'spike', capture: 'tproxy', tproxy_port: '7432',
+            gateway_enabled: '1', gateway_interface: 'mock-lan',
+            gateway_client_cidr: ['192.0.2.0/25', '192.0.2.128/25'] },
+    first: { '.index': 1, '.type': 'client_policy', policy: "mock-user's group" },
+    other: { '.index': 3, '.type': 'subscription', name: 'mock-unused' }
+})));
+"""
+        output = subprocess.run(["ucode", "-e", program], env=self.env, check=True,
+                                text=True, capture_output=True, timeout=15)
+        self.assertTrue(json.loads(output.stdout)["ok"], output.stdout)
+        self.assertEqual((self.root / "desired/spike").read_text(), self.original)
+        frozen = (self.root / "frozen").read_text()
+        self.assertNotIn("mock-unused", frozen)
+        self.assertLess(frozen.index("mock-user"), frozen.index("mock-group"))
+        reloaded = subprocess.check_output([UCI, "-q", "get", str(self.root / "frozen") +
+                                            ".@client_policy[0].policy"], text=True)
+        self.assertEqual(reloaded.strip(), "mock-user's group")
+        trace = (self.root / "preflights").read_text()
+        self.assertIn("tproxy-plan", trace)
+        self.assertIn("--port 7432", trace)
+        for cidr in ("192.0.2.0/25", "192.0.2.128/25"):
+            self.assertIn("--gateway-client-cidr " + cidr, trace)
+
     def test_worker_uses_frozen_native_uci_for_preflight_and_snapshot(self):
         original = (
             "config spike 'main'\n option enabled '1'\n option capture 'tproxy'\n"
