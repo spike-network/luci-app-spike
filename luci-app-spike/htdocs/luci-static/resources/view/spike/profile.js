@@ -71,8 +71,8 @@ return view.extend({
 		hour.default = '4';
 		const update = sub.option(form.Button, '_update', _('Update now'));
 		update.inputstyle = 'action';
-		update.onclick = function () {
-			return spike.updateSubscription(this.section.section)
+		update.onclick = function (ev, sectionId) {
+			return spike.updateSubscription(sectionId)
 				.then((result) => waitProfileOperation(
 					result,
 					_('Unable to queue subscription update'),
@@ -104,8 +104,8 @@ return view.extend({
 		};
 		const inspect = sub.option(form.Button, '_inspect', _('Changes', 'spike'));
 		inspect.inputstyle = 'neutral';
-		inspect.onclick = function () {
-			return spike.subscriptionDiff(this.section.section).then((result) => {
+		inspect.onclick = function (ev, sectionId) {
+			return spike.subscriptionDiff(sectionId).then((result) => {
 				if (notifyError(result, _('Unable to compare subscription versions')))
 					return;
 				ui.showModal(_('Subscription changes'), [
@@ -119,9 +119,8 @@ return view.extend({
 		};
 		const rollback = sub.option(form.Button, '_rollback', _('Roll back'));
 		rollback.inputstyle = 'negative';
-		rollback.onclick = function () {
-			const section = this.section.section;
-			const item = subscriptionStatus.get(section);
+		rollback.onclick = function (ev, sectionId) {
+			const item = subscriptionStatus.get(sectionId);
 			if (!item?.rollback_available)
 				return ui.addNotification(null, E('p', _('No previous subscription version is available.')), 'warning');
 			return ui.showModal(_('Roll back subscription'), [
@@ -133,7 +132,7 @@ return view.extend({
 						'class': 'btn cbi-button-negative',
 						'click': ui.createHandlerFn(this, function () {
 							ui.hideModal();
-							return spike.subscriptionRollback(section)
+							return spike.subscriptionRollback(sectionId)
 								.then((result) => waitProfileOperation(result, _('Unable to queue subscription rollback')))
 								.then((operation) => {
 									if (operation?.result === 'succeeded')

@@ -128,7 +128,7 @@ async function subscriptionFixture() {
       section(_type, name) {
         return {
           option: (_optType, optName) => {
-            const opt = { section: { section: "cfg01" }, value() {} };
+            const opt = { section: {}, value() {} };
             if (name === "subscription") subOptions[optName] = opt;
             return opt;
           },
@@ -154,6 +154,7 @@ async function subscriptionFixture() {
       pageHeader: () => makeNode("div", {}, []),
       signal: () => makeNode("div", {}, []),
       decorate() {},
+      subscriptionDiff: submit,
       updateSubscription: submit,
       subscriptionRollback: submit,
       waitApply: async (id) => { waits.push(id); return await completion; },
@@ -168,23 +169,38 @@ async function subscriptionFixture() {
     makeNode,
     (text) => text,
   );
+  const rows = ["cfg01", "cfg02"];
   await page.render([
     null,
     { profiles: [{ name: "mock.conf" }] },
-    { subscriptions: [{ id: "cfg01", name: "mock-sub", profile: "mock-sub.conf", rollback_available: true }] },
+    { subscriptions: rows.map(id => ({ id, name: id, profile: id + ".conf", rollback_available: true })) },
   ]);
   return {
     waits, calls, notifications,
     setAdmission(value) { admission = value; },
     setCompletion(value) { completion = value; },
     reloads: () => reloads,
-    run(action) {
+    sort() { rows.reverse(); },
+    run(action, index = 0) {
+      const event = { type: "click" };
       if (action === "subscription-update")
-        return subOptions._update.onclick();
-      subOptions._rollback.onclick();
+        return subOptions._update.onclick(event, rows[index]);
+      if (action === "subscription-diff")
+        return subOptions._inspect.onclick(event, rows[index]);
+      subOptions._rollback.onclick(event, rows[index]);
+      assert.ok(modal[0].children.includes(rows[index] + ".conf"));
+      rows.reverse(); // Sorting while the dialog is open must not change the target.
       return modal[1].children[2].attrs.click();
     },
   };
+}
+
+for (const action of ["subscription-update", "subscription-diff", "subscription-rollback"]) {
+  const f = await subscriptionFixture();
+  f.sort();
+  await f.run(action);
+  await f.run(action, action === "subscription-rollback" ? 0 : 1);
+  assert.deepEqual(f.calls, [["cfg02"], ["cfg01"]], action + " must use the clicked section ID");
 }
 
 for (const action of ["subscription-update", "subscription-rollback"]) {
