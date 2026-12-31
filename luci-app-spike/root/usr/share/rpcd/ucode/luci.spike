@@ -735,6 +735,29 @@ function submit_apply(action, argument) {
 	return parsed;
 }
 
+function submit_release(product, step, request) {
+	const version = req_args(request).version;
+	if (type(version) != 'string' || length(version) > 96 ||
+		!match(version, /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$/))
+		return { ok: false, error: product == 'core' ? 'invalid Core version' : 'invalid LuCI version' };
+	const uci = cursor();
+	uci.load('spike');
+	const channel = uci.get('spike', 'main', product + '_release_channel') || 'stable';
+	uci.unload('spike');
+	if (!match(channel, /^(stable|beta|dev|manual)$/))
+		return { ok: false, error: product == 'core' ? 'invalid Core release channel' : 'invalid LuCI release channel' };
+	if (channel == 'stable' && match(version, /[-+]/))
+		return { ok: false, error: product == 'core' ? 'stable channel requires a stable Core version' : 'stable channel requires a stable LuCI version' };
+	if (channel == 'beta' && match(version, /\+/))
+		return { ok: false, error: 'beta channel does not accept build metadata' };
+	const dev = match(version, /^[0-9]+\.[0-9]+\.[0-9]+-[0-9]{12}([0-9]{2})?-[0-9a-f]{8}$/);
+	if (channel == 'beta' && dev)
+		return { ok: false, error: 'beta channel does not accept development builds' };
+	if (channel == 'dev' && !dev)
+		return { ok: false, error: 'dev channel requires a timestamped development version' };
+	return submit_apply(product + '-' + step, step == 'install' ? 'prepared:' + version : version);
+}
+
 function submit_profile(action, request) {
 	const name = safe_profile_name(req_args(request).name);
 	if (!name)
@@ -938,6 +961,8 @@ function configuration_diff_snapshot(applied_dir) {
 		{ key: 'compat_strict' },
 		{ key: 'apply_ready_timeout' },
 		{ key: 'core_release_channel' },
+		{ key: 'luci_release_channel' },
+		{ key: 'update_auto_check' },
 		{ key: 'core_download_source' },
 		{ key: 'core_github_token', sensitive: true }
 	];
@@ -1238,8 +1263,9 @@ const methods = {
 			const machine = run('uname -m');
 			const uci = cursor();
 			uci.load('spike');
-			const source = uci.get('spike', 'main', 'core_download_source') || 'direct';
+			const source = uci.get('spike', 'main', 'core_download_source') || 'auto';
 			const channel = uci.get('spike', 'main', 'core_release_channel') || 'stable';
+			const auto_check = uci.get('spike', 'main', 'update_auto_check') == '1';
 			const token_configured = (uci.get('spike', 'main', 'core_github_token') || '') != '';
 			uci.unload('spike');
 			const api = call_api('GET', '/spike/api');
@@ -1252,6 +1278,7 @@ const methods = {
 				supported: match(trim(machine.stdout), /^(x86_64|aarch64|arm64)$/) != null,
 				download_source: source,
 				release_channel: channel,
+				auto_check,
 				token_configured,
 				control_api: api,
 				control_transport: control_transport(),
@@ -1267,20 +1294,50 @@ const methods = {
 	core_install: {
 		args: { version: '' },
 		call: function (request) {
-			const version = sprintf('%s', req_args(request).version || '');
-			if (!match(version, /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$/))
-				return { ok: false, error: 'invalid Core version' };
-			const uci = cursor();
-			uci.load('spike');
-			const channel = uci.get('spike', 'main', 'core_release_channel') || 'stable';
-			uci.unload('spike');
-			if (!match(channel, /^(stable|beta|manual)$/))
-				return { ok: false, error: 'invalid Core release channel' };
-			if (channel == 'stable' && match(version, /[-+]/))
-				return { ok: false, error: 'stable channel requires a stable Core version' };
-			if (channel == 'beta' && match(version, /\+/))
-				return { ok: false, error: 'beta channel does not accept build metadata' };
-			return submit_apply('core-install', version);
+			return submit_release('core', 'install', request);
+		}
+	},
+
+	update_status: {
+		call: function () {
+			const result = run(SPIKE_APPLY + ' update-status');
+			const status = parse_json_output(result.stdout, result.code);
+			if (result.code != 0 || status.ok !== true || type(status.core) != 'object' || type(status.luci) != 'object')
+				return { ok: false, error: 'update status unavailable' };
+			return { ok: true, core: status.core, luci: status.luci };
+		}
+	},
+
+	check_updates: {
+		call: function () {
+			return submit_apply('check-updates');
+		}
+	},
+
+	core_prepare: {
+		args: { version: '' },
+		call: function (request) {
+			return submit_release('core', 'prepare', request);
+		}
+	},
+
+	luci_prepare: {
+		args: { version: '' },
+		call: function (request) {
+			return submit_release('luci', 'prepare', request);
+		}
+	},
+
+	luci_install: {
+		args: { version: '' },
+		call: function (request) {
+			return submit_release('luci', 'install', request);
+		}
+	},
+
+	luci_rollback: {
+		call: function () {
+			return submit_apply('luci-rollback');
 		}
 	},
 

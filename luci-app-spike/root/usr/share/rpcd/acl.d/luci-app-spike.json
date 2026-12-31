@@ -22,7 +22,9 @@
 				"service": [ "list" ],
 				"luci.spike": [
 					"start_now", "stop_now", "apply_submit", "apply_reserve", "apply_confirm",
-					"gateway_preflight", "capture_recover", "core_install", "core_rollback",
+					"gateway_preflight", "capture_recover",
+					"update_status", "check_updates", "core_prepare", "core_install", "core_rollback",
+					"luci_prepare", "luci_install", "luci_rollback",
 					"group_select", "group_auto", "policy_avoid", "group_test", "group_test_cancel",
 					"device_set", "device_clear", "connection_kill", "outbound_set",
 					"provider_refresh", "provider_refresh_start", "module_install",

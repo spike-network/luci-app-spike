@@ -50,6 +50,21 @@ function flatten(node) {
   if (!node || typeof node !== "object") return [];
   return [node, ...flatten(node.children)];
 }
+const defaults = {
+  core_download_source: "auto", update_auto_check: "0",
+  core_release_channel: "stable", luci_release_channel: "stable"
+};
+const uciStub = { load: async () => ({}), changes: async () => ({}), get: () => "" };
+function mockForm(values = defaults) {
+  return { Map: class {
+    section() {
+      return { option: (_, key) => ({ value() {}, formvalue: () => values[key] }) };
+    }
+    async render() { return E("settings", {}); }
+  } };
+}
+const core = { api_compatible: true, supported: true, release_channel: "stable", download_source: "auto" };
+const updates = { ok: true, core: { channel: "stable" }, luci: { channel: "stable" } };
 for (const recovery of [false, true]) {
   for (const running of [false, true]) {
     let modal, submitted = 0, reloaded = 0;
@@ -62,24 +77,21 @@ for (const recovery of [false, true]) {
     };
     const page = new Function("view", "form", "uci", "poll", "ui", "spike", "document", "location", "E", "_", source)(
       { extend: (value) => value },
-      { Map: class {
-        section() { return { option: () => ({ value() {} }) }; }
-        async render() { return E("settings", {}); }
-      } }, {}, { add() {} }, ui,
+      mockForm(), uciStub, { add() {} }, ui,
       { ...presentation, pageHeader: () => "", signal: () => "", decorate() {},
         coreRollback: async () => { submitted++; return { ok: true, operation_id: "100-1" }; } },
       { createTextNode: (value) => ({ text: value }) },
       { reload: () => reloaded++ }, E, (text) => text,
     );
-    const tree = await page.render([{}, { recovery_pending: recovery, rollback_available: recovery,
-      api_compatible: true, supported: true }, { phase: "working", result: running ? "running" : "failed" }]);
+    const tree = await page.render([{}, { ...core, recovery_pending: recovery, rollback_available: recovery },
+      { phase: "working", result: running ? "running" : "failed" }, updates]);
     const elements = flatten(tree);
-    const install = elements.find((node) => node.tag === "button" && node.children === "Download and install");
+    const install = elements.find((node) => node.tag === "button" && node.children === "Download and check");
     const restore = elements.find((node) => node.tag === "button" && node.children === (recovery ? "Recover Core" : "Roll back Core"));
     assert.equal(install.attrs.disabled, running || recovery ? "" : null);
     assert.equal(restore.attrs.disabled, running || !recovery ? "" : null);
     if (recovery && !running) {
-      await page.handleInstall();
+      await page.handleInstall("core");
       assert.equal(notifications.length, 1, "pending recovery blocks install even outside a button click");
       restore.attrs.click();
       assert.equal(modal.title, "Recover Spike Core");
@@ -139,12 +151,134 @@ for (const recovery of [false, true]) {
     { createTextNode: (value) => ({ text: value }) },
     { reload: () => pollReloads++ }, E, (text) => text,
   );
-  await pollPage.render([{}, { api_compatible: true, supported: true }, { phase: "downloading", result: "running", operation_id: "99" }]);
+  const active = await pollPage.render([{}, { api_compatible: true, supported: true }, { phase: "downloading", result: "running", operation_id: "99" }]);
   assert.equal(pollers.length, 1);
   await pollers[0].fn();
   assert.equal(pollReloads, 0, "caught applyStatus error must not reload");
-  applyOutcome = () => Promise.resolve({ result: "succeeded" });
+  applyOutcome = () => Promise.resolve({ result: "succeeded", operation_id: "100" });
+  await pollers[0].fn();
+  assert.equal(pollReloads, 0, "ignore status from an unrelated operation");
+  applyOutcome = () => Promise.resolve({ result: "running", operation_id: "99", phase: "validating_luci" });
+  await pollers[0].fn();
+  assert.ok(flatten(active).some(node => node.nodeValue === "Validating the LuCI update"));
+  applyOutcome = () => Promise.resolve({ result: "succeeded", operation_id: "99" });
   await pollers[0].fn();
   assert.equal(pollReloads, 1);
 }
 console.log("Core recovery RPC status, page controls and confirmation passed; rpcd/browser gates are separate");
+
+async function updateView(options = {}) {
+  const calls = [], notifications = [], inputs = {};
+  const values = { ...defaults, ...options.values };
+  const info = { ...core, auto_check: values.update_auto_check === "1", release_channel: values.core_release_channel };
+  const data = options.updates === null ? null : {
+    ok: true,
+    core: { channel: info.release_channel, ...options.updates?.core },
+    luci: { channel: values.luci_release_channel, ...options.updates?.luci },
+  };
+  const stub = method => async (...args) => {
+    calls.push([method, ...args]);
+    return { ok: true, operation_id: "101-1" };
+  };
+  const spike = {
+    ...presentation, pageHeader: () => "", signal: () => "", decorate() {},
+    coreStatus: async () => info, updateStatus: async () => data,
+    applyStatus: async () => options.operation || { phase: "idle", result: "idle" },
+  };
+  for (const method of ["checkUpdates", "corePrepare", "luciPrepare", "coreInstall", "luciInstall", "luciRollback"])
+    spike[method] = stub(method);
+  let modal = null;
+  const ui = {
+    createHandlerFn: (owner, fn) => (...args) => fn.apply(owner, args),
+    showModal: (title, children) => { modal = { title, children }; },
+    hideModal() { modal = null; },
+    addNotification: (_title, message) => notifications.push(message),
+  };
+  const page = new Function("view", "form", "uci", "poll", "ui", "spike", "document", "location", "E", "_", "window", source)(
+    { extend: value => value }, mockForm(values),
+    { ...uciStub, changes: async () => options.pending || {} }, { add() {} }, ui, spike,
+    { createTextNode: value => ({ text: value }), getElementById: id => inputs[id] },
+    { reload() {} }, E, text => text, { sessionStorage: options.storage },
+  );
+  const nodes = flatten(await page.render(await page.load()));
+  for (const { tag, attrs } of nodes)
+    if (tag === "input") inputs[attrs.id] = attrs;
+  function findButton(label, index = 0, source = nodes) {
+    return source.filter(n => n.tag === "button" &&
+      (n.children === label || n.children[0]?.text === label))[index]?.attrs;
+  }
+  return { calls, nodes, notifications, values, inputs, page, button: findButton,
+    modalButton: label => findButton(label, 0, flatten(modal)) };
+}
+
+const dev = "0.1.0-20261231195930-3dc506c7";
+const release = {
+  installed: "0.1.0", latest: "0.1.1", checked_at: 1798718370, published_at: "2026-12-31T11:59:30Z",
+  notes: "<b>mock-text</b>", available: true,
+};
+{
+  const view = await updateView({
+    values: { luci_release_channel: "dev" },
+    updates: { core: release, luci: { ...release, latest: dev } },
+  });
+  assert.deepEqual(view.calls, [], "page open does not check or download by default");
+  assert.equal(view.inputs["spike-core-version"].value, release.latest);
+  assert.equal(view.inputs["spike-luci-version"].value, dev);
+  assert.ok(view.nodes.find(node => node.tag === "pre" && node.children[0].text === release.notes));
+  assert.ok(view.nodes.find(node => node.text === new Date(release.published_at).toLocaleString()));
+  await view.button("Check for updates").click();
+  await view.button("Download and check").click();
+  await view.button("Download and check", 1).click();
+  assert.deepEqual(view.calls, [["checkUpdates"], ["corePrepare", release.latest], ["luciPrepare", dev]]);
+  assert.equal(view.button("Install " + dev), undefined);
+  view.inputs["spike-core-version"].value = dev;
+  await view.button("Download and check").click();
+  assert.equal(view.calls.length, 3, "stable channel rejects dev builds");
+  view.values.luci_release_channel = "manual";
+  await view.button("Check for updates").click();
+  await view.button("Download and check", 1).click();
+  assert.equal(view.calls.length, 3, "edited settings block updates until applied");
+  assert.equal(view.notifications.length, 3);
+}
+{
+  const prepared = { core: { prepared: "0.1.1" }, luci: { prepared: "0.1.2", rollback_available: true } };
+  const view = await updateView({ updates: prepared });
+  await view.button("Install 0.1.1").click();
+  view.modalButton("Cancel").click();
+  await view.button("Install 0.1.2").click();
+  assert.deepEqual(view.calls, [], "installation requires explicit confirmation");
+  await view.modalButton("Install").click();
+  view.inputs["spike-core-version"].value = "0.1.3";
+  await view.button("Install 0.1.1").click();
+  await view.modalButton("Install").click();
+  await view.button("Roll back LuCI").click();
+  assert.equal(view.calls.length, 2);
+  await view.modalButton("Roll back LuCI").click();
+  assert.deepEqual(view.calls, [["luciInstall", "0.1.2"], ["coreInstall", "0.1.1"], ["luciRollback"]]);
+  const dirty = await updateView({ updates: prepared, pending: { spike: [["set"]] } });
+  await dirty.button("Install 0.1.1").click();
+  await dirty.modalButton("Install").click();
+  assert.equal(dirty.calls.length, 0, "pending UCI changes block installation");
+}
+{
+  const old = await updateView({ updates: null });
+  assert.equal(old.button("Check for updates").disabled, "");
+  assert.equal(old.button("Download and check").disabled, "");
+  const recovering = await updateView({ updates: { luci: { recovery_pending: true } } });
+  assert.equal(recovering.button("Check for updates").disabled, "");
+  assert.equal(recovering.button("Download and check").disabled, "");
+  assert.equal(recovering.button("Recover LuCI").disabled, null);
+  await recovering.button("Recover LuCI").click();
+  await recovering.modalButton("Recover LuCI").click();
+  assert.deepEqual(recovering.calls, [["luciRollback"]]);
+}
+{
+  let checked;
+  const auto = { values: { update_auto_check: "1", luci_release_channel: "manual" },
+    storage: { getItem: () => checked, setItem: (_key, value) => { checked = value; } } };
+  assert.deepEqual((await updateView({ ...auto, operation: { result: "running" } })).calls, []);
+  assert.deepEqual((await updateView({ ...auto, updates: { core: { checked_at: Date.now() / 1000 } } })).calls, []);
+  assert.deepEqual((await updateView(auto)).calls, [["checkUpdates"]]);
+  assert.deepEqual((await updateView(auto)).calls, [], "missing timestamp after reload does not loop");
+}
+console.log("Dual release checks, preflight, confirmation, recovery, timing and settings guards passed");

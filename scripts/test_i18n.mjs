@@ -85,6 +85,11 @@ function functions(page, names) {
 
 assert.equal(helper.stateLabel('running'), '运行中');
 assert.equal(helper.stateLabel('waiting_ready'), '正在等待就绪');
+assert.equal(helper.stateLabel('core-prepare'), '下载并预检核心');
+assert.equal(helper.stateLabel('checking_updates'), '正在检查更新');
+assert.equal(helper.stateLabel('luci-install'), '安装 LuCI');
+assert.equal(helper.messageText('The prepared update is missing or invalid'), '请重新下载并预检此版本后再安装。');
+assert.equal(helper.messageText('LuCI installation failed; previous files restored'), 'LuCI 安装失败，已还原原有文件。');
 assert.equal(helper.stateLabel('plain'), '普通 DNS');
 assert.equal(helper.stateLabel('info'), translations['spike\x01Info']);
 assert.equal(helper.stateLabel('ok'), '成功');

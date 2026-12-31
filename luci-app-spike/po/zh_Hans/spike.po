@@ -179,9 +179,6 @@ msgstr "全部严重性"
 msgid "All statuses"
 msgstr "全部状态"
 
-msgid "An interrupted Core transition must be recovered before another installation."
-msgstr "Core 变更曾中断，必须先完成恢复才能再次安装。"
-
 msgctxt "spike"
 msgid "Another operation is in progress. Wait for it to finish."
 msgstr "另一项操作正在进行，请等待其完成。"
@@ -192,9 +189,6 @@ msgstr "其他操作正在进行，本次请求尚未提交。"
 #, javascript-format
 msgid "Another subscription already uses %s."
 msgstr "其他订阅已使用 %s。"
-
-msgid "Any exact semantic version"
-msgstr "任意精确语义版本"
 
 msgid "Applied"
 msgstr "已应用"
@@ -232,6 +226,9 @@ msgctxt "spike"
 msgid "Authentication failed"
 msgstr "认证失败"
 
+msgid "Automatic mode tries the running mixed proxy first, then connects directly if the transfer fails. Verification failures stop the update."
+msgstr "自动模式优先通过运行中的混合代理下载，传输失败后尝试直连。校验失败时停止更新。"
+
 msgid "Availability"
 msgstr "可用性"
 
@@ -261,9 +258,6 @@ msgstr "批量测试状态不可用。"
 
 msgid "Before"
 msgstr "之前"
-
-msgid "Binary lifecycle"
-msgstr "二进制生命周期"
 
 msgid "Bind address for the explicit mixed, HTTP, and SOCKS listeners."
 msgstr "显式 Mixed、HTTP 和 SOCKS 监听器的绑定地址。"
@@ -358,8 +352,21 @@ msgstr "变更已提交，但收尾步骤失败。请查看操作历史。"
 msgid "Check"
 msgstr "检查"
 
+msgid "Check at most once a day when opening this page. Updates are never installed automatically."
+msgstr "打开此页面时，每天最多检查一次。不会自动安装更新。"
+
 msgid "Check draft"
 msgstr "校验草稿"
+
+msgid "Check for Core and LuCI releases. Download and validate each update before confirming installation."
+msgstr "检查核心和 LuCI 的新版本。下载并预检通过后，需确认才能安装。"
+
+msgctxt "spike"
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "Check on page open"
+msgstr "打开页面时检查"
 
 msgid "Check service health, change the active policy, and reach common tasks without searching through settings."
 msgstr "无需在设置中查找，即可检查服务健康、切换活动策略并进入常用任务。"
@@ -381,6 +388,10 @@ msgid "Checking draft…"
 msgstr "正在校验草稿…"
 
 msgctxt "spike"
+msgid "Checking for updates"
+msgstr "正在检查更新"
+
+msgctxt "spike"
 msgid "Checking host prerequisites"
 msgstr "正在检查主机前提条件"
 
@@ -389,9 +400,6 @@ msgstr "请选择全局策略后继续。"
 
 msgid "Choose a known-safe starting point. The wizard stages existing UCI fields only; it does not apply or bypass preflight."
 msgstr "选择已知安全的初始方案。向导仅暂存现有 UCI 字段，不会应用配置或跳过预检。"
-
-msgid "Choose which releases are allowed and how verified archives are downloaded."
-msgstr "选择允许安装的版本范围以及已验证归档的下载方式。"
 
 msgid "Chosen per connection"
 msgstr "逐连接选择"
@@ -533,23 +541,19 @@ msgstr "控制中心"
 msgid "Controls runtime tracing after Apply restarts Spike. Lifecycle logs are kept separately."
 msgstr "控制应用设置并重启 Spike 后的运行日志级别。生命周期日志单独保存。"
 
-msgid "Controls which exact semantic versions may be installed. It does not update Core automatically."
-msgstr "控制允许安装的精确语义版本，不会自动更新 Core。"
+msgctxt "spike"
+msgid "Core download or verification failed."
+msgstr "核心下载或校验失败。"
 
-msgid "Core"
-msgstr "核心"
-
-msgid "Core download path"
-msgstr "核心下载路径"
+msgctxt "spike"
+msgid "Core preflight failed. Spike was not changed."
+msgstr "核心预检失败，Spike 未发生变化。"
 
 msgid "Core recovery"
 msgstr "Core 恢复"
 
 msgid "Core release channel"
 msgstr "核心发布渠道"
-
-msgid "Core update settings"
-msgstr "Core 更新设置"
 
 msgid "Core-owned tests and refreshes continue after their source page closes."
 msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续。"
@@ -681,6 +685,9 @@ msgstr "详情"
 msgid "Details"
 msgstr "详情"
 
+msgid "Development builds"
+msgstr "开发版"
+
 msgid "Device"
 msgstr "设备"
 
@@ -708,9 +715,6 @@ msgstr "直连"
 
 msgid "Direct GitHub"
 msgstr "直连 GitHub"
-
-msgid "Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives."
-msgstr "直连使用 GitHub；经由 Spike 使用当前 Mixed 代理；ghfast 仅加速公开归档。"
 
 msgid "Direction"
 msgstr "方向"
@@ -761,8 +765,20 @@ msgstr "下载"
 msgid "Download a remote compatible profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
 msgstr "下载远程兼容格式的 Profile 到 /etc/spike/profiles。请使用 HTTPS URL，URL 中的凭据将保存在 UCI 中。"
 
-msgid "Download and install"
-msgstr "下载并安装"
+msgid "Download and check"
+msgstr "下载并预检"
+
+msgctxt "spike"
+msgid "Download and check Core"
+msgstr "下载并预检核心"
+
+msgctxt "spike"
+msgid "Download and check LuCI"
+msgstr "下载并预检 LuCI"
+
+msgctxt "spike"
+msgid "Download and check this version again before installing."
+msgstr "请重新下载并预检此版本后再安装。"
 
 msgid "Download path"
 msgstr "下载路径"
@@ -792,6 +808,10 @@ msgstr "正在下载发行清单"
 msgctxt "spike"
 msgid "Downloading release metadata"
 msgstr "正在下载发行元数据"
+
+msgctxt "spike"
+msgid "Downloading the LuCI release archive"
+msgstr "正在下载 LuCI 发布包"
 
 msgid "Draft check failed"
 msgstr "草稿校验失败"
@@ -856,14 +876,14 @@ msgstr "确保 IP 转发"
 msgid "Enter a canonical semantic version."
 msgstr "请输入规范的语义版本。"
 
+msgid "Enter a timestamped development version."
+msgstr "请输入带时间戳的开发版版本号。"
+
 msgid "Enter a valid file name."
 msgstr "请输入有效的文件名。"
 
 msgid "Enter an absolute HTTP or HTTPS probe URL."
 msgstr "请输入完整的 HTTP 或 HTTPS 探测 URL。"
-
-msgid "Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary."
-msgstr "输入所配置发布渠道允许的精确版本。事务会验证发布清单，并保留一个用于回滚的二进制文件。"
 
 msgid "Error"
 msgstr "错误"
@@ -905,6 +925,9 @@ msgstr "此连接没有事件时间线"
 
 msgid "Events"
 msgstr "事件"
+
+msgid "Exact version"
+msgstr "指定版本"
 
 msgid "Exclude keyword"
 msgstr "排除关键字"
@@ -1186,9 +1209,6 @@ msgctxt "spike"
 msgid "Info"
 msgstr "信息"
 
-msgid "Inspect API compatibility, configure verified downloads, and replace or restore the Core binary."
-msgstr "检查 API 兼容性、配置验证下载，并替换或恢复 Core 二进制。"
-
 msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks continue in Spike when this page closes."
 msgstr "查看 policy-path、RULE-SET 和 DOMAIN-SET 状态。关闭此页面后，刷新任务仍会在 Spike 中继续。"
 
@@ -1196,8 +1216,20 @@ msgid "Install"
 msgstr "安装"
 
 msgctxt "spike"
+msgid "Install"
+msgstr "安装"
+
+#, javascript-format
+msgid "Install %s"
+msgstr "安装 %s"
+
+msgctxt "spike"
 msgid "Install Core"
 msgstr "安装 Core"
+
+msgctxt "spike"
+msgid "Install LuCI"
+msgstr "安装 LuCI"
 
 msgid "Install TUN policy routes"
 msgstr "安装 TUN 策略路由"
@@ -1205,14 +1237,22 @@ msgstr "安装 TUN 策略路由"
 msgid "Install module"
 msgstr "安装模块"
 
-msgid "Install release"
-msgstr "安装发布版本"
+#, javascript-format
+msgid "Install the checked version %s?"
+msgstr "确认安装已通过预检的版本 %s？"
 
 msgid "Install, enable, disable, or uninstall Core-managed modules. Runtime reload remains transactional."
 msgstr "安装、启用、停用或卸载 Core 管理的模块。运行时重载保持事务性。"
 
 msgid "Installed"
 msgstr "已安装"
+
+msgid "Installed version unknown."
+msgstr "无法确定已安装的版本。"
+
+msgctxt "spike"
+msgid "Installing LuCI files"
+msgstr "正在安装 LuCI 文件"
 
 msgctxt "spike"
 msgid "Interface"
@@ -1223,8 +1263,20 @@ msgid "Interrupted"
 msgstr "已中断"
 
 msgctxt "spike"
+msgid "Invalid Core release channel"
+msgstr "核心发布渠道无效"
+
+msgctxt "spike"
 msgid "Invalid Core version"
 msgstr "Core 版本无效"
+
+msgctxt "spike"
+msgid "Invalid LuCI release channel"
+msgstr "LuCI 发布渠道无效"
+
+msgctxt "spike"
+msgid "Invalid LuCI version"
+msgstr "LuCI 版本无效"
 
 msgctxt "spike"
 msgid "Invalid Profile name"
@@ -1304,6 +1356,9 @@ msgstr "局域网接口"
 msgid "Last applied"
 msgstr "上次应用"
 
+msgid "Last checked"
+msgstr "上次检查"
+
 msgid "Last operation"
 msgstr "最近操作"
 
@@ -1322,6 +1377,9 @@ msgstr "延迟测速胜者"
 
 msgid "Latest operation"
 msgstr "最近操作"
+
+msgid "Latest release"
+msgstr "最新版本"
 
 msgid "Latest smart choice"
 msgstr "最近智能选择"
@@ -1435,6 +1493,32 @@ msgstr "LuCI API 兼容性"
 msgid "LuCI could not confirm the changes. Checking operation %s."
 msgstr "LuCI 无法确认变更，正在查询操作 %s 的状态。"
 
+msgctxt "spike"
+msgid "LuCI download or verification failed."
+msgstr "LuCI 下载或校验失败。"
+
+msgctxt "spike"
+msgid "LuCI installation failed. The previous files were restored."
+msgstr "LuCI 安装失败，已还原原有文件。"
+
+msgctxt "spike"
+msgid "LuCI installed successfully"
+msgstr "LuCI 安装成功"
+
+msgid "LuCI interface"
+msgstr "LuCI 界面"
+
+msgctxt "spike"
+msgid "LuCI preflight failed."
+msgstr "LuCI 预检失败。"
+
+msgid "LuCI release channel"
+msgstr "LuCI 发布渠道"
+
+msgctxt "spike"
+msgid "LuCI rolled back successfully"
+msgstr "LuCI 已成功回退"
+
 msgid "LuCI uses the private Unix socket. Enable TCP only for local API clients."
 msgstr "LuCI 使用专用 Unix 套接字。仅在本机 API 客户端需要时启用 TCP。"
 
@@ -1455,6 +1539,9 @@ msgstr "由 Spike 管理"
 
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
 msgstr "托管透明接管，同时向局域网客户端返回真实 DNS 地址。"
+
+msgid "Manual (exact version)"
+msgstr "手动（指定版本）"
 
 msgctxt "spike"
 msgid "Manual override"
@@ -1584,6 +1671,10 @@ msgstr "没有匹配筛选条件的控制 API 日志。"
 msgid "No LAN client metadata is available yet."
 msgstr "暂无局域网客户端元数据。"
 
+msgctxt "spike"
+msgid "No LuCI rollback is available."
+msgstr "没有可用于回退的 LuCI 版本。"
+
 msgid "No action required"
 msgstr "无需操作"
 
@@ -1620,6 +1711,9 @@ msgstr "没有已安装模块。"
 msgid "No matching policy groups."
 msgstr "没有匹配的策略组。"
 
+msgid "No newer version found."
+msgstr "未发现更新的版本。"
+
 msgid "No operation history."
 msgstr "没有操作历史。"
 
@@ -1637,6 +1731,9 @@ msgstr "没有最近的吞吐测试"
 
 msgid "No recoverable background tasks."
 msgstr "没有可恢复的后台任务。"
+
+msgid "No release on this channel."
+msgstr "此渠道暂无发布版本。"
 
 msgid "No result"
 msgstr "没有结果"
@@ -1660,6 +1757,10 @@ msgstr "无"
 msgctxt "spike"
 msgid "None"
 msgstr "无"
+
+msgctxt "spike"
+msgid "Not checked"
+msgstr "尚未检查"
 
 msgid "Not configured"
 msgstr "未配置"
@@ -1768,14 +1869,17 @@ msgstr "操作失败"
 msgid "Operation in progress"
 msgstr "操作进行中"
 
+msgid "Operation status is unavailable. Reload this page before continuing."
+msgstr "无法获取操作状态，请刷新页面后再继续。"
+
 msgid "Operation submission failed"
 msgstr "操作提交失败"
 
 msgid "Operations"
 msgstr "操作"
 
-msgid "Optional token for a private release repository. It is never returned by the API or written to operation logs."
-msgstr "私有发布仓库可选 Token。API 不会返回该值，操作日志也不会记录。"
+msgid "Optional token for private releases. The public mirror does not support tokens."
+msgstr "私有发布包可选用令牌。公共镜像不支持令牌。"
 
 msgid "Ordered key=value entries applied only to the runtime copy. Profile source files remain unchanged."
 msgstr "仅应用于运行副本的有序 key=value 条目，Profile 源文件保持不变。"
@@ -2088,6 +2192,9 @@ msgctxt "spike"
 msgid "Proxy {proxy} is invalid"
 msgstr "代理 {proxy} 无效"
 
+msgid "Published"
+msgstr "发布时间"
+
 msgid "Query"
 msgstr "查询"
 
@@ -2129,6 +2236,9 @@ msgstr "就绪"
 msgctxt "spike"
 msgid "Ready"
 msgstr "就绪"
+
+msgid "Ready to install"
+msgstr "待安装版本"
 
 msgctxt "spike"
 msgid "Real address"
@@ -2172,6 +2282,9 @@ msgstr "恢复"
 msgid "Recover Core"
 msgstr "恢复 Core"
 
+msgid "Recover LuCI"
+msgstr "恢复 LuCI"
+
 msgid "Recover Profile"
 msgstr "恢复 Profile"
 
@@ -2198,6 +2311,13 @@ msgstr "恢复配置"
 
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr "使用保留的恢复状态处理已中断的 Core 变更？"
+
+msgctxt "spike"
+msgid "Recover the interrupted LuCI update before continuing."
+msgstr "请先恢复中断的 LuCI 更新，再继续操作。"
+
+msgid "Recover the interrupted LuCI update?"
+msgstr "恢复中断的 LuCI 更新？"
 
 msgctxt "spike"
 msgid "Recovering"
@@ -2251,6 +2371,9 @@ msgstr "活动 Profile 未通过 Core 校验时拒绝启动。"
 
 msgid "Release channel"
 msgstr "发布渠道"
+
+msgid "Release notes"
+msgstr "更新说明"
 
 msgctxt "spike"
 msgid "Reload"
@@ -2352,6 +2475,9 @@ msgctxt "spike"
 msgid "Restarting"
 msgstr "正在重启"
 
+msgid "Restore the previous LuCI interface?"
+msgstr "还原到上一版 LuCI 界面？"
+
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr "恢复保留的 Profile 和之前的运行状态？现有连接可能中断。已经提交的变更不会被撤销。"
 
@@ -2425,6 +2551,10 @@ msgstr "回滚核心"
 msgctxt "spike"
 msgid "Roll back Core"
 msgstr "回滚核心"
+
+msgctxt "spike"
+msgid "Roll back LuCI"
+msgstr "回退 LuCI"
 
 msgid "Roll back Spike Core"
 msgstr "回退 Spike Core"
@@ -2575,8 +2705,8 @@ msgctxt "spike"
 msgid "Save Profile"
 msgstr "保存配置文件"
 
-msgid "Save and apply the Core update settings before installing."
-msgstr "安装前请先保存并应用 Core 更新设置。"
+msgid "Save and apply any changes before checking for or installing updates."
+msgstr "检查或安装更新前，请先保存并应用更改。"
 
 msgid "Save as new file"
 msgstr "另存为新文件"
@@ -2740,12 +2870,15 @@ msgstr "Spike 已停止。"
 msgid "Spike will restart if the rollback passes validation."
 msgstr "回退版本通过校验后 Spike 将重新启动。"
 
+msgid "Spike will restart if validation succeeds and the service is running."
+msgstr "校验通过后，若 Spike 正在运行则会重启。"
+
 msgctxt "spike"
 msgid "Stable"
 msgstr "稳定版"
 
-msgid "Stable and pre-release"
-msgstr "稳定版和预发布版"
+msgid "Stable and beta releases"
+msgstr "稳定版和测试版"
 
 msgid "Stable releases"
 msgstr "稳定版"
@@ -2988,6 +3121,9 @@ msgstr "已应用当前启用的配置。"
 msgid "The beta channel does not accept build metadata."
 msgstr "测试版渠道不接受构建元数据。"
 
+msgid "The beta channel does not accept development builds."
+msgstr "测试渠道不接受开发版。"
+
 msgctxt "spike"
 msgid "The configuration contains {count} invalid declaration(s) or reference(s)"
 msgstr "配置包含 {count} 处无效的声明或引用"
@@ -3115,11 +3251,17 @@ msgstr "此操作仅解除对未确认结果的观察，不会取消或回滚模
 msgid "This option is managed by a dedicated field."
 msgstr "此选项由专用字段管理。"
 
+msgid "This replaces the LuCI interface only. Reload the page after rpcd restarts."
+msgstr "仅替换 LuCI 界面。请在 rpcd 重启后刷新页面。"
+
 msgid "This setting is parsed but has no runtime effect."
 msgstr "此设置可被解析，但运行时不会生效。"
 
 msgid "This step was not reached."
 msgstr "尚未执行到此步骤。"
+
+msgid "Through Spike, then direct"
+msgstr "优先通过 Spike，失败时直连"
 
 msgid "Through running Spike"
 msgstr "通过运行中的 Spike"
@@ -3304,11 +3446,36 @@ msgstr "更新"
 msgid "Update all"
 msgstr "全部更新"
 
+msgctxt "spike"
+msgid "Update available"
+msgstr "有可用更新"
+
+msgctxt "spike"
+msgid "Update check completed"
+msgstr "更新检查完成"
+
+msgctxt "spike"
+msgid "Update check failed. Check the network and GitHub access."
+msgstr "更新检查失败，请检查网络和 GitHub 访问权限。"
+
+msgctxt "spike"
+msgid "Update downloaded and checked"
+msgstr "已下载更新并通过预检"
+
 msgid "Update failed"
 msgstr "更新失败"
 
 msgid "Update now"
 msgstr "立即更新"
+
+msgid "Update settings"
+msgstr "更新设置"
+
+msgid "Update status"
+msgstr "更新状态"
+
+msgid "Update status is unavailable. Make sure the OpenWrt spike package includes an up-to-date spike-apply."
+msgstr "无法获取更新状态。请检查 OpenWrt 的 spike 软件包是否包含新版 spike-apply。"
 
 msgctxt "spike"
 msgid "Update subscription"
@@ -3316,6 +3483,9 @@ msgstr "更新订阅"
 
 msgid "Updated"
 msgstr "已更新"
+
+msgid "Updates"
+msgstr "更新"
 
 msgid "Updating"
 msgstr "更新中"
@@ -3352,6 +3522,10 @@ msgstr "正在校验"
 msgctxt "spike"
 msgid "Validating Core"
 msgstr "正在校验 Core"
+
+msgctxt "spike"
+msgid "Validating the LuCI update"
+msgstr "正在预检 LuCI 更新"
 
 msgid "Value"
 msgstr "值"

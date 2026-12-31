@@ -104,7 +104,7 @@
 		}
 	},
 	"admin/services/spike/settings/core": {
-		"title": "Core",
+		"title": "Updates",
 		"order": 30,
 		"action": {
 			"type": "view",

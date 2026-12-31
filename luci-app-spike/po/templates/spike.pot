@@ -172,9 +172,6 @@ msgstr ""
 msgid "All statuses"
 msgstr ""
 
-msgid "An interrupted Core transition must be recovered before another installation."
-msgstr ""
-
 msgctxt "spike"
 msgid "Another operation is in progress. Wait for it to finish."
 msgstr ""
@@ -184,9 +181,6 @@ msgstr ""
 
 #, javascript-format
 msgid "Another subscription already uses %s."
-msgstr ""
-
-msgid "Any exact semantic version"
 msgstr ""
 
 msgid "Applied"
@@ -225,6 +219,9 @@ msgctxt "spike"
 msgid "Authentication failed"
 msgstr ""
 
+msgid "Automatic mode tries the running mixed proxy first, then connects directly if the transfer fails. Verification failures stop the update."
+msgstr ""
+
 msgid "Availability"
 msgstr ""
 
@@ -253,9 +250,6 @@ msgid "Batch status is unavailable."
 msgstr ""
 
 msgid "Before"
-msgstr ""
-
-msgid "Binary lifecycle"
 msgstr ""
 
 msgid "Bind address for the explicit mixed, HTTP, and SOCKS listeners."
@@ -351,7 +345,20 @@ msgstr ""
 msgid "Check"
 msgstr ""
 
+msgid "Check at most once a day when opening this page. Updates are never installed automatically."
+msgstr ""
+
 msgid "Check draft"
+msgstr ""
+
+msgid "Check for Core and LuCI releases. Download and validate each update before confirming installation."
+msgstr ""
+
+msgctxt "spike"
+msgid "Check for updates"
+msgstr ""
+
+msgid "Check on page open"
 msgstr ""
 
 msgid "Check service health, change the active policy, and reach common tasks without searching through settings."
@@ -374,6 +381,10 @@ msgid "Checking draft…"
 msgstr ""
 
 msgctxt "spike"
+msgid "Checking for updates"
+msgstr ""
+
+msgctxt "spike"
 msgid "Checking host prerequisites"
 msgstr ""
 
@@ -381,9 +392,6 @@ msgid "Choose a global policy to continue."
 msgstr ""
 
 msgid "Choose a known-safe starting point. The wizard stages existing UCI fields only; it does not apply or bypass preflight."
-msgstr ""
-
-msgid "Choose which releases are allowed and how verified archives are downloaded."
 msgstr ""
 
 msgid "Chosen per connection"
@@ -526,22 +534,18 @@ msgstr ""
 msgid "Controls runtime tracing after Apply restarts Spike. Lifecycle logs are kept separately."
 msgstr ""
 
-msgid "Controls which exact semantic versions may be installed. It does not update Core automatically."
+msgctxt "spike"
+msgid "Core download or verification failed."
 msgstr ""
 
-msgid "Core"
-msgstr ""
-
-msgid "Core download path"
+msgctxt "spike"
+msgid "Core preflight failed. Spike was not changed."
 msgstr ""
 
 msgid "Core recovery"
 msgstr ""
 
 msgid "Core release channel"
-msgstr ""
-
-msgid "Core update settings"
 msgstr ""
 
 msgid "Core-owned tests and refreshes continue after their source page closes."
@@ -674,6 +678,9 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+msgid "Development builds"
+msgstr ""
+
 msgid "Device"
 msgstr ""
 
@@ -700,9 +707,6 @@ msgid "Direct"
 msgstr ""
 
 msgid "Direct GitHub"
-msgstr ""
-
-msgid "Direct uses GitHub. Through Spike uses the running mixed proxy. ghfast only accelerates public archives."
 msgstr ""
 
 msgid "Direction"
@@ -754,7 +758,19 @@ msgstr ""
 msgid "Download a remote compatible profile into /etc/spike/profiles. Use HTTPS URLs. Credentials in URLs are stored in UCI."
 msgstr ""
 
-msgid "Download and install"
+msgid "Download and check"
+msgstr ""
+
+msgctxt "spike"
+msgid "Download and check Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Download and check LuCI"
+msgstr ""
+
+msgctxt "spike"
+msgid "Download and check this version again before installing."
 msgstr ""
 
 msgid "Download path"
@@ -784,6 +800,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Downloading release metadata"
+msgstr ""
+
+msgctxt "spike"
+msgid "Downloading the LuCI release archive"
 msgstr ""
 
 msgid "Draft check failed"
@@ -849,13 +869,13 @@ msgstr ""
 msgid "Enter a canonical semantic version."
 msgstr ""
 
+msgid "Enter a timestamped development version."
+msgstr ""
+
 msgid "Enter a valid file name."
 msgstr ""
 
 msgid "Enter an absolute HTTP or HTTPS probe URL."
-msgstr ""
-
-msgid "Enter an exact version allowed by the configured release channel. The transaction verifies the release manifest and keeps one rollback binary."
 msgstr ""
 
 msgid "Error"
@@ -897,6 +917,9 @@ msgid "Event timeline unavailable"
 msgstr ""
 
 msgid "Events"
+msgstr ""
+
+msgid "Exact version"
 msgstr ""
 
 msgid "Exclude keyword"
@@ -1179,9 +1202,6 @@ msgctxt "spike"
 msgid "Info"
 msgstr ""
 
-msgid "Inspect API compatibility, configure verified downloads, and replace or restore the Core binary."
-msgstr ""
-
 msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks continue in Spike when this page closes."
 msgstr ""
 
@@ -1189,7 +1209,19 @@ msgid "Install"
 msgstr ""
 
 msgctxt "spike"
+msgid "Install"
+msgstr ""
+
+#, javascript-format
+msgid "Install %s"
+msgstr ""
+
+msgctxt "spike"
 msgid "Install Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Install LuCI"
 msgstr ""
 
 msgid "Install TUN policy routes"
@@ -1198,13 +1230,21 @@ msgstr ""
 msgid "Install module"
 msgstr ""
 
-msgid "Install release"
+#, javascript-format
+msgid "Install the checked version %s?"
 msgstr ""
 
 msgid "Install, enable, disable, or uninstall Core-managed modules. Runtime reload remains transactional."
 msgstr ""
 
 msgid "Installed"
+msgstr ""
+
+msgid "Installed version unknown."
+msgstr ""
+
+msgctxt "spike"
+msgid "Installing LuCI files"
 msgstr ""
 
 msgctxt "spike"
@@ -1216,7 +1256,19 @@ msgid "Interrupted"
 msgstr ""
 
 msgctxt "spike"
+msgid "Invalid Core release channel"
+msgstr ""
+
+msgctxt "spike"
 msgid "Invalid Core version"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid LuCI release channel"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid LuCI version"
 msgstr ""
 
 msgctxt "spike"
@@ -1297,6 +1349,9 @@ msgstr ""
 msgid "Last applied"
 msgstr ""
 
+msgid "Last checked"
+msgstr ""
+
 msgid "Last operation"
 msgstr ""
 
@@ -1314,6 +1369,9 @@ msgid "Latency test winner"
 msgstr ""
 
 msgid "Latest operation"
+msgstr ""
+
+msgid "Latest release"
 msgstr ""
 
 msgid "Latest smart choice"
@@ -1428,6 +1486,32 @@ msgstr ""
 msgid "LuCI could not confirm the changes. Checking operation %s."
 msgstr ""
 
+msgctxt "spike"
+msgid "LuCI download or verification failed."
+msgstr ""
+
+msgctxt "spike"
+msgid "LuCI installation failed. The previous files were restored."
+msgstr ""
+
+msgctxt "spike"
+msgid "LuCI installed successfully"
+msgstr ""
+
+msgid "LuCI interface"
+msgstr ""
+
+msgctxt "spike"
+msgid "LuCI preflight failed."
+msgstr ""
+
+msgid "LuCI release channel"
+msgstr ""
+
+msgctxt "spike"
+msgid "LuCI rolled back successfully"
+msgstr ""
+
 msgid "LuCI uses the private Unix socket. Enable TCP only for local API clients."
 msgstr ""
 
@@ -1447,6 +1531,9 @@ msgid "Managed by Spike"
 msgstr ""
 
 msgid "Managed transparent capture while LAN clients receive real DNS addresses."
+msgstr ""
+
+msgid "Manual (exact version)"
 msgstr ""
 
 msgctxt "spike"
@@ -1577,6 +1664,10 @@ msgstr ""
 msgid "No LAN client metadata is available yet."
 msgstr ""
 
+msgctxt "spike"
+msgid "No LuCI rollback is available."
+msgstr ""
+
 msgid "No action required"
 msgstr ""
 
@@ -1613,6 +1704,9 @@ msgstr ""
 msgid "No matching policy groups."
 msgstr ""
 
+msgid "No newer version found."
+msgstr ""
+
 msgid "No operation history."
 msgstr ""
 
@@ -1629,6 +1723,9 @@ msgid "No recent throughput tests"
 msgstr ""
 
 msgid "No recoverable background tasks."
+msgstr ""
+
+msgid "No release on this channel."
 msgstr ""
 
 msgid "No result"
@@ -1652,6 +1749,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "None"
+msgstr ""
+
+msgctxt "spike"
+msgid "Not checked"
 msgstr ""
 
 msgid "Not configured"
@@ -1761,13 +1862,16 @@ msgstr ""
 msgid "Operation in progress"
 msgstr ""
 
+msgid "Operation status is unavailable. Reload this page before continuing."
+msgstr ""
+
 msgid "Operation submission failed"
 msgstr ""
 
 msgid "Operations"
 msgstr ""
 
-msgid "Optional token for a private release repository. It is never returned by the API or written to operation logs."
+msgid "Optional token for private releases. The public mirror does not support tokens."
 msgstr ""
 
 msgid "Ordered key=value entries applied only to the runtime copy. Profile source files remain unchanged."
@@ -2081,6 +2185,9 @@ msgctxt "spike"
 msgid "Proxy {proxy} is invalid"
 msgstr ""
 
+msgid "Published"
+msgstr ""
+
 msgid "Query"
 msgstr ""
 
@@ -2121,6 +2228,9 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Ready"
+msgstr ""
+
+msgid "Ready to install"
 msgstr ""
 
 msgctxt "spike"
@@ -2165,6 +2275,9 @@ msgstr ""
 msgid "Recover Core"
 msgstr ""
 
+msgid "Recover LuCI"
+msgstr ""
+
 msgid "Recover Profile"
 msgstr ""
 
@@ -2190,6 +2303,13 @@ msgid "Recover configuration"
 msgstr ""
 
 msgid "Recover the interrupted Core transition using its retained recovery state?"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recover the interrupted LuCI update before continuing."
+msgstr ""
+
+msgid "Recover the interrupted LuCI update?"
 msgstr ""
 
 msgctxt "spike"
@@ -2243,6 +2363,9 @@ msgid "Reject startup when the active Profile fails Core validation."
 msgstr ""
 
 msgid "Release channel"
+msgstr ""
+
+msgid "Release notes"
 msgstr ""
 
 msgctxt "spike"
@@ -2345,6 +2468,9 @@ msgctxt "spike"
 msgid "Restarting"
 msgstr ""
 
+msgid "Restore the previous LuCI interface?"
+msgstr ""
+
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr ""
 
@@ -2417,6 +2543,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Roll back Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Roll back LuCI"
 msgstr ""
 
 msgid "Roll back Spike Core"
@@ -2568,7 +2698,7 @@ msgctxt "spike"
 msgid "Save Profile"
 msgstr ""
 
-msgid "Save and apply the Core update settings before installing."
+msgid "Save and apply any changes before checking for or installing updates."
 msgstr ""
 
 msgid "Save as new file"
@@ -2733,11 +2863,14 @@ msgstr ""
 msgid "Spike will restart if the rollback passes validation."
 msgstr ""
 
+msgid "Spike will restart if validation succeeds and the service is running."
+msgstr ""
+
 msgctxt "spike"
 msgid "Stable"
 msgstr ""
 
-msgid "Stable and pre-release"
+msgid "Stable and beta releases"
 msgstr ""
 
 msgid "Stable releases"
@@ -2981,6 +3114,9 @@ msgstr ""
 msgid "The beta channel does not accept build metadata."
 msgstr ""
 
+msgid "The beta channel does not accept development builds."
+msgstr ""
+
 msgctxt "spike"
 msgid "The configuration contains {count} invalid declaration(s) or reference(s)"
 msgstr ""
@@ -3108,10 +3244,16 @@ msgstr ""
 msgid "This option is managed by a dedicated field."
 msgstr ""
 
+msgid "This replaces the LuCI interface only. Reload the page after rpcd restarts."
+msgstr ""
+
 msgid "This setting is parsed but has no runtime effect."
 msgstr ""
 
 msgid "This step was not reached."
+msgstr ""
+
+msgid "Through Spike, then direct"
 msgstr ""
 
 msgid "Through running Spike"
@@ -3297,10 +3439,35 @@ msgstr ""
 msgid "Update all"
 msgstr ""
 
+msgctxt "spike"
+msgid "Update available"
+msgstr ""
+
+msgctxt "spike"
+msgid "Update check completed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Update check failed. Check the network and GitHub access."
+msgstr ""
+
+msgctxt "spike"
+msgid "Update downloaded and checked"
+msgstr ""
+
 msgid "Update failed"
 msgstr ""
 
 msgid "Update now"
+msgstr ""
+
+msgid "Update settings"
+msgstr ""
+
+msgid "Update status"
+msgstr ""
+
+msgid "Update status is unavailable. Make sure the OpenWrt spike package includes an up-to-date spike-apply."
 msgstr ""
 
 msgctxt "spike"
@@ -3308,6 +3475,9 @@ msgid "Update subscription"
 msgstr ""
 
 msgid "Updated"
+msgstr ""
+
+msgid "Updates"
 msgstr ""
 
 msgid "Updating"
@@ -3344,6 +3514,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Validating Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Validating the LuCI update"
 msgstr ""
 
 msgid "Value"

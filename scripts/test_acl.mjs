@@ -16,7 +16,9 @@ assert.deepEqual(new Set([...readonly, ...write]), methods, "every new RPC needs
 assert.equal([...readonly].some((method) => write.has(method)), false);
 for (const method of ["status", "groups", "settings_summary", "group_test_task", "apply_status", "events"])
   assert.ok(readonly.has(method), method);
-for (const method of ["stop_now", "write_profile", "create_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
+for (const method of ["stop_now", "write_profile", "create_profile", "core_install", "script_evaluate",
+  "dns_flush", "read_profile", "subscription_diff", "check_updates", "update_status", "core_prepare",
+  "core_rollback", "luci_prepare", "luci_install", "luci_rollback"])
   assert.ok(write.has(method) && !readonly.has(method), method);
 assert.ok(!readonly.has("api") && !write.has("api") && !methods.has("api"), "generic api RPC must not exist");
 assert.equal(acl.read.uci, undefined, "raw UCI may contain reusable credentials");
@@ -115,6 +117,53 @@ const redactEnd = source.indexOf("\nconst methods", redactStart);
 assert.ok(redactStart >= 0 && redactEnd > redactStart);
 const ucodeType = (value) => Array.isArray(value) ? "array" : value === null ? null : typeof value;
 const ucodeMatch = (value, pattern) => value.match(pattern);
+{
+  const calls = [];
+  const submit_apply = (...args) => { calls.push(args); return { ok: true }; };
+  const channels = {};
+  const start = source.indexOf("function submit_release(");
+  const end = source.indexOf("function submit_profile(", start);
+  assert.ok(start >= 0 && end > start);
+  const submit_release = new Function("type", "length", "req_args", "match", "cursor", "submit_apply",
+    source.slice(start, end) + "\nreturn submit_release;")(
+    ucodeType, v => v.length, v => v, ucodeMatch,
+    () => ({ load() {}, unload() {}, get: (_, section, key) => channels[key] }),
+    submit_apply,
+  );
+  const dev = "0.1.0-20261231195930-3dc506c7";
+  for (const product of ["core", "luci"]) {
+    for (const action of ["prepare", "install"]) {
+      const submit = handler(product + "_" + action, { submit_release });
+      for (const [channel, allowed, disallowed] of [
+        ["stable", ["0.1.0"], ["0.1.0-beta.2", "0.1.0+build", dev]],
+        ["beta", ["0.1.0-beta.2", "0.1.0"], ["0.1.0+build", dev]],
+        ["dev", [dev, "0.1.0-202612311959-3dc506c7"], ["0.1.0-beta.2", "0.1.0", dev + "+build"]],
+        ["manual", ["0.1.0+build", dev], []],
+        ["unknown", [], ["0.1.0", dev]],
+      ]) {
+        channels[product + "_release_channel"] = channel;
+        for (const version of [...disallowed, "", "0.1", "prepared:0.1.0", "1.2.3;mock", "v1.2.3", 42, {}])
+          assert.equal(submit({ version }).ok, false, String(version));
+        assert.deepEqual(calls, [], "invalid versions must not reach the apply worker");
+        for (const version of allowed) {
+          assert.equal(submit({ version }).ok, true);
+          assert.deepEqual(calls.shift(), [product + "-" + action, action === "install" ? "prepared:" + version : version]);
+        }
+      }
+    }
+  }
+  for (const name of ["check_updates", "luci_rollback"]) {
+    assert.ok(handler(name, { submit_apply })({}).ok);
+    assert.deepEqual(calls.shift(), [name.replace("_", "-")]);
+  }
+  const updateStatus = code => handler("update_status", {
+    SPIKE_APPLY: "mock-apply", run: cmd => { assert.equal(cmd, "mock-apply update-status"); return { code }; },
+    parse_json_output: () => ({ ok: true, core: {}, luci: {}, raw: "mock-secret" }), type: ucodeType,
+  })();
+  assert.deepEqual(updateStatus(0), { ok: true, core: {}, luci: {} });
+  assert.deepEqual(updateStatus(1), { ok: false, error: "update status unavailable" });
+}
+console.log("Update RPCs enforce independent channels and installation from prepared versions");
 const redact = new Function("type", "match", source.slice(redactStart, redactEnd) + "\nreturn redact_provider_source;")(
   ucodeType, ucodeMatch,
 );

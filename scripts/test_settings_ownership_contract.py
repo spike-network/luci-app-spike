@@ -10,7 +10,7 @@ core = (views / "core.js").read_text()
 
 for field in (
     '"profile"', '"capture"', '"dns_mode"', '"gateway_enabled"',
-    '"core_release_channel"', '"core_download_source"', '"core_github_token"',
+    '"core_release_channel"', '"luci_release_channel"', '"update_auto_check"', '"core_download_source"', '"core_github_token"',
 ):
     assert field not in general
 
@@ -21,7 +21,7 @@ for field in (
     assert field in gateway
 
 assert "'profile'" in profile
-for field in ("'core_release_channel'", "'core_download_source'", "'core_github_token'"):
+for field in ("'core_release_channel'", "'luci_release_channel'", "'update_auto_check'", "'core_download_source'", "'core_github_token'"):
     assert field in core
 
 assert "handleSaveApply" in core

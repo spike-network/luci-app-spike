@@ -30,8 +30,14 @@ const callGatewayStatus = declareSpike('gateway_status');
 const callGatewayPreflight = declareSpike('gateway_preflight');
 const callCaptureRecover = declareSpike('capture_recover');
 const callCoreStatus = declareSpike('core_status');
+const callUpdateStatus = declareSpike('update_status');
+const callCheckUpdates = declareSpike('check_updates');
+const callCorePrepare = declareSpike('core_prepare', ['version']);
 const callCoreInstall = declareSpike('core_install', ['version']);
 const callCoreRollback = declareSpike('core_rollback');
+const callLuciPrepare = declareSpike('luci_prepare', ['version']);
+const callLuciInstall = declareSpike('luci_install', ['version']);
+const callLuciRollback = declareSpike('luci_rollback');
 const callStatus = declareSpike('status');
 const callReady = declareSpike('ready');
 const callMetrics = declareSpike('metrics');
@@ -152,6 +158,10 @@ function stateLabel(value) {
 		awaiting_uci: _('Waiting for settings commit', 'spike'), downloading: _('Downloading', 'spike'),
 		downloading_metadata: _('Downloading release metadata', 'spike'), downloading_manifest: _('Downloading release manifest', 'spike'),
 		downloading_core: _('Downloading Core', 'spike'), verifying_core: _('Verifying Core', 'spike'),
+		checking_updates: _('Checking for updates', 'spike'), checked: _('Update check completed', 'spike'),
+		prepared: _('Update downloaded and checked', 'spike'),
+		downloading_luci: _('Downloading the LuCI release archive', 'spike'),
+		validating_luci: _('Validating the LuCI update', 'spike'), installing_luci: _('Installing LuCI files', 'spike'),
 		validating_core: _('Validating Core', 'spike'), stopping_for_preflight: _('Stopping for preflight', 'spike'),
 		previewing_reload: _('Previewing reload', 'spike'), syncing_subscriptions: _('Synchronizing subscriptions', 'spike'),
 		finalize_failed: _('Finalization failed', 'spike'), hot_reload: _('Hot reload', 'spike'),
@@ -162,6 +172,9 @@ function stateLabel(value) {
 		certificate: _('Certificate', 'spike'), api: _('Control API', 'spike'), linux: 'Linux',
 		'script-server': _('Script DNS server', 'spike'),
 		'uci-apply': _('Apply configuration', 'spike'), 'core-install': _('Install Core', 'spike'),
+		'check-updates': _('Check for updates', 'spike'),
+		'core-prepare': _('Download and check Core', 'spike'), 'luci-prepare': _('Download and check LuCI', 'spike'),
+		'luci-install': _('Install LuCI', 'spike'), 'luci-rollback': _('Roll back LuCI', 'spike'),
 		'core-rollback': _('Roll back Core', 'spike'), 'capture-recover': _('Recover capture', 'spike'),
 		'config-recover': _('Recover configuration', 'spike'), 'profile-recover': _('Recover Profile', 'spike'),
 		'profile-create': _('Create Profile', 'spike'),
@@ -288,6 +301,27 @@ function knownMessage(text) {
 		'invalid profile name': _('Invalid Profile name', 'spike'),
 		'invalid Profile name': _('Invalid Profile name', 'spike'),
 		'invalid Core version': _('Invalid Core version', 'spike'),
+		'invalid LuCI version': _('Invalid LuCI version', 'spike'),
+		'invalid Core release channel': _('Invalid Core release channel', 'spike'),
+		'invalid LuCI release channel': _('Invalid LuCI release channel', 'spike'),
+		'stable channel requires a stable Core version': _('The stable channel only accepts stable versions.'),
+		'stable channel requires a stable LuCI version': _('The stable channel only accepts stable versions.'),
+		'beta channel does not accept build metadata': _('The beta channel does not accept build metadata.'),
+		'beta channel does not accept development builds': _('The beta channel does not accept development builds.'),
+		'dev channel requires a timestamped development version': _('Enter a timestamped development version.'),
+		'Update check failed': _('Update check failed. Check the network and GitHub access.', 'spike'),
+		'The prepared update is missing or invalid': _('Download and check this version again before installing.', 'spike'),
+		'Core download or release verification failed': _('Core download or verification failed.', 'spike'),
+		'Candidate Core preflight failed; the runtime was not changed': _('Core preflight failed. Spike was not changed.', 'spike'),
+		'Rollback Core preflight failed; the runtime was not changed': _('Core preflight failed. Spike was not changed.', 'spike'),
+		'LuCI download or release verification failed': _('LuCI download or verification failed.', 'spike'),
+		'LuCI preflight failed': _('LuCI preflight failed.', 'spike'),
+		'LuCI installation failed; previous files restored': _('LuCI installation failed. The previous files were restored.', 'spike'),
+		'LuCI recovery is required': _('Recover the interrupted LuCI update before continuing.', 'spike'),
+		'LuCI recovery is pending; run spike-apply submit luci-rollback': _('Recover the interrupted LuCI update before continuing.', 'spike'),
+		'LuCI rollback is unavailable': _('No LuCI rollback is available.', 'spike'),
+		'LuCI installed successfully': _('LuCI installed successfully', 'spike'),
+		'LuCI rolled back successfully': _('LuCI rolled back successfully', 'spike'),
 	};
 	if (Object.hasOwn(known, text)) return known[text];
 	if (/permission denied|access denied/i.test(text)) return _('Permission denied. Check file and service permissions.', 'spike');
@@ -462,8 +496,14 @@ return baseclass.extend({
 	gatewayPreflight: function () { return callGatewayPreflight(); },
 	captureRecover: function () { return callCaptureRecover(); },
 	coreStatus: function () { return callCoreStatus(); },
+	updateStatus: function () { return callUpdateStatus(); },
+	checkUpdates: function () { return callCheckUpdates(); },
+	corePrepare: function (version) { return callCorePrepare(version || ''); },
 	coreInstall: function (version) { return callCoreInstall(version || ''); },
 	coreRollback: function () { return callCoreRollback(); },
+	luciPrepare: function (version) { return callLuciPrepare(version || ''); },
+	luciInstall: function (version) { return callLuciInstall(version || ''); },
+	luciRollback: function () { return callLuciRollback(); },
 	operationFailure,
 	operationOutcome,
 	waitApply: async function (id, interval) {
