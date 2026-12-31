@@ -45,6 +45,8 @@ try {
   const workflow = readFileSync(join(root, '.github/workflows/openwrt-packages.yml'), 'utf8');
   assert.match(workflow, /ref: \$\{\{ steps.pin.outputs.revision \}\}/);
   assert.match(workflow, /rev-parse HEAD/);
+  assert.match(workflow, /from scripts\.release_version import command, resolve/);
+  assert.match(workflow, /export SPIKE_RELEASE_VERSION\s+SPIKE_TARGET=/);
   assert.match(workflow, /\.\/scripts\/cross-build\.sh/);
   assert.match(workflow, /sha256sum spike spike-apply/);
   assert.match(workflow, /SPIKE_CORE_SHA256="\$CORE_SHA256" SPIKE_APPLY_SHA256="\$APPLY_SHA256"/);
@@ -66,6 +68,8 @@ set -e
 if [ "$1" = profile-text ]; then
   grep -q MATCH,DIRECT "$2" || exit 2
   printf '[Rule]\\nFINAL,DIRECT\\n' > "$3"
+elif [ "$1" = update-status ]; then
+  echo '{"ok":true,"core":{"prepared":""},"luci":{"prepared":""}}'
 elif [ "$1" = activate-coordinator ]; then
   if [ -n "$MOCK_ATTEMPTS" ]; then
     attempt=$(cat "$MOCK_ATTEMPTS")
@@ -335,6 +339,8 @@ console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(p
   write(obsolete, '#!/bin/sh\nexit 0\n', 0o755);
   const oldApply = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
   assert.notEqual(oldApply.status, 0);
+  write(obsolete, readFileSync(mockApply, 'utf8').replace('"luci":{"prepared":""}', '"luci":{}'), 0o755);
+  assert.match(makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`).stderr, /lacks staged Core and LuCI updates/);
   assert.match(oldApply.stderr, /profile-text/);
   const oldCore = join(temp, 'old-core');
   write(oldCore, readFileSync(mockCore, 'utf8').replace(',"validation_warnings":[]', ''), 0o755);

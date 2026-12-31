@@ -53,7 +53,9 @@ def main():
         def run(name, *arguments):
             return subprocess.check_output(
                 [*runner, directory / name, *arguments], cwd=root, text=True, timeout=45,
-                env={"HOME": str(root), "PATH": os.environ["PATH"], "LC_ALL": "C"},
+                env={"HOME": str(root), "PATH": os.environ["PATH"], "LC_ALL": "C",
+                     "SPIKE_LUCI_ROOT": str(root), "SPIKE_RUN": str(root / "run"),
+                     "SPIKE_BINARY": str(root / "missing"), "SPIKE_ETC": str(root / "etc")},
             )
 
         if pinned:
@@ -70,6 +72,11 @@ def main():
         run("spike-apply", "profile-text", source, converted)
         require(converted.is_file() and "[Rule]\nFINAL,DIRECT" in converted.read_text(encoding="utf8"),
                 "coordinator lacks YAML profile-text support")
+        status = json.loads(run("spike-apply", "update-status"))
+        require(status.get("ok") is True and all(
+            isinstance(status.get(product), dict) and "prepared" in status[product]
+            for product in ("core", "luci")
+        ), "coordinator lacks staged Core and LuCI updates")
         report = json.loads(run("spike", "--cache-dir", root / "cache", "--state-dir", root / "state",
                                 "--runtime-dir", root / "run", "check", "-f", converted, "--compat"))
         require(report.get("parsed") is True and isinstance(report.get("validation_warnings"), list),

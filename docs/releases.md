@@ -45,3 +45,6 @@ python3 luci-app-spike/release.py package dist --dev
 在标签对应的提交上可用 `--tag v0.1.0` 替代 `--dev`。
 SDK 和 `scripts/upload.sh` 也会写入版本文件。干净的源码优先采用当前提交上的发布标签，
 无标签时使用提交时间和 SHA。源码已修改或缺少 Git 元数据时显示基础版本加 `-local`。
+
+**Build OpenWrt packages** 工作流从固定的 Core 提交构建初装包。两个架构的引擎均按
+该提交时间生成开发版本号，确保切换到 Stable 后能检测到同一基础版本的正式发布。

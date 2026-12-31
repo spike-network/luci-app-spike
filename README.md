@@ -412,9 +412,31 @@ Core 已有恢复日志时，其独立回退入口仍可用。
 Profile 校验使用合成桩。
 该机制不代表设备掉电或原生 rpcd/procd 验收已经通过。
 
-### Core 升级与回退
+### 在线更新
 
-**Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
+第一次启用需安装包含新版 `spike-apply` 的 OpenWrt `spike` 包及配套 LuCI。
+旧版协调器只能使用原有的 Core 回滚操作。发布过程见[界面发布指南](docs/releases.md)。
+
+1. 在 **设置 → 更新** 分别选择 Core 和 LuCI 的通道，保存并应用。默认 Stable 仅查正式版，
+   Beta 同时查正式版和非开发预发布版，Dev 只查带 UTC+8 时间戳和提交号的构建。
+   手动模式不查新，可输入精确版本。时间戳相同的开发版不按哈希判断新旧。
+2. 点击 **检查更新** 查看各自的版本、发布时间与说明。可选进入本页时每天检查一次，
+   默认关闭。检查不下载软件包，也不会自动安装。
+3. 确认目标版本后点击 **下载并预检**。使用对应仓库的 `RELEASE-MANIFEST.json`
+   验证标签、文件名、目标及归档 SHA-256。每个组件只保留一份临时候选，重启设备会清空。
+4. 预检通过后，点击带版本号的安装按钮并确认。安装再次检查候选，失败时不会换用其他版本。
+
+**LuCI 界面** 更新包含 JS、CSS、翻译、菜单、ACL 和 rpcd 模块。安装前检查路径、文件类型、
+JSON 和 ucode 语法，保存原文件后逐项替换，清除 LuCI 缓存并重启 rpcd，检查管理接口可用性。
+管理页面可能需要刷新或重新登录，Core 流量不受重启 rpcd 影响。更新失败自动恢复。
+若恢复也失败，使用页面上的恢复按钮，或通过命令行运行
+`/usr/libexec/spike-apply submit luci-rollback` 后用 `/usr/libexec/spike-apply status` 查看结果。
+恢复会优先处理未完成事务，否则回退到上一个界面版本。界面更新不更改 APK 数据库，
+不替换服务脚本或协调器。依赖变更或升级协调器仍需安装系统包。
+
+**Core** 按设备架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl`。
+预检执行候选版本、管理接口能力、配置和启动计划检查。确认安装后才停止正在运行的引擎，
+执行独占监听端口的主机检查、替换并等待就绪。成功后保留一个旧版本，可通过 **回滚核心** 换回。
 
 安装包和开发上传都会先激活协调器。持有生命周期锁且确认没有未完成的恢复时，
 协调器将旧版的回退文件迁移到 `/etc/spike/control/core/spike.rollback`。
@@ -426,7 +448,7 @@ Profile 校验使用合成桩。
 
 替换前会在 `/etc/spike/control/core/recovery` 保存一个受限权限的恢复日志，
 包括原 binary 和原运行状态。自动回滚失败时保留该日志，不随操作历史清理；
-存在待恢复日志时拒绝新的安装，Core 页面提供 **Recover Core** 入口重试。
+存在待恢复日志时拒绝新的安装，更新页面提供 **Recover Core** 入口重试。
 首次安装失败可以恢复到未安装、未运行状态；已提交但未清理的日志仅做清理，
 不会撤销已完成的安装。恢复失败会显式报错并保留副本，不声称已恢复。
 安装完成与恢复完成使用不同的终态标记，并校验标记格式与所属操作；损坏或
@@ -445,7 +467,11 @@ Core 仓库的 `cargo test -p spike-apply` 在临时目录启动 Rust worker，
 副本，也不改写历史。Core 仓库的 `cargo test -p spike-apply` 覆盖 SIGKILL、
 存活进程的操作归属、终态关联及查询与完成写入的交错。
 
-下载路径在 **设置 → Core** 页面配置：`direct` 直连 GitHub；`spike` 通过当前运行实例的 mixed proxy 访问 GitHub；`ghfast` 只加速 public release 的大归档，manifest 仍来自 GitHub。私有仓库可配置 GitHub token，此时禁止第三方镜像，token 只写入权限受限的 UCI/curl 临时文件，不进入命令行、API 或日志。
+两个组件共用下载路径。新安装默认 `auto`，优先使用正在运行的 Spike 已应用的 Mixed 代理，
+传输中断或代理不可用时直连。证书、HTTP 拒绝和校验错误不会触发重试。
+已有的显式 `direct` 仍会直连 GitHub，`spike` 仅走代理，`ghfast` 只加速公共归档。
+私有仓库可配置 GitHub token，此时禁止第三方镜像。令牌存入 UCI，通过标准输入传给 curl，
+不进入命令行、更新状态或操作日志。
 
 界面只消费 Spike CLI / Control API 的结构化结果，不在前端复制路由或 DNS 语义。
 

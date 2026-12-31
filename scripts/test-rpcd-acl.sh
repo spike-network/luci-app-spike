@@ -117,6 +117,10 @@ EOF
 cat > "$JAIL/usr/libexec/spike-apply" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> /tmp/apply-calls
+if [ "$1" = update-status ]; then
+	printf '{"ok":true,"core":{"prepared":"1.2.3"},"luci":{"prepared":"1.2.3"}}\n'
+	exit 0
+fi
 printf '{"ok":true,"operation_id":"123-456"}\n'
 EOF
 cp "$JAIL/usr/libexec/spike-apply" "$JAIL/usr/libexec/spike-ctl"

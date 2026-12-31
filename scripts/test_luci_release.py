@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 
 
@@ -122,6 +123,87 @@ class ReleaseTest(unittest.TestCase):
         (resources / "view/spike/mock.js").symlink_to("../../spike.css")
         self.commit()
         self.release("package", "links", "--dev", ok=False)
+
+    @unittest.skipUnless(os.environ.get("SPIKE_APPLY_TEST_BIN"), "requires the local coordinator")
+    def test_real_coordinator_accepts_the_development_bundle_offline(self):
+        self.release("package", "dist", "--dev")
+        dist = self.root / "dist"
+        manifest = json.loads((dist / "RELEASE-MANIFEST.json").read_text())
+        version = manifest["version"]
+        archive = manifest["artifacts"][0]["filename"]
+        api = "https://api.github.com/repos/spike-network/luci-app-spike/releases/assets"
+        release = {"tag_name": "v" + version, "prerelease": True, "assets": [
+            {"name": "RELEASE-MANIFEST.json", "url": api + "/1"},
+            {"name": archive, "url": api + "/2"},
+        ]}
+        (dist / "release").write_text(json.dumps(release))
+        (dist / "list").write_text(json.dumps([release]))
+        root = self.root / "device"
+        rpc = root / "usr/share/rpcd/ucode/luci.spike"
+        rpc.parent.mkdir(parents=True)
+        rpc.write_text("mock-original")
+        (root / "tmp").mkdir()
+
+        def script(name, content):
+            file = root / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("#!/bin/sh\nset -eu\n" + content + "\n")
+            file.chmod(0o755)
+
+        script("bin/uci", """case "$3" in
+            *.core_release_channel) echo manual ;;
+            *.luci_release_channel) echo dev ;;
+            *) exit 1 ;;
+        esac""")
+        script("bin/pidof", "exit 1")
+        script("bin/curl", """cat >/dev/null
+            while [ "$1" != --output ]; do shift; done
+            case "$3" in
+                */releases/tags/*) cp dist/release "$2" ;;
+                */releases/assets/1) cp dist/RELEASE-MANIFEST.json "$2" ;;
+                */releases/assets/2) cp dist/*.tar.gz "$2" ;;
+                */releases[?]*) cp dist/list "$2" ;;
+                *) exit 1 ;;
+            esac""")
+        script("bin/ubus", "exit 0")
+        script("etc/init.d/rpcd", 'test "$1" = restart')
+        compiler = self.env.get("SPIKE_TEST_UCODE") or shutil.which("ucode")
+        if compiler:
+            (root / "bin/ucode").symlink_to(Path(compiler).resolve())
+        else:
+            script("bin/ucode", 'test -s "$4"')
+        env = dict(self.env, PATH=str(root / "bin") + os.pathsep + self.env["PATH"],
+                   SPIKE_RUN=str(root / "run"), SPIKE_ETC=str(root / "etc/spike"),
+                   SPIKE_STATE=str(root / "state"), SPIKE_STATE_ROOT=str(root / "cache"),
+                   SPIKE_CONFIG=str(root / "config"), SPIKE_BINARY=str(root / "bin/spike"),
+                   SPIKE_LUCI_ROOT=str(root))
+        binary = Path(env["SPIKE_APPLY_TEST_BIN"]).resolve()
+
+        def call(*args):
+            return json.loads(subprocess.check_output([binary, *args], env=env, cwd=self.root, timeout=10))
+
+        def submit(*args):
+            operation = call("submit", *args)["operation_id"]
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                result = call("status", operation)
+                if result["result"] != "running" and not (root / "run/lock").exists():
+                    self.assertEqual(result["result"], "succeeded", result)
+                    return
+                time.sleep(0.05)
+            self.fail("update did not settle")
+
+        submit("check-updates")
+        self.assertEqual(call("update-status")["luci"]["latest"], version)
+        submit("luci-prepare", version)
+        self.assertEqual(rpc.read_text(), "mock-original")
+        shutil.rmtree(dist)
+        submit("luci-install", "prepared:" + version)
+        self.assertEqual(call("update-status")["luci"]["installed"], version)
+        self.assertEqual(rpc.read_bytes(), (self.app / "root/usr/share/rpcd/ucode/luci.spike").read_bytes())
+        submit("luci-rollback")
+        self.assertEqual(rpc.read_text(), "mock-original")
+        self.assertFalse((root / "usr/share/spike/luci-version").exists())
 
 
 if __name__ == "__main__":

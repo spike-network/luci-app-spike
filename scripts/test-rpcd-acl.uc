@@ -72,10 +72,20 @@ function administrator_call(method, args) {
 	check(result[0] == 0 && result[1].ok == true, 'administrator operation failed: ' + method + ': ' + sprintf('%J', result));
 }
 administrator_call('stop_now', {});
-administrator_call('core_install', { version: '1.2.3' });
+administrator_call('update_status', {});
+administrator_call('check_updates', {});
+for (let product in ['core', 'luci']) {
+	administrator_call(product + '_prepare', { version: '1.2.3' });
+	administrator_call(product + '_install', { version: '1.2.3' });
+	administrator_call(product + '_rollback', {});
+}
 administrator_call('write_profile', { name: 'mock.conf', content: '[General]\n' });
 const calls = readfile(jail + '/tmp/apply-calls') || '';
 check(index(calls, 'submit stop') >= 0, 'stop did not reach worker');
-check(index(calls, 'submit core-install') >= 0, 'install did not reach worker');
+check(index(calls, 'submit check-updates') >= 0, 'update check did not reach worker');
+for (let product in ['core', 'luci']) {
+	for (let step in ['prepare 1.2.3', 'install prepared:1.2.3', 'rollback'])
+		check(index(calls, 'submit ' + product + '-' + step) >= 0, 'missing update operation: ' + step);
+}
 check(stat(jail + '/run/spike/apply/operations/123-456/input.ready') != null, 'profile write did not stage input');
 print('HTTP permission denial, actual read forwarding, secret isolation and administrator mutations passed\n');

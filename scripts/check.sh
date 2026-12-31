@@ -16,6 +16,7 @@ for runtime in python3 node; do
 done
 fail=0
 python3 "$ROOT/scripts/i18n.py"
+python3 "$ROOT/scripts/test_luci_release.py"
 node "$ROOT/scripts/test_i18n.mjs"
 
 python3 "$ROOT/scripts/test_control_api_contract.py"

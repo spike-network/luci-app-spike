@@ -115,6 +115,20 @@ jobs:
           export RUSTUP_TOOLCHAIN=1.100.1
           cargo install --locked cargo-zigbuild --version 0.23.0 --root "$GITHUB_WORKSPACE/core-build/tools"
           export PATH="$GITHUB_WORKSPACE/core-build/tools/bin:$PATH"
+          # The SDK builds a pinned snapshot. Both architectures use its commit
+          # time so the first stable release of this version is still offered.
+          SPIKE_RELEASE_VERSION="$(cd "$SPIKE_SRC" && python3 -B - <<'PY'
+          import datetime as dt
+          import json
+          from scripts.release_version import command, resolve
+          packages = json.loads(command("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"))
+          base = next(p["version"] for p in packages["packages"] if p["name"] == "spike-app")
+          epoch = int(command("git", "show", "-s", "--format=%ct", "HEAD"))
+          stamp = dt.datetime.fromtimestamp(epoch, dt.timezone.utc)
+          print(resolve(base, command("git", "rev-parse", "HEAD"), "dev", "", stamp)[0])
+          PY
+          )"
+          export SPIKE_RELEASE_VERSION
           SPIKE_TARGET="$RUST_TARGET" ./scripts/cross-build.sh
           cd "$SPIKE_OUT_DIR"
           sha256sum spike spike-apply > SHA256SUMS
