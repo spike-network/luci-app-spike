@@ -14,7 +14,8 @@ async function readCache(sequence, namespace) {
   if (sequence !== cacheSequence) return;
   if (cache?.code === "runtime_changed" || (namespace && cache && cache.event_namespace !== namespace))
     return { error: _("The runtime changed. Refresh the cache."), code: "runtime_changed" };
-  if (!Array.isArray(cache?.dnsCache) || cache.ok === false || cache.error)
+  if (!Array.isArray(cache?.dnsCache) || cache.ok === false || cache.error ||
+      cache.dnsCache.some((row) => !row || typeof row !== "object" || Array.isArray(row)))
     return { error: _("Request failed") };
   return cache;
 }

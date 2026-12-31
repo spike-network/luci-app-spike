@@ -183,6 +183,22 @@ test("a late cache retry cannot replace a later confirmed flush snapshot", async
   assert.equal(f.state.posts, 2);
 });
 
+test("malformed cache rows fail safely on load, refresh and post-flush reads", async () => {
+  const f = fixture(), page = f.page("dns");
+  for (const row of [null, [], "mock-secret"]) {
+    f.state.cache = { event_namespace: "current", dnsCache: [row] };
+    assert.deepEqual(await page.load(), { error: "Request failed" });
+    await page.handleRefresh();
+    assert.match(JSON.stringify(f.output), /Request failed/);
+    assert.match(JSON.stringify(page.cacheBox), /mock-old/);
+  }
+  page.handleFlush();
+  await f.click("Flush");
+  assert.match(JSON.stringify(f.output), /cache was cleared/);
+  assert.doesNotMatch(JSON.stringify(page.cacheBox), /mock-old|mock-secret|cache is empty/);
+  assert.equal(f.state.posts, 1);
+});
+
 test("a manual DNS read cannot restore rows after a successful flush", async () => {
   const f = fixture(), page = f.page("dns");
   const old = Promise.withResolvers();
