@@ -414,6 +414,8 @@ Profile 校验使用合成桩。
 
 ### 在线更新
 
+使用编码助手时，可参考仓库内的 [OpenWrt 部署与更新技能](.agents/skills/spike-openwrt/SKILL.md)，按组件核对版本、预检、安装和回退。
+
 首次安装请使用 OpenWrt 的 `spike` 包及配套 LuCI。若更新页只列出 Core 和 LuCI，
 仍可分别更新这两个组件。要启用 `spike-apply` 独立更新，需先升级一次 OpenWrt
 的 `spike` 包。更早的协调器无法提供更新状态，页面仅保留原有的 Core 回滚入口。
