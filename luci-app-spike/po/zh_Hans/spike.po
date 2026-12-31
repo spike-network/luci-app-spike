@@ -67,8 +67,20 @@ msgid "%d sec"
 msgstr "%d 秒"
 
 #, javascript-format
+msgid "%s %s"
+msgstr "%s%s"
+
+#, javascript-format
+msgid "%s additional warnings"
+msgstr "另有 %s 条警告"
+
+#, javascript-format
 msgid "%s capture"
 msgstr "%s 接管"
+
+#, javascript-format
+msgid "%s is already in use."
+msgstr "%s 已被占用。"
 
 #, javascript-format
 msgid "%s live connection(s)"
@@ -177,6 +189,10 @@ msgstr "另一项操作正在进行，请等待其完成。"
 msgid "Another operation is running. This request was not submitted."
 msgstr "其他操作正在进行，本次请求尚未提交。"
 
+#, javascript-format
+msgid "Another subscription already uses %s."
+msgstr "其他订阅已使用 %s。"
+
 msgid "Any exact semantic version"
 msgstr "任意精确语义版本"
 
@@ -189,9 +205,6 @@ msgstr "应用配置"
 msgctxt "spike"
 msgid "Apply configuration"
 msgstr "应用配置"
-
-msgid "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
-msgstr "应用配置会根据当前 Profile 和已保存的 LuCI 选项生成并校验 effective.conf，然后热重载 Spike；必要时会自动重启。重启服务始终会重新创建进程。"
 
 msgid "Apply policy"
 msgstr "应用策略"
@@ -208,6 +221,9 @@ msgstr "应用一次当前设置以建立已知可用的基线。"
 msgctxt "spike"
 msgid "Applying"
 msgstr "正在应用"
+
+msgid "Applying this setting starts or stops the service and sets whether it starts at boot. Start and Stop on the Overview page also save this setting."
+msgstr "应用此设置会启动或停止服务，并决定是否开机自动启动。在概览页点击“启动”或“停止”也会保存此设置。"
 
 msgid "Architecture"
 msgstr "架构"
@@ -324,6 +340,9 @@ msgctxt "spike"
 msgid "Changes"
 msgstr "变更"
 
+msgid "Changes were committed but finalization failed. Check the operation history."
+msgstr "变更已提交，但收尾步骤失败。请查看操作历史。"
+
 msgid "Check"
 msgstr "检查"
 
@@ -335,6 +354,12 @@ msgstr "无需在设置中查找，即可检查服务健康、切换活动策略
 
 msgid "Check task status"
 msgstr "查询任务状态"
+
+msgid "Check the draft before saving. Only changes to the active profile can affect the running service."
+msgstr "请在保存前校验草稿。只有修改当前启用的 Profile 才可能影响正在运行的服务。"
+
+msgid "Checked the running configuration."
+msgstr "已检查正在运行的配置。"
 
 msgctxt "spike"
 msgid "Checking capture plan"
@@ -419,8 +444,23 @@ msgstr "已完成"
 msgid "Configuration"
 msgstr "配置"
 
+msgid "Configuration applied."
+msgstr "配置已应用。"
+
+msgid "Configuration apply failed."
+msgstr "应用配置失败。"
+
 msgid "Configuration pending"
 msgstr "配置待应用"
+
+msgid "Configuration saved. Spike stopped."
+msgstr "配置已保存，Spike 已停止。"
+
+msgid "Configuration saved. The runtime change is unconfirmed."
+msgstr "配置已保存，尚未确认运行状态是否有变化。"
+
+msgid "Configuration saved. The runtime did not change."
+msgstr "配置已保存，运行状态未变。"
 
 msgid "Configuration status unavailable"
 msgstr "无法获取配置状态"
@@ -430,6 +470,9 @@ msgstr "配置服务启动、显式代理监听、日志和高级运行行为。
 
 msgid "Configured"
 msgstr "已配置"
+
+msgid "Configured as enabled"
+msgstr "已设为启用"
 
 msgid "Configured default"
 msgstr "配置默认值"
@@ -459,6 +502,12 @@ msgstr "控制 API"
 msgctxt "spike"
 msgid "Control API"
 msgstr "控制 API"
+
+msgid "Control API address"
+msgstr "控制 API 地址"
+
+msgid "Control API bearer token"
+msgstr "控制 API 访问令牌"
 
 msgid "Control API features"
 msgstr "控制 API 功能"
@@ -496,9 +545,17 @@ msgstr "Core 管理的测速和刷新任务在来源页面关闭后仍会继续�
 msgid "Could not bind batch tests to this runtime. Reload the group catalog."
 msgstr "无法绑定当前运行时的批量测试，请重新读取组目录。"
 
+#, javascript-format
+msgid "Could not confirm UCI changes for operation %s. Checking its final status."
+msgstr "无法确认操作 %s 的 UCI 变更，正在查询最终状态。"
+
 msgctxt "spike"
 msgid "Count"
 msgstr "数量"
+
+msgctxt "spike"
+msgid "Create Profile"
+msgstr "创建配置文件"
 
 msgid "Created / rebuilt / evicted"
 msgstr "创建 / 重建 / 淘汰"
@@ -570,6 +627,9 @@ msgstr "调试"
 
 msgid "Decision"
 msgstr "决策"
+
+msgid "Declared by profile"
+msgstr "由 Profile 声明"
 
 msgctxt "spike"
 msgid "Degraded"
@@ -657,6 +717,9 @@ msgctxt "spike"
 msgid "Disabled"
 msgstr "已停用"
 
+msgid "Disabled at boot"
+msgstr "开机禁用"
+
 msgid "Discard draft"
 msgstr "放弃草稿"
 
@@ -743,8 +806,17 @@ msgstr "空组替代项"
 msgid "Enable"
 msgstr "启用"
 
+msgid "Enable TCP Control API"
+msgstr "启用 TCP 控制 API"
+
+msgid "Enable TUN policy routes to admit LAN clients."
+msgstr "请启用 TUN 策略路由，允许局域网客户端接入。"
+
 msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners declared by the Profile."
 msgstr "启用 Profile 声明的额外 0.0.0.0 HTTP/SOCKS 监听器。"
+
+msgid "Enable service"
+msgstr "启用服务"
 
 msgid "Enabled"
 msgstr "已启用"
@@ -769,8 +841,8 @@ msgstr "确保 IP 转发"
 msgid "Enter a canonical semantic version."
 msgstr "请输入规范的语义版本。"
 
-msgid "Enter a file name."
-msgstr "请输入文件名。"
+msgid "Enter a valid file name."
+msgstr "请输入有效的文件名。"
 
 msgid "Enter an absolute HTTP or HTTPS probe URL."
 msgstr "请输入完整的 HTTP 或 HTTPS 探测 URL。"
@@ -1127,9 +1199,6 @@ msgstr "安装、启用、停用或卸载 Core 管理的模块。运行时重载
 msgid "Installed"
 msgstr "已安装"
 
-msgid "Installed modules"
-msgstr "已安装模块"
-
 msgctxt "spike"
 msgid "Interface"
 msgstr "接口"
@@ -1152,6 +1221,10 @@ msgstr "候选配置无效"
 
 msgid "Invalid route context. Check the input fields."
 msgstr "路由上下文无效，请检查填写的字段。"
+
+#, javascript-format
+msgid "Invalid target file %s."
+msgstr "目标文件 %s 无效。"
 
 msgctxt "spike"
 msgid "Invalid value for {key} in [{section}] on line {line}"
@@ -1241,6 +1314,10 @@ msgstr "生命周期控制"
 msgid "Lifecycle coordinator"
 msgstr "生命周期协调器"
 
+#, javascript-format
+msgid "Line %s · %s"
+msgstr "第 %s 行 · %s"
+
 msgctxt "spike"
 msgid "Line {line} in [Device] has an invalid MAC address"
 msgstr "[Device] 中的第 {line} 行 MAC 地址无效"
@@ -1299,8 +1376,14 @@ msgstr "正在读取面板…"
 msgid "Loading profile…"
 msgstr "正在加载 Profile…"
 
+msgid "Local"
+msgstr "本地"
+
 msgid "Local files"
 msgstr "本地文件"
+
+msgid "Local module updates are unavailable."
+msgstr "无法更新本地模块。"
 
 msgid "Log"
 msgstr "日志"
@@ -1321,14 +1404,18 @@ msgstr "日志记录"
 msgid "Logs"
 msgstr "日志"
 
-msgid "Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."
-msgstr "本 LuCI 使用的本机 Control API。无冲突时保持 6153。"
-
 msgid "LuCI API"
 msgstr "LuCI API"
 
 msgid "LuCI API compatibility"
 msgstr "LuCI API 兼容性"
+
+#, javascript-format
+msgid "LuCI could not confirm the changes. Checking operation %s."
+msgstr "LuCI 无法确认变更，正在查询操作 %s 的状态。"
+
+msgid "LuCI uses the private Unix socket. Enable TCP only for local API clients."
+msgstr "LuCI 使用专用 Unix 套接字。仅在本机 API 客户端需要时启用 TCP。"
 
 msgid "MAC"
 msgstr "MAC"
@@ -1338,6 +1425,9 @@ msgstr "MAC / IP"
 
 msgid "Managed TPROXY gateway"
 msgstr "托管 TPROXY 网关"
+
+msgid "Managed TPROXY reserves port 5353 for DNS. Choose another port."
+msgstr "托管 TPROXY 已为 DNS 保留 5353 端口，请选择其他端口。"
 
 msgid "Managed by Spike"
 msgstr "由 Spike 管理"
@@ -1377,6 +1467,10 @@ msgstr "未命中"
 
 msgid "Missing"
 msgstr "缺失"
+
+msgctxt "spike"
+msgid "Mixed changes"
+msgstr "混合变更"
 
 msgid "Mixed port"
 msgstr "混合端口"
@@ -1448,6 +1542,10 @@ msgstr "从未更新"
 
 msgid "New Profile file name"
 msgstr "新 Profile 文件名"
+
+#, javascript-format
+msgid "New file %s"
+msgstr "新文件 %s"
 
 msgid "Newest first"
 msgstr "最新在前"
@@ -1555,6 +1653,10 @@ msgstr "未安装"
 msgid "Not loaded"
 msgstr "未加载"
 
+msgctxt "spike"
+msgid "Not ready"
+msgstr "未就绪"
+
 msgid "Not required"
 msgstr "无需恢复"
 
@@ -1588,9 +1690,6 @@ msgstr "已发现设备"
 msgid "Occupancy"
 msgstr "占用"
 
-msgid "Offline"
-msgstr "离线"
-
 msgid "Oldest first"
 msgstr "最早在前"
 
@@ -1600,8 +1699,8 @@ msgstr "已置顶"
 msgid "One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement."
 msgstr "统一事务锁协调 UCI 应用、运行时生命周期、Profile 变更和 Core 替换。"
 
-msgid "Online"
-msgstr "在线"
+msgid "Only part of this feature is supported."
+msgstr "仅部分支持此功能。"
 
 msgid "Open"
 msgstr "打开"
@@ -1837,6 +1936,12 @@ msgstr "正在预览重载"
 msgid "Previewing…"
 msgstr "正在预览…"
 
+msgid "Previous subscription changes finalized. No new update was performed."
+msgstr "上次订阅变更已处理完毕，本次未再次更新。"
+
+msgid "Previous subscription version restored."
+msgstr "已恢复上一版订阅。"
+
 msgid "Probe 1–16 known policies without changing the profile test URL."
 msgstr "探测 1–16 个已知策略，不修改配置中的测速 URL。"
 
@@ -1890,8 +1995,20 @@ msgstr "Profile 覆盖模块"
 msgid "Profile save failed"
 msgstr "Profile 保存失败"
 
+msgid "Profile saved"
+msgstr "Profile 已保存"
+
 msgid "Profile saved and applied."
 msgstr "Profile 已保存并应用。"
+
+msgid "Profile saved. Spike stopped."
+msgstr "Profile 已保存，Spike 已停止。"
+
+msgid "Profile saved. The runtime change is unconfirmed."
+msgstr "Profile 已保存，尚未确认运行状态是否有变化。"
+
+msgid "Profile saved. The runtime did not change."
+msgstr "Profile 已保存，运行状态未变。"
 
 msgid "Profile source"
 msgstr "Profile 源文件"
@@ -1904,6 +2021,9 @@ msgstr "Profile 校验"
 
 msgid "Profile validation failed"
 msgstr "Profile 校验失败"
+
+msgid "Profile validation warning"
+msgstr "Profile 校验警告"
 
 msgid "Profiles"
 msgstr "配置资源"
@@ -1960,11 +2080,21 @@ msgctxt "spike"
 msgid "Queued"
 msgstr "排队中"
 
+msgid "Read only"
+msgstr "只读"
+
 msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
 msgstr "当前配置的只读信息。刷新只运行所选面板的脚本。"
 
 msgid "Readiness"
 msgstr "就绪状态"
+
+#, javascript-format
+msgid "Readiness %s · Gateway guard %s · %s"
+msgstr "就绪状态 %s · 网关保护 %s · %s"
+
+msgid "Readiness is unavailable."
+msgstr "无法获取就绪状态。"
 
 msgid "Readiness needs attention"
 msgstr "就绪状态需要关注"
@@ -2118,6 +2248,9 @@ msgstr "重新读取面板列表"
 msgid "Reload policy list"
 msgstr "重新读取策略列表"
 
+msgid "Reload preview failed. Check the candidate profile."
+msgstr "重载预览失败，请检查候选 Profile。"
+
 msgid "Reload recent tests"
 msgstr "重新读取最近任务"
 
@@ -2222,6 +2355,9 @@ msgstr "恢复自动选择"
 
 msgid "Resume observation"
 msgstr "继续观察"
+
+msgid "Retry"
+msgstr "重试"
 
 msgid "Retry status"
 msgstr "重试查询状态"
@@ -2418,23 +2554,23 @@ msgctxt "spike"
 msgid "Save Profile"
 msgstr "保存配置文件"
 
-msgid "Save and apply"
-msgstr "保存并应用"
-
 msgid "Save and apply the Core update settings before installing."
 msgstr "安装前请先保存并应用 Core 更新设置。"
 
-msgid "Save as and apply"
-msgstr "另存并应用"
+msgid "Save as new file"
+msgstr "另存为新文件"
 
 msgid "Save failed"
 msgstr "保存失败"
 
+msgid "Save profile"
+msgstr "保存 Profile"
+
+msgid "Save result unconfirmed"
+msgstr "保存结果尚未确认"
+
 msgid "Saved and applied"
 msgstr "已保存并应用"
-
-msgid "Saved as /etc/spike/profiles/<name>.conf"
-msgstr "保存为 /etc/spike/profiles/<name>.conf"
 
 msgid "Saved file checked"
 msgstr "已校验保存的文件"
@@ -2442,8 +2578,11 @@ msgstr "已校验保存的文件"
 msgid "Saved file loaded"
 msgstr "已加载保存的文件"
 
-msgid "Saving and applying…"
-msgstr "正在保存并应用…"
+msgid "Saved service setting"
+msgstr "已保存的服务设置"
+
+msgid "Saving profile…"
+msgstr "正在保存 Profile…"
 
 msgid "Schedule / event"
 msgstr "计划 / 事件"
@@ -2516,6 +2655,9 @@ msgstr "服务生命周期日志"
 msgid "Service needs attention"
 msgstr "服务需要处理"
 
+msgid "Service stopped. Checked the saved configuration."
+msgstr "服务已停止。已检查保存的配置。"
+
 msgid "Session pools"
 msgstr "会话池"
 
@@ -2524,6 +2666,9 @@ msgstr "设置"
 
 msgid "Severity"
 msgstr "严重性"
+
+msgid "Shadowed by profile"
+msgstr "被 Profile 中的同名模块覆盖"
 
 msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the Profile restricts proxy access to LAN."
 msgstr "共享 HTTP Basic / SOCKS5 凭据，格式为 username:password。非本机监听必须设置，除非 Profile 将代理访问限制在局域网。"
@@ -2565,17 +2710,11 @@ msgstr "Spike"
 msgid "Spike Core"
 msgstr "Spike 核心"
 
-msgid "Spike is accepting traffic."
-msgstr "Spike 正在接收流量。"
-
-msgid "Spike is enabled at boot but is not running."
-msgstr "Spike 已设为开机启动，但当前未运行。"
-
-msgid "Spike is running but not ready."
-msgstr "Spike 正在运行，但尚未就绪。"
-
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
 msgstr "必须先停止 Spike。仅删除恢复日志中记录且属于本实例的路由和 nftables 状态。"
+
+msgid "Spike stopped."
+msgstr "Spike 已停止。"
 
 msgid "Spike will restart if the rollback passes validation."
 msgstr "回退版本通过校验后 Spike 将重新启动。"
@@ -2610,11 +2749,8 @@ msgctxt "spike"
 msgid "Start"
 msgstr "启动"
 
-msgid "Start Spike after confirming the active Profile and capture mode."
-msgstr "确认活动 Profile 和接管模式后启动 Spike。"
-
-msgid "Start automatically at boot"
-msgstr "开机自动启动"
+msgid "Start and Stop also save the service setting for future boots. Apply configuration builds and validates the runtime configuration from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
+msgstr "启动和停止也会保存开机启动设置。应用配置会根据当前配置文件和已保存的 LuCI 选项生成并校验运行配置，随后热重载 Spike，必要时自动重启。重启服务始终会重新创建进程。"
 
 msgid "Start result is unconfirmed. Check recent tasks before starting again."
 msgstr "启动结果尚未确认，请先查看最近任务，再考虑重新启动。"
@@ -2698,11 +2834,17 @@ msgstr "正在提交…"
 msgid "Subscription changes"
 msgstr "订阅变更"
 
-msgid "Subscription downloaded and applied."
-msgstr "订阅已下载并应用。"
+msgid "Subscription content is unchanged."
+msgstr "订阅内容未变。"
 
-msgid "Subscription rollback failed"
-msgstr "订阅回滚失败"
+msgid "Subscription disabled. No download was attempted."
+msgstr "订阅已停用，未尝试下载。"
+
+msgid "Subscription downloaded and saved."
+msgstr "订阅已下载并保存。"
+
+msgid "Subscription operation completed. The content change is unconfirmed."
+msgstr "订阅操作已完成，尚未确认内容是否有变化。"
 
 msgid "Subscription update failed"
 msgstr "订阅更新失败"
@@ -2774,6 +2916,13 @@ msgstr "未设置出口节点的 Tailscale 只能访问 tailnet 内的设备"
 msgid "Target"
 msgstr "目标"
 
+msgid "Target file"
+msgstr "目标文件"
+
+#, javascript-format
+msgid "Target file %s"
+msgstr "目标文件 %s"
+
 msgid "Task"
 msgstr "任务"
 
@@ -2811,6 +2960,9 @@ msgstr "TLS 握手失败"
 
 msgid "The active Profile dependencies could not be inspected."
 msgstr "无法检查当前 Profile 的依赖文件。"
+
+msgid "The active configuration was applied."
+msgstr "已应用当前启用的配置。"
 
 msgid "The beta channel does not accept build metadata."
 msgstr "测试版渠道不接受构建元数据。"
@@ -2856,8 +3008,11 @@ msgstr "Spike Core 最近报告的警告和错误事件。"
 msgid "The module source must be installed again before it can be re-enabled."
 msgstr "重新启用前必须再次安装该模块来源。"
 
-msgid "The operation response does not match this request."
-msgstr "操作响应与本次请求不匹配。"
+msgid "The operation and automatic rollback failed. Review recovery options."
+msgstr "操作和自动回滚均失败，请查看可用的恢复选项。"
+
+msgid "The operation failed and the changes were rolled back."
+msgstr "操作失败，变更已回滚。"
 
 msgctxt "spike"
 msgid "The operation timed out"
@@ -2882,19 +3037,35 @@ msgctxt "spike"
 msgid "The remote file included on line {line} has not been downloaded"
 msgstr "第 {line} 行引用的远程文件尚未下载"
 
+#, javascript-format
+msgid "The result of operation %s is unconfirmed. Check the operation history before retrying."
+msgstr "操作 %s 的结果尚未确认，请先查看操作历史再重试。"
+
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
 msgstr "运行中的 Core API 不可用或超出 LuCI 支持的版本范围。请升级或回滚 Core 以恢复管理功能。"
+
+msgid "The runtime change is unconfirmed."
+msgstr "尚未确认运行状态是否有变化。"
 
 msgctxt "spike"
 msgid "The runtime changed. Refresh its status before retrying."
 msgstr "运行时已变更，请刷新状态后重试。"
 
+msgid "The runtime changed. Refresh the cache."
+msgstr "运行实例已更换，请刷新缓存。"
+
 msgid "The runtime changed. The original refresh result is unconfirmed."
 msgstr "运行实例已更换，原更新任务的结果尚未确认。"
+
+msgid "The runtime did not change."
+msgstr "运行状态未变。"
 
 msgctxt "spike"
 msgid "The runtime is unavailable. Check that the service is running."
 msgstr "运行时不可用，请检查服务是否正在运行。"
+
+msgid "The saved setting enables the service, but the process is stopped."
+msgstr "已保存的设置启用了服务，但进程当前已停止。"
 
 msgid "The stable channel only accepts stable versions."
 msgstr "稳定版渠道仅接受稳定版本。"
@@ -2905,17 +3076,23 @@ msgstr "暂存的网关配置已可应用。"
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
 msgstr "这些操作查询正在运行的 Spike。前端不会复制路由或 DNS 语义。"
 
-msgid "This controls boot behavior. Use the Overview page to start or stop the running service."
-msgstr "此选项只控制开机行为。请在概览页启动或停止当前服务。"
+msgid "This Core version may omit validation warnings."
+msgstr "当前 Core 版本可能不会返回校验警告。"
 
 msgid "This does not clear the bounded Control API log."
 msgstr "此操作不会清除有容量限制的 Control API 日志。"
+
+msgid "This feature is unsupported."
+msgstr "不支持此功能。"
 
 msgid "This only forgets the unconfirmed result. It does not cancel or roll back a module update. Inspect the module and runtime state before continuing."
 msgstr "此操作仅解除对未确认结果的观察，不会取消或回滚模块更新。继续前请检查模块和运行状态。"
 
 msgid "This option is managed by a dedicated field."
 msgstr "此选项由专用字段管理。"
+
+msgid "This setting is parsed but has no runtime effect."
+msgstr "此设置可被解析，但运行时不会生效。"
 
 msgid "This step was not reached."
 msgstr "尚未执行到此步骤。"
@@ -3029,8 +3206,23 @@ msgstr "无法预留 Spike 应用事务"
 msgid "Unable to start throughput test. Check the policy, runtime and configured Testing URL."
 msgstr "无法启动吞吐测试，请检查策略、运行时及 Testing URL 配置。"
 
+msgid "Unable to update all recent warnings. Refresh to retry."
+msgstr "部分近期警告未能更新。请刷新重试。"
+
+msgid "Unable to update events. Refresh to retry."
+msgstr "无法更新事件。请刷新重试。"
+
 msgid "Unable to update group test progress"
 msgstr "无法更新策略组测速进度"
+
+msgid "Unable to update policy groups."
+msgstr "无法更新策略组。"
+
+msgid "Unable to update runtime logs. Refresh to retry."
+msgstr "无法更新运行日志。请刷新重试。"
+
+msgid "Unable to update the service log. Refresh to retry."
+msgstr "无法更新服务日志。请刷新重试。"
 
 msgid "Unavailable"
 msgstr "不可用"
@@ -3114,6 +3306,9 @@ msgstr "运行时间"
 msgid "Use Profile setting"
 msgstr "使用 Profile 设置"
 
+msgid "Use a token with printable ASCII characters and no spaces."
+msgstr "令牌只能使用可打印的 ASCII 字符，且不能包含空格。"
+
 msgid "Use key=value syntax."
 msgstr "请使用 key=value 语法。"
 
@@ -3122,9 +3317,6 @@ msgstr "用户代理"
 
 msgid "Validate profile before start"
 msgstr "启动前校验配置"
-
-msgid "Validate the current draft before saving. Saving replaces the file and applies it immediately."
-msgstr "保存前可直接校验当前草稿。保存会替换文件并立即应用。"
 
 msgctxt "spike"
 msgid "Validating"
@@ -3185,6 +3377,9 @@ msgstr "未设置 dns-server 的 WireGuard 只能访问其专用网络"
 
 msgid "Without warnings / errors"
 msgstr "无警告 / 错误"
+
+msgid "YAML conversion may change routing or reject a policy."
+msgstr "YAML 转换可能改变路由行为或导致策略被拒绝。"
 
 msgid "Yes"
 msgstr "是"

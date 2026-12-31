@@ -60,7 +60,19 @@ msgid "%d sec"
 msgstr ""
 
 #, javascript-format
+msgid "%s %s"
+msgstr ""
+
+#, javascript-format
+msgid "%s additional warnings"
+msgstr ""
+
+#, javascript-format
 msgid "%s capture"
+msgstr ""
+
+#, javascript-format
+msgid "%s is already in use."
 msgstr ""
 
 #, javascript-format
@@ -170,6 +182,10 @@ msgstr ""
 msgid "Another operation is running. This request was not submitted."
 msgstr ""
 
+#, javascript-format
+msgid "Another subscription already uses %s."
+msgstr ""
+
 msgid "Any exact semantic version"
 msgstr ""
 
@@ -181,9 +197,6 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Apply configuration"
-msgstr ""
-
-msgid "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
 msgstr ""
 
 msgid "Apply policy"
@@ -200,6 +213,9 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Applying"
+msgstr ""
+
+msgid "Applying this setting starts or stops the service and sets whether it starts at boot. Start and Stop on the Overview page also save this setting."
 msgstr ""
 
 msgid "Architecture"
@@ -317,6 +333,9 @@ msgctxt "spike"
 msgid "Changes"
 msgstr ""
 
+msgid "Changes were committed but finalization failed. Check the operation history."
+msgstr ""
+
 msgid "Check"
 msgstr ""
 
@@ -327,6 +346,12 @@ msgid "Check service health, change the active policy, and reach common tasks wi
 msgstr ""
 
 msgid "Check task status"
+msgstr ""
+
+msgid "Check the draft before saving. Only changes to the active profile can affect the running service."
+msgstr ""
+
+msgid "Checked the running configuration."
 msgstr ""
 
 msgctxt "spike"
@@ -412,7 +437,22 @@ msgstr ""
 msgid "Configuration"
 msgstr ""
 
+msgid "Configuration applied."
+msgstr ""
+
+msgid "Configuration apply failed."
+msgstr ""
+
 msgid "Configuration pending"
+msgstr ""
+
+msgid "Configuration saved. Spike stopped."
+msgstr ""
+
+msgid "Configuration saved. The runtime change is unconfirmed."
+msgstr ""
+
+msgid "Configuration saved. The runtime did not change."
 msgstr ""
 
 msgid "Configuration status unavailable"
@@ -422,6 +462,9 @@ msgid "Configure service startup, explicit proxy listeners, logging, and advance
 msgstr ""
 
 msgid "Configured"
+msgstr ""
+
+msgid "Configured as enabled"
 msgstr ""
 
 msgid "Configured default"
@@ -451,6 +494,12 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Control API"
+msgstr ""
+
+msgid "Control API address"
+msgstr ""
+
+msgid "Control API bearer token"
 msgstr ""
 
 msgid "Control API features"
@@ -489,8 +538,16 @@ msgstr ""
 msgid "Could not bind batch tests to this runtime. Reload the group catalog."
 msgstr ""
 
+#, javascript-format
+msgid "Could not confirm UCI changes for operation %s. Checking its final status."
+msgstr ""
+
 msgctxt "spike"
 msgid "Count"
+msgstr ""
+
+msgctxt "spike"
+msgid "Create Profile"
 msgstr ""
 
 msgid "Created / rebuilt / evicted"
@@ -562,6 +619,9 @@ msgid "Debug"
 msgstr ""
 
 msgid "Decision"
+msgstr ""
+
+msgid "Declared by profile"
 msgstr ""
 
 msgctxt "spike"
@@ -650,6 +710,9 @@ msgctxt "spike"
 msgid "Disabled"
 msgstr ""
 
+msgid "Disabled at boot"
+msgstr ""
+
 msgid "Discard draft"
 msgstr ""
 
@@ -736,7 +799,16 @@ msgstr ""
 msgid "Enable"
 msgstr ""
 
+msgid "Enable TCP Control API"
+msgstr ""
+
+msgid "Enable TUN policy routes to admit LAN clients."
+msgstr ""
+
 msgid "Enable extra 0.0.0.0 HTTP/SOCKS listeners declared by the Profile."
+msgstr ""
+
+msgid "Enable service"
 msgstr ""
 
 msgid "Enabled"
@@ -762,7 +834,7 @@ msgstr ""
 msgid "Enter a canonical semantic version."
 msgstr ""
 
-msgid "Enter a file name."
+msgid "Enter a valid file name."
 msgstr ""
 
 msgid "Enter an absolute HTTP or HTTPS probe URL."
@@ -1120,9 +1192,6 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-msgid "Installed modules"
-msgstr ""
-
 msgctxt "spike"
 msgid "Interface"
 msgstr ""
@@ -1144,6 +1213,10 @@ msgid "Invalid candidate"
 msgstr ""
 
 msgid "Invalid route context. Check the input fields."
+msgstr ""
+
+#, javascript-format
+msgid "Invalid target file %s."
 msgstr ""
 
 msgctxt "spike"
@@ -1234,6 +1307,10 @@ msgstr ""
 msgid "Lifecycle coordinator"
 msgstr ""
 
+#, javascript-format
+msgid "Line %s · %s"
+msgstr ""
+
 msgctxt "spike"
 msgid "Line {line} in [Device] has an invalid MAC address"
 msgstr ""
@@ -1292,7 +1369,13 @@ msgstr ""
 msgid "Loading profile…"
 msgstr ""
 
+msgid "Local"
+msgstr ""
+
 msgid "Local files"
+msgstr ""
+
+msgid "Local module updates are unavailable."
 msgstr ""
 
 msgid "Log"
@@ -1314,13 +1397,17 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
-msgid "Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."
-msgstr ""
-
 msgid "LuCI API"
 msgstr ""
 
 msgid "LuCI API compatibility"
+msgstr ""
+
+#, javascript-format
+msgid "LuCI could not confirm the changes. Checking operation %s."
+msgstr ""
+
+msgid "LuCI uses the private Unix socket. Enable TCP only for local API clients."
 msgstr ""
 
 msgid "MAC"
@@ -1330,6 +1417,9 @@ msgid "MAC / IP"
 msgstr ""
 
 msgid "Managed TPROXY gateway"
+msgstr ""
+
+msgid "Managed TPROXY reserves port 5353 for DNS. Choose another port."
 msgstr ""
 
 msgid "Managed by Spike"
@@ -1369,6 +1459,10 @@ msgid "Miss"
 msgstr ""
 
 msgid "Missing"
+msgstr ""
+
+msgctxt "spike"
+msgid "Mixed changes"
 msgstr ""
 
 msgid "Mixed port"
@@ -1440,6 +1534,10 @@ msgid "Never updated"
 msgstr ""
 
 msgid "New Profile file name"
+msgstr ""
+
+#, javascript-format
+msgid "New file %s"
 msgstr ""
 
 msgid "Newest first"
@@ -1548,6 +1646,10 @@ msgstr ""
 msgid "Not loaded"
 msgstr ""
 
+msgctxt "spike"
+msgid "Not ready"
+msgstr ""
+
 msgid "Not required"
 msgstr ""
 
@@ -1581,9 +1683,6 @@ msgstr ""
 msgid "Occupancy"
 msgstr ""
 
-msgid "Offline"
-msgstr ""
-
 msgid "Oldest first"
 msgstr ""
 
@@ -1593,7 +1692,7 @@ msgstr ""
 msgid "One transaction lock coordinates UCI apply, runtime lifecycle, Profile changes and Core replacement."
 msgstr ""
 
-msgid "Online"
+msgid "Only part of this feature is supported."
 msgstr ""
 
 msgid "Open"
@@ -1830,6 +1929,12 @@ msgstr ""
 msgid "Previewing…"
 msgstr ""
 
+msgid "Previous subscription changes finalized. No new update was performed."
+msgstr ""
+
+msgid "Previous subscription version restored."
+msgstr ""
+
 msgid "Probe 1–16 known policies without changing the profile test URL."
 msgstr ""
 
@@ -1883,7 +1988,19 @@ msgstr ""
 msgid "Profile save failed"
 msgstr ""
 
+msgid "Profile saved"
+msgstr ""
+
 msgid "Profile saved and applied."
+msgstr ""
+
+msgid "Profile saved. Spike stopped."
+msgstr ""
+
+msgid "Profile saved. The runtime change is unconfirmed."
+msgstr ""
+
+msgid "Profile saved. The runtime did not change."
 msgstr ""
 
 msgid "Profile source"
@@ -1896,6 +2013,9 @@ msgid "Profile validation"
 msgstr ""
 
 msgid "Profile validation failed"
+msgstr ""
+
+msgid "Profile validation warning"
 msgstr ""
 
 msgid "Profiles"
@@ -1953,10 +2073,20 @@ msgctxt "spike"
 msgid "Queued"
 msgstr ""
 
+msgid "Read only"
+msgstr ""
+
 msgid "Read-only information from the active profile. Refresh runs only the selected panel script."
 msgstr ""
 
 msgid "Readiness"
+msgstr ""
+
+#, javascript-format
+msgid "Readiness %s · Gateway guard %s · %s"
+msgstr ""
+
+msgid "Readiness is unavailable."
 msgstr ""
 
 msgid "Readiness needs attention"
@@ -2111,6 +2241,9 @@ msgstr ""
 msgid "Reload policy list"
 msgstr ""
 
+msgid "Reload preview failed. Check the candidate profile."
+msgstr ""
+
 msgid "Reload recent tests"
 msgstr ""
 
@@ -2214,6 +2347,9 @@ msgid "Resume automatic selection"
 msgstr ""
 
 msgid "Resume observation"
+msgstr ""
+
+msgid "Retry"
 msgstr ""
 
 msgid "Retry status"
@@ -2411,22 +2547,22 @@ msgctxt "spike"
 msgid "Save Profile"
 msgstr ""
 
-msgid "Save and apply"
-msgstr ""
-
 msgid "Save and apply the Core update settings before installing."
 msgstr ""
 
-msgid "Save as and apply"
+msgid "Save as new file"
 msgstr ""
 
 msgid "Save failed"
 msgstr ""
 
-msgid "Saved and applied"
+msgid "Save profile"
 msgstr ""
 
-msgid "Saved as /etc/spike/profiles/<name>.conf"
+msgid "Save result unconfirmed"
+msgstr ""
+
+msgid "Saved and applied"
 msgstr ""
 
 msgid "Saved file checked"
@@ -2435,7 +2571,10 @@ msgstr ""
 msgid "Saved file loaded"
 msgstr ""
 
-msgid "Saving and applying…"
+msgid "Saved service setting"
+msgstr ""
+
+msgid "Saving profile…"
 msgstr ""
 
 msgid "Schedule / event"
@@ -2509,6 +2648,9 @@ msgstr ""
 msgid "Service needs attention"
 msgstr ""
 
+msgid "Service stopped. Checked the saved configuration."
+msgstr ""
+
 msgid "Session pools"
 msgstr ""
 
@@ -2516,6 +2658,9 @@ msgid "Settings"
 msgstr ""
 
 msgid "Severity"
+msgstr ""
+
+msgid "Shadowed by profile"
 msgstr ""
 
 msgid "Shared HTTP Basic / SOCKS5 credentials as username:password. Required for non-loopback listeners unless the Profile restricts proxy access to LAN."
@@ -2558,16 +2703,10 @@ msgstr ""
 msgid "Spike Core"
 msgstr ""
 
-msgid "Spike is accepting traffic."
-msgstr ""
-
-msgid "Spike is enabled at boot but is not running."
-msgstr ""
-
-msgid "Spike is running but not ready."
-msgstr ""
-
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
+msgstr ""
+
+msgid "Spike stopped."
 msgstr ""
 
 msgid "Spike will restart if the rollback passes validation."
@@ -2603,10 +2742,7 @@ msgctxt "spike"
 msgid "Start"
 msgstr ""
 
-msgid "Start Spike after confirming the active Profile and capture mode."
-msgstr ""
-
-msgid "Start automatically at boot"
+msgid "Start and Stop also save the service setting for future boots. Apply configuration builds and validates the runtime configuration from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process."
 msgstr ""
 
 msgid "Start result is unconfirmed. Check recent tasks before starting again."
@@ -2691,10 +2827,16 @@ msgstr ""
 msgid "Subscription changes"
 msgstr ""
 
-msgid "Subscription downloaded and applied."
+msgid "Subscription content is unchanged."
 msgstr ""
 
-msgid "Subscription rollback failed"
+msgid "Subscription disabled. No download was attempted."
+msgstr ""
+
+msgid "Subscription downloaded and saved."
+msgstr ""
+
+msgid "Subscription operation completed. The content change is unconfirmed."
 msgstr ""
 
 msgid "Subscription update failed"
@@ -2767,6 +2909,13 @@ msgstr ""
 msgid "Target"
 msgstr ""
 
+msgid "Target file"
+msgstr ""
+
+#, javascript-format
+msgid "Target file %s"
+msgstr ""
+
 msgid "Task"
 msgstr ""
 
@@ -2803,6 +2952,9 @@ msgid "The TLS handshake failed"
 msgstr ""
 
 msgid "The active Profile dependencies could not be inspected."
+msgstr ""
+
+msgid "The active configuration was applied."
 msgstr ""
 
 msgid "The beta channel does not accept build metadata."
@@ -2849,7 +3001,10 @@ msgstr ""
 msgid "The module source must be installed again before it can be re-enabled."
 msgstr ""
 
-msgid "The operation response does not match this request."
+msgid "The operation and automatic rollback failed. Review recovery options."
+msgstr ""
+
+msgid "The operation failed and the changes were rolled back."
 msgstr ""
 
 msgctxt "spike"
@@ -2875,18 +3030,34 @@ msgctxt "spike"
 msgid "The remote file included on line {line} has not been downloaded"
 msgstr ""
 
+#, javascript-format
+msgid "The result of operation %s is unconfirmed. Check the operation history before retrying."
+msgstr ""
+
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
+msgstr ""
+
+msgid "The runtime change is unconfirmed."
 msgstr ""
 
 msgctxt "spike"
 msgid "The runtime changed. Refresh its status before retrying."
 msgstr ""
 
+msgid "The runtime changed. Refresh the cache."
+msgstr ""
+
 msgid "The runtime changed. The original refresh result is unconfirmed."
+msgstr ""
+
+msgid "The runtime did not change."
 msgstr ""
 
 msgctxt "spike"
 msgid "The runtime is unavailable. Check that the service is running."
+msgstr ""
+
+msgid "The saved setting enables the service, but the process is stopped."
 msgstr ""
 
 msgid "The stable channel only accepts stable versions."
@@ -2898,16 +3069,22 @@ msgstr ""
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
 msgstr ""
 
-msgid "This controls boot behavior. Use the Overview page to start or stop the running service."
+msgid "This Core version may omit validation warnings."
 msgstr ""
 
 msgid "This does not clear the bounded Control API log."
+msgstr ""
+
+msgid "This feature is unsupported."
 msgstr ""
 
 msgid "This only forgets the unconfirmed result. It does not cancel or roll back a module update. Inspect the module and runtime state before continuing."
 msgstr ""
 
 msgid "This option is managed by a dedicated field."
+msgstr ""
+
+msgid "This setting is parsed but has no runtime effect."
 msgstr ""
 
 msgid "This step was not reached."
@@ -3022,7 +3199,22 @@ msgstr ""
 msgid "Unable to start throughput test. Check the policy, runtime and configured Testing URL."
 msgstr ""
 
+msgid "Unable to update all recent warnings. Refresh to retry."
+msgstr ""
+
+msgid "Unable to update events. Refresh to retry."
+msgstr ""
+
 msgid "Unable to update group test progress"
+msgstr ""
+
+msgid "Unable to update policy groups."
+msgstr ""
+
+msgid "Unable to update runtime logs. Refresh to retry."
+msgstr ""
+
+msgid "Unable to update the service log. Refresh to retry."
 msgstr ""
 
 msgid "Unavailable"
@@ -3107,6 +3299,9 @@ msgstr ""
 msgid "Use Profile setting"
 msgstr ""
 
+msgid "Use a token with printable ASCII characters and no spaces."
+msgstr ""
+
 msgid "Use key=value syntax."
 msgstr ""
 
@@ -3114,9 +3309,6 @@ msgid "User-Agent"
 msgstr ""
 
 msgid "Validate profile before start"
-msgstr ""
-
-msgid "Validate the current draft before saving. Saving replaces the file and applies it immediately."
 msgstr ""
 
 msgctxt "spike"
@@ -3177,6 +3369,9 @@ msgid "WireGuard without dns-server only reaches its private network"
 msgstr ""
 
 msgid "Without warnings / errors"
+msgstr ""
+
+msgid "YAML conversion may change routing or reject a policy."
 msgstr ""
 
 msgid "Yes"
