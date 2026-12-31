@@ -96,5 +96,10 @@ assert ".spike-provider-error," in provider_error
 assert "overflow: hidden" in provider_error
 assert "text-overflow: ellipsis" in provider_error
 assert "white-space: nowrap" in provider_error
+assert "font-variant-numeric: tabular-nums" in css.split(".spike-app {", 1)[1].split("}", 1)[0]
+summary = css.split(".spike-summary-value {", 1)[1].split("}", 1)[0]
+assert "white-space: nowrap" not in summary and "text-overflow: ellipsis" not in summary
+assert "overflow-wrap: anywhere" in css.split(".spike-summary-card {", 1)[1].split("}", 1)[0]
+assert "--spike-control-height: var(--sd-touch-height)" in single_column_member_grid
 
 print("ok  layout contract")

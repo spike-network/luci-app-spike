@@ -546,10 +546,7 @@ return view.extend({
         ),
         summaryCard(
           _("Live traffic"),
-          "%s ↓ · %s ↑".format(
-            spike.formatRate(metrics?.traffic?.download_bytes_per_second),
-            spike.formatRate(metrics?.traffic?.upload_bytes_per_second),
-          ),
+          this.summaryRates(metrics?.traffic),
           _("%s live connection(s)").format(metrics?.connections?.live ?? "—"),
           "traffic/connections",
           {
@@ -754,6 +751,15 @@ return view.extend({
     };
   },
 
+  summaryRates: function (traffic) {
+    // Allow a narrow card to break between directions only.
+    const rate = (value) => spike.formatRate(value).replace(" ", "\u00a0");
+    return "%s\u00a0↓\u00a0· %s\u00a0↑".format(
+      rate(traffic?.download_bytes_per_second),
+      rate(traffic?.upload_bytes_per_second),
+    );
+  },
+
   refreshLiveStats: function () {
     const read = this.liveRead = (this.liveRead || 0) + 1;
     const now = Date.now();
@@ -847,13 +853,7 @@ return view.extend({
       const summaryService = document.getElementById("spike-summary-service");
       if (summaryService) summaryService.textContent = processLabel;
       const rates = document.getElementById("spike-summary-rates");
-      if (rates)
-        rates.textContent = running
-          ? "%s ↓ · %s ↑".format(
-              spike.formatRate(traffic?.download_bytes_per_second),
-              spike.formatRate(traffic?.upload_bytes_per_second),
-            )
-          : "—";
+      if (rates) rates.textContent = running ? this.summaryRates(traffic) : "—";
       const connections = document.getElementById("spike-summary-connections");
       if (connections)
         connections.textContent = _("%s live connection(s)").format(liveCount ?? "—");

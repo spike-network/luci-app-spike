@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { presentation } from "./fixtures/presentation.mjs";
 
 const source = readFileSync(new URL("../luci-app-spike/htdocs/luci-static/resources/view/spike/status.js", import.meta.url), "utf8");
 const start = source.indexOf("  planLive:");
@@ -19,7 +20,7 @@ const spike = {
   refreshSummary: async () => { calls.push("summary"); return summary; },
   metrics: async () => { calls.push("metrics"); return { ...metricsResult, event_namespace: summary?.event_namespace || "mock-runtime" }; },
   outbound: async () => { calls.push("outbound"); return { ...outboundResult, event_namespace: summary?.event_namespace || "mock-runtime" }; },
-  formatRate: (value) => `rate:${value}`, stateLabel: (value) => value,
+  formatRate: presentation.formatRate, stateLabel: (value) => value,
 };
 const makePage = () => new Function("spike", "document", "location", "_", "humanDuration",
   "return ({" + source.slice(start, end) + "});")(
@@ -168,6 +169,13 @@ assert.deepEqual(await tick(undefined), ["metrics", "outbound"]);
   );
   await tick(structuredClone(fixture), stoppedPage);
   assert.deepEqual(stoppedPage.liveMetrics, goodMetrics);
+  assert.equal(
+    elements["spike-summary-rates"].textContent,
+    "0.2\u00a0KB/s\u00a0↓\u00a0· 0.1\u00a0KB/s\u00a0↑",
+  );
+  assert.deepEqual(stoppedPage.summaryRates({
+    download_bytes_per_second: 524288, upload_bytes_per_second: 4194304,
+  }).split(" "), ["512\u00a0KB/s\u00a0↓\u00a0·", "4\u00a0MB/s\u00a0↑"]);
   assert.deepEqual(stoppedPage.liveOutbound, goodOutbound);
   assert.ok(stoppedPage.liveMetricsAt > 0);
   assert.notEqual(stoppedPage.liveSeen, null);

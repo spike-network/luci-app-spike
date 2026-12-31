@@ -7,6 +7,8 @@
 .spike-information-panel-content { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-family: inherit; }
 
 .spike-app {
+  --spike-copy-measure: 65ch;
+  --spike-title-tracking: -0.02em;
   --spike-ink: var(--sd-text);
   --spike-ink-soft: var(--sd-muted);
   --spike-paper: var(--sd-surface);
@@ -35,8 +37,45 @@
   color: var(--spike-ink);
   background: var(--spike-paper);
   font-family: var(--sd-font);
-  font-size: 0.875rem;
+  font-size: var(--sd-text-body);
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.spike-app:lang(zh) {
+  --spike-copy-measure: 40em;
+  --spike-title-tracking: normal;
+}
+
+.spike-app :where(h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.spike-app :where(h2, h3, h4, p, label, th, small, .btn, .cbi-map-descr, .cbi-value-description) {
+  text-autospace: normal;
+}
+
+.spike-app :where(pre, code, input, textarea, .spike-group-title-line h3) {
+  text-autospace: no-autospace;
+}
+
+.spike-app :is(
+  .cbi-map-descr,
+  .cbi-value-description,
+  .spike-page-head p,
+  .spike-control-note,
+  .spike-gateway-wizard > p,
+  .spike-group-batch > small
+) {
+  max-width: var(--spike-copy-measure);
+  line-height: 1.6;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 :root.spike-theme-dark .spike-app {
@@ -53,9 +92,9 @@
 }
 
 .spike-app .spike-kicker {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--sd-space-1);
   color: var(--spike-ink-soft);
-  font-size: 0.8125rem;
+  font-size: var(--sd-text-small);
   font-weight: 500;
 }
 
@@ -64,19 +103,17 @@
   margin: 0;
   color: var(--spike-ink);
   font-family: inherit;
-  font-size: 1.5rem;
+  font-size: var(--sd-text-title);
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: var(--spike-title-tracking);
   line-height: 1.25;
 }
 
 .spike-app > .cbi-map-descr,
 .spike-page-head p {
-  max-width: 56rem;
-  margin: 0.4rem 0 0;
+  margin: var(--sd-space-1) 0 0;
   color: var(--spike-ink-soft);
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: var(--sd-text-body);
 }
 
 .spike-page-head {
@@ -86,8 +123,6 @@
   align-items: center;
   justify-content: space-between;
   min-height: 0;
-  padding: 0 0 1rem;
-  border-bottom: 1px solid var(--spike-line);
 }
 
 .spike-page-head-copy {
@@ -122,17 +157,16 @@
 
 .spike-signal-value {
   color: var(--spike-ink);
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
-  font-size: 0.8125rem;
+  font-size: var(--sd-text-body);
   font-weight: 600;
   letter-spacing: 0;
 }
 
 .spike-signal-label {
-  margin-top: 0.22rem;
+  margin-top: var(--sd-space-1);
   color: var(--spike-ink-soft);
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: var(--sd-text-small);
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -158,17 +192,17 @@
 
 .spike-app .cbi-section > h3,
 .spike-app .cbi-section > h4 {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--sd-space-3);
   color: var(--spike-ink);
   font-family: inherit;
-  font-size: 1.0625rem;
+  font-size: var(--sd-text-section);
   font-weight: 600;
   letter-spacing: 0;
 }
 
 .spike-app .cbi-section > h4 {
-  margin-top: 1.35rem;
-  font-size: 1rem;
+  margin: var(--sd-space-6) 0 var(--sd-space-2);
+  font-size: var(--sd-text-body);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -247,9 +281,9 @@
 }
 
 .spike-provider-error {
-  margin-top: 0.2rem;
+  margin-top: var(--sd-space-1);
   color: var(--spike-danger);
-  font-size: 0.78rem;
+  font-size: var(--sd-text-small);
 }
 
 .spike-app .table {
@@ -272,8 +306,9 @@
   border-bottom: 1px solid var(--spike-line);
   background: var(--spike-paper-deep);
   color: var(--spike-ink-soft);
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
-  font-size: 0.8125rem;
+  font-family: inherit;
+  font-size: var(--sd-text-small);
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
@@ -284,8 +319,8 @@
 .spike-app .table td {
   padding: 0.6rem 0.7rem;
   border-bottom: 1px solid var(--spike-line);
-  font-size: 0.86rem;
-  line-height: 1.45;
+  font-size: var(--sd-text-body);
+  line-height: 1.5;
   vertical-align: middle;
 }
 
@@ -304,11 +339,6 @@
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-}
-
-.spike-kv-table td:last-child,
-.spike-log-count {
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
 }
 
 .spike-app .btn {
@@ -392,13 +422,13 @@
   height: var(--spike-control-height);
   min-height: var(--spike-control-height);
   margin: 0 !important;
-  padding: 0.48rem 0.7rem !important;
+  padding: 0.3rem 0.7rem !important;
+  font: 400 var(--sd-text-body) / 1.25 var(--sd-font);
   border: 1px solid var(--spike-control-border) !important;
   border-radius: 8px !important;
   background: var(--spike-control-surface) !important;
   box-shadow: none !important;
   color: var(--spike-control-ink) !important;
-  line-height: 1.25;
 }
 
 .spike-app textarea {
@@ -413,8 +443,7 @@
 
 .spike-app textarea,
 .spike-app pre {
-  font-family:
-    "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace !important;
+  font-family: var(--sd-mono) !important;
 }
 
 .spike-app input[type="checkbox"] {
@@ -438,9 +467,9 @@
   margin: 0;
   padding: 0.4rem 0 0;
   color: var(--spike-ink);
-  font-size: 0.8125rem;
+  font-size: var(--sd-text-body);
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
 }
 
@@ -454,11 +483,9 @@
 }
 
 .spike-app .cbi-value-description {
-  margin-top: 0.2rem;
+  margin-top: var(--sd-space-1);
   color: var(--spike-ink-soft);
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  font-size: var(--sd-text-small);
 }
 
 @media (min-width: 601px) {
@@ -469,7 +496,6 @@
   .spike-app .cbi-value .btn {
     padding: 0.3rem 0.6rem !important;
     border-radius: 6px !important;
-    font-size: 0.8125rem;
     line-height: 1.25;
   }
 }
@@ -641,8 +667,8 @@
 .spike-field > span,
 .spike-filter-bar > label {
   color: var(--spike-ink-soft);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--sd-text-small);
+  font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -710,6 +736,13 @@
 
 .spike-groups > .cbi-section {
   border-top-color: var(--spike-cyan);
+}
+
+.spike-group-batch > small {
+  display: block;
+  margin-top: var(--sd-space-2);
+  font-size: var(--sd-text-small);
+  color: var(--spike-ink-soft);
 }
 
 .spike-app.spike-groups > .spike-filter-bar {
@@ -863,7 +896,7 @@
   overflow: hidden;
   color: var(--spike-ink);
   font-family: inherit;
-  font-size: 1rem;
+  font-size: var(--sd-text-section);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -874,11 +907,9 @@
   padding: 0.18rem 0.38rem;
   border-radius: 4px;
   background: var(--spike-compact-surface);
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  opacity: 0.78;
+  font-size: var(--sd-text-small);
+  font-weight: 500;
+  color: var(--spike-ink-soft);
   text-transform: none;
 }
 
@@ -892,8 +923,8 @@
 .spike-group-meta {
   justify-content: flex-end;
   overflow: hidden;
-  font-size: 0.8125rem;
-  opacity: 0.78;
+  font-size: var(--sd-text-small);
+  color: var(--spike-ink-soft);
   white-space: nowrap;
 }
 
@@ -1005,7 +1036,7 @@
 .spike-member-name {
   display: block;
   overflow: hidden;
-  font-size: 0.875rem;
+  font-size: var(--sd-text-body);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1017,9 +1048,8 @@
   align-items: center;
   min-width: 0;
   margin-top: 0.25rem;
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
-  font-size: 0.8125rem;
-  opacity: 0.72;
+  font-size: var(--sd-text-small);
+  color: var(--spike-ink-soft);
 }
 
 .spike-member-type {
@@ -1068,8 +1098,8 @@
   box-shadow: none !important;
   color: var(--spike-cyan) !important;
   cursor: pointer;
-  font-family: "SFMono-Regular", "Cascadia Code", "IBM Plex Mono", monospace;
-  font-size: 0.8125rem;
+  font: 600 var(--sd-text-small) / 1.35 var(--sd-font);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1228,14 +1258,9 @@
     border-radius: 0;
   }
 
-  .spike-page-head {
-    min-height: 0;
-    padding-bottom: 1.1rem;
-  }
-
-  .spike-app > h2,
-  .spike-page-head h2 {
-    font-size: 1.5rem;
+  .spike-app,
+  .spike-app .cbi-value {
+    --spike-control-height: var(--sd-touch-height);
   }
 
   .spike-app .cbi-section {
@@ -1305,10 +1330,6 @@
     width: 100%;
     margin-left: 0;
     text-align: right;
-  }
-
-  .spike-group-title-line h3 {
-    font-size: 1rem;
   }
 
   .spike-group-heading {
@@ -1419,9 +1440,7 @@
 
 .spike-app .spike-gateway-wizard > p {
   margin: 0.5rem 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  font-size: var(--sd-text-small);
 }
 
 .spike-app .spike-recipe-controls {
@@ -1573,6 +1592,10 @@
   .spike-app .spike-signal {
     flex: 1 1 6rem;
   }
+  .spike-app :is(.spike-provider-source-path, .spike-provider-error, .spike-provider-task-summary) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .spike-app .spike-connections-table,
   .spike-app .spike-connections-table tbody {
     display: block;
@@ -1603,7 +1626,7 @@
     align-self: center;
   }
   .spike-app .spike-connection-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   }
   .spike-app .spike-connection-filters > :first-child,
   .spike-app .spike-connection-filters > .btn {
@@ -1752,12 +1775,13 @@
 .spike-mode-heading span {
   margin: 0;
   color: var(--spike-ink);
-  font-size: 1.0625rem;
+  font-size: var(--sd-text-section);
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .spike-section-heading p {
-  margin: 0.3rem 0 0;
+  margin: var(--sd-space-1) 0 0;
   color: var(--spike-ink-soft);
 }
 
@@ -1766,7 +1790,7 @@
 }
 
 .spike-control-note {
-  margin: 0.65rem 0 0;
+  margin: var(--sd-space-2) 0 0;
   color: var(--spike-ink-soft);
   font-size: 0.8125rem;
 }
@@ -1779,8 +1803,7 @@
 
 .spike-mode-heading strong {
   color: var(--spike-cyan);
-  font-family: var(--sd-mono);
-  font-size: 0.8125rem;
+  font-size: var(--sd-text-small);
   text-transform: uppercase;
 }
 
@@ -1866,8 +1889,11 @@
 .spike-summary-card {
   display: flex;
   flex-direction: column;
-  min-height: 7rem;
-  padding: 0.85rem;
+  gap: var(--sd-space-1);
+  height: 100%;
+  min-height: 6.25rem;
+  padding: var(--sd-space-3) var(--sd-space-4);
+  overflow-wrap: anywhere;
   border: 1px solid var(--spike-line);
   border-radius: var(--sd-radius);
   background: var(--spike-card);
@@ -1899,17 +1925,16 @@
 .spike-summary-label,
 .spike-summary-detail {
   color: var(--spike-ink-soft);
-  font-size: 0.8125rem;
+  font-size: var(--sd-text-small);
 }
 
 .spike-summary-value {
-  margin: auto 0 0.3rem;
-  overflow: hidden;
+  margin-top: var(--sd-space-1);
   color: var(--spike-ink);
-  font-family: var(--sd-mono);
-  font-size: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--sd-text-section);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 .spike-recent-problems li {
@@ -1944,11 +1969,13 @@
 }
 
 .spike-runtime-details > summary strong {
-  font-size: 1.0625rem;
+  font-size: var(--sd-text-section);
+  font-weight: 600;
 }
 
 .spike-runtime-details > summary span {
   color: var(--spike-ink-soft);
+  font-size: var(--sd-text-small);
 }
 
 .spike-runtime-details[open] > summary {
@@ -1963,8 +1990,8 @@
 
 .spike-detail-grid h3,
 .spike-detail-section h3 {
-  margin: 0 0 0.6rem;
-  font-size: 1rem;
+  margin: 0 0 var(--sd-space-2);
+  font-size: var(--sd-text-section);
 }
 
 .spike-detail-section {
@@ -1998,10 +2025,6 @@
 
   .spike-summary-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .spike-summary-card {
-    min-height: 6.25rem;
   }
 
   .spike-global-policy {
