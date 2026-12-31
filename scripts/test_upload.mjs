@@ -43,6 +43,7 @@ try {
   assert.ok(revision);
   assert.doesNotMatch(recipeText, /beta\.1|^SPIKE_SHA256_\S+:=$/m);
   const workflow = readFileSync(join(root, '.github/workflows/openwrt-packages.yml'), 'utf8');
+  assert.match(workflow.split('      - name: Validate requested release')[0], /fetch-depth: 0/);
   assert.match(workflow, /ref: \$\{\{ steps.pin.outputs.revision \}\}/);
   assert.match(workflow, /rev-parse HEAD/);
   assert.match(workflow, /from scripts\.release_version import command, resolve/);
@@ -340,7 +341,9 @@ console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(p
   const oldApply = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
   assert.notEqual(oldApply.status, 0);
   write(obsolete, readFileSync(mockApply, 'utf8').replace('"luci":{"prepared":""}', '"luci":{}'), 0o755);
-  assert.match(makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`).stderr, /lacks staged Core and LuCI updates/);
+  const missingUpdates = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
+  assert.notEqual(missingUpdates.status, 0);
+  assert.match(missingUpdates.stderr, /lacks staged Core and LuCI updates/);
   assert.match(oldApply.stderr, /profile-text/);
   const oldCore = join(temp, 'old-core');
   write(oldCore, readFileSync(mockCore, 'utf8').replace(',"validation_warnings":[]', ''), 0o755);

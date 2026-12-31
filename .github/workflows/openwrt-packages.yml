@@ -41,6 +41,8 @@ jobs:
       - name: Check out packaging repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # release.py uses tags on the selected commit even for branch builds.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Validate requested release
