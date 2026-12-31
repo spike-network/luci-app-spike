@@ -130,6 +130,8 @@ function trackRates(tracker, live, now) {
 function mergeRecentConnections(previous, result) {
 	if (!Array.isArray(result?.recent_ids))
 		return result;
+	if (previous?.event_namespace !== result.event_namespace)
+		return null;
 	const known = new Map();
 	for (const row of [...(result.recent || []), ...(previous?.recent || [])])
 		if (!known.has(row.id))
@@ -151,6 +153,8 @@ function mergeRecentConnections(previous, result) {
 // record never received), so the caller restarts from an empty cursor.
 function applyConnectionChanges(previous, changes) {
 	if (!Array.isArray(changes?.live) || !Array.isArray(changes?.recent_ids) || typeof changes?.cursor !== 'string')
+		return null;
+	if (previous && previous.event_namespace !== changes.event_namespace && changes.reset !== true)
 		return null;
 	const reset = changes.reset === true || !previous;
 	const live = new Map((reset ? [] : previous.live || []).map((row) => [row.id, row]));
@@ -180,6 +184,8 @@ function applyConnectionChanges(previous, changes) {
 	return {
 		live: [...live.values()].sort((left, right) => left.id - right.id),
 		recent,
+		event_namespace: changes.event_namespace,
+		reset,
 		changes_cursor: changes.cursor
 	};
 }
@@ -251,7 +257,7 @@ function renderTable(title, rows, killable) {
 				E('button', {
 					'class': 'btn cbi-button-negative',
 					'aria-label': _('Kill connection %s').format(row.id),
-					'click': ui.createHandlerFn(this, 'handleKill', row.id)
+					'click': ui.createHandlerFn(this, 'handleKill', row.id, this?.connectionData?.event_namespace)
 				}, _('Kill', 'spike'))
 			] : [])
 		]));
@@ -423,6 +429,11 @@ return view.extend({
 		const fetch = this.changesSupported === false ? () => legacy(this.connectionData?.recent_cursor || '')
 			: () => feed(this.connectionData?.changes_cursor || '');
 		this.refreshPromise = fetch().then((result) => {
+			if (result.reset || this.connectionData?.event_namespace !== result.event_namespace) {
+				this.detailDisclosures = new Map();
+				this.expandedConnectionIds = new Set();
+				this.rateTracker = {};
+			}
 			this.connectionData = result;
 			this.rateTracker ||= {};
 			this.rates = trackRates(this.rateTracker, result.live || [], Date.now());
@@ -438,19 +449,29 @@ return view.extend({
 		return this.refreshPromise;
 	},
 
-	handleKill: function (id) {
+	handleKill: function (id, namespace) {
+		const current = () => namespace && namespace === this.connectionData?.event_namespace;
+		const changed = () => {
+			ui.addNotification(null, E('p', _('The runtime changed. Refresh its status before retrying.', 'spike')), 'warning');
+			return this.refreshConnections();
+		};
+		if (!current())
+			return changed();
 		ui.showModal(_('Kill connection'), [
 			E('p', _('Kill connection %s?').format(id)),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				E('button', { 'class': 'btn cbi-button-negative', 'click': () => {
 					ui.hideModal();
-					return spike.connectionKill(id).then((result) => {
+					if (!current())
+						return changed();
+					return spike.connectionKill(id, namespace).then((result) => {
 						const err = spike.errorText(result);
 						if (err)
-							return ui.addNotification(null, E('p', err), 'danger');
-						return this.refreshConnections();
-					});
+							ui.addNotification(null, E('p', err), 'danger');
+					}).catch((error) => {
+						ui.addNotification(null, E('p', error.message || String(error)), 'danger');
+					}).then(() => this.refreshConnections());
 				} }, _('Kill connection'))
 			])
 		]);

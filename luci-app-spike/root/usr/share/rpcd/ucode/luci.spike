@@ -1308,8 +1308,8 @@ const methods = {
 			// A cursor returns only newly finished records plus the current recent ids.
 			const cursor = sprintf('%s', req_args(request).recent_after || '');
 			if (cursor != '' && match(cursor, /^[0-9a-f]{1,16}-[0-9]{1,20}$/))
-				return call_api('GET', '/spike/connections?recent_after=' + cursor);
-			return call_api('GET', '/spike/connections');
+				return observed_api_request('GET', '/spike/connections?recent_after=' + cursor);
+			return observed_api_request('GET', '/spike/connections');
 		}
 	},
 
@@ -1328,8 +1328,8 @@ const methods = {
 		call: function (request) {
 			const since = sprintf('%s', req_args(request).since || '');
 			if (since != '' && length(since) <= 128 && match(since, /^[0-9a-f]{1,16}(-[0-9a-f]{1,20}){1,4}$/))
-				return call_api('GET', '/spike/connections/changes?since=' + since, null, true);
-			return call_api('GET', '/spike/connections/changes', null, true);
+				return observed_api_request('GET', '/spike/connections/changes?since=' + since);
+			return observed_api_request('GET', '/spike/connections/changes');
 		}
 	},
 
@@ -1363,15 +1363,13 @@ const methods = {
 	},
 
 	connection_kill: {
-		args: { id: '0' },
+		args: { id: '0', namespace: '' },
 		call: function (request) {
-			const id = req_args(request).id;
-			if (id == null || id == '')
-				return { ok: false, error: 'id is required' };
-			const text = sprintf('%s', id);
-			if (!match(text, /^[0-9]+$/))
-				return { ok: false, error: 'invalid connection id' };
-			return call_api('DELETE', '/spike/connections/' + text);
+			const args = req_args(request);
+			if (type(args.namespace) != 'string' || !match(args.namespace, /^[A-Za-z0-9_.-]{1,128}$/) ||
+				index(args.namespace, chr(0)) >= 0 || !throughput_task_id(args.id))
+				return { ok: false, http_status: 400 };
+			return observed_api_request('DELETE', '/spike/connections/' + args.id, null, args.namespace);
 		}
 	},
 

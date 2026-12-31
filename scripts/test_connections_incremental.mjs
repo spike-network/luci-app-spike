@@ -84,6 +84,19 @@ assert.deepEqual(connections.connectionData.live.map((item) => [item.id, item.up
 assert.deepEqual(ids(), [1, 7]);
 assert.equal(connections.connectionData.changes_cursor, "a-2-2-0");
 
+// A changed engine must not apply counters to an old, same-numbered row.
+connections.connectionData.event_namespace = "old";
+connections.detailDisclosures = new Map([["2", { open: true }]]);
+connections.expandedConnectionIds = new Set(["2"]);
+feeds = [feed({ event_namespace: "new", live_stats: [{ id: 2 }] }),
+  feed({ event_namespace: "new", reset: true, live: [full(2)] })];
+await connections.refreshConnections();
+assert.deepEqual(requests.splice(0), ["feed:a-2-2-0", "feed:"]);
+assert.equal(connections.connectionData.event_namespace, "new");
+assert.equal(connections.detailDisclosures.size, 0);
+assert.equal(connections.expandedConnectionIds.size, 0);
+assert.deepEqual(ids(), []);
+
 // reset discards everything held.
 feeds = [feed({ reset: true, cursor: "b-1-0-0", live: [full(9)], recent: [], recent_ids: [] })];
 await connections.refreshConnections();
@@ -112,25 +125,32 @@ const rpc = readFileSync(new URL("../luci-app-spike/root/usr/share/rpcd/ucode/lu
 const start = rpc.indexOf("\tconnections: {");
 const end = rpc.indexOf("\n\tdevices:", start);
 assert.ok(start >= 0 && end > start);
-const rpcHandler = (name) => new Function("call_api", "req_args", "sprintf", "match", "length",
+let namespace = "engine-a";
+const transport = (method, path, body, status, expected) => ({ method, path, status, expected });
+const observed = new Function("call_api", "runtime_namespace",
+  rpc.slice(rpc.indexOf("function observed_api_request("), rpc.indexOf("function throughput_task_id(")) +
+  "return observed_api_request;")(transport, () => namespace);
+const rpcHandler = (name) => new Function("call_api", "observed_api_request", "req_args", "sprintf", "match",
+  "length", "type", "index", "chr", "throughput_task_id",
   "return ({" + rpc.slice(rpc.indexOf(`\t${name}: {`), rpc.indexOf("\n\t},\n", rpc.indexOf(`\t${name}: {`)) + 4) + "})." + name + ";")(
-  (method, path, body, status) => ({ method, path, status }),
-  (request) => request?.args || {}, (_, value) => String(value), (value, pattern) => value.match(pattern), (value) => value.length);
+  transport, observed, (request) => request?.args || {}, (_, value) => String(value),
+  (value, pattern) => value.match(pattern), (value) => value.length, (value) => typeof value,
+  (value, item) => value.indexOf(item), String.fromCharCode, (id) => Number.isSafeInteger(Number(id)) && Number(id) > 0);
+const read = (path) => ({ method: "GET", path, status: true, expected: namespace, event_namespace: namespace });
 const changes = rpcHandler("connections_changes");
-assert.deepEqual(changes.call({ args: { since: "1f-42-3-a" } }), { method: "GET", path: "/spike/connections/changes?since=1f-42-3-a", status: true });
+assert.deepEqual(changes.call({ args: { since: "1f-42-3-a" } }), read("/spike/connections/changes?since=1f-42-3-a"));
 for (const cursor of [undefined, "", "zz-1", "1f", "1f-4&x=1", "1f-4/../x", "1f-4 2", "a".repeat(200)])
-  assert.deepEqual(changes.call({ args: { since: cursor } }), { method: "GET", path: "/spike/connections/changes", status: true }, String(cursor));
-assert.deepEqual(rpcHandler("refresh_summary").call(), { method: "GET", path: "/spike/refresh/summary", status: true });
-
-const handler = new Function("call_api", "req_args", "sprintf", "match",
-  "return ({" + rpc.slice(start, end) + "}).connections;")(
-  (method, path) => ({ method, path }),
-  (request) => request?.args || {},
-  (_, value) => String(value),
-  (value, pattern) => value.match(pattern),
-);
-assert.deepEqual(handler.call({ args: { recent_after: "1f-42" } }), { method: "GET", path: "/spike/connections?recent_after=1f-42" });
+  assert.deepEqual(changes.call({ args: { since: cursor } }), read("/spike/connections/changes"), String(cursor));
+assert.deepEqual(rpcHandler("refresh_summary").call(), { method: "GET", path: "/spike/refresh/summary", status: true, expected: undefined });
+const handler = rpcHandler("connections");
+assert.deepEqual(handler.call({ args: { recent_after: "1f-42" } }), read("/spike/connections?recent_after=1f-42"));
 for (const cursor of [undefined, "", "1f", "x-1", "1f-4&limit=1", "1f-4/../x", "12345678901234567-1"])
-  assert.deepEqual(handler.call({ args: { recent_after: cursor } }), { method: "GET", path: "/spike/connections" }, String(cursor));
-
-console.log("incremental recent connections merge and RPC cursor validation passed");
+  assert.deepEqual(handler.call({ args: { recent_after: cursor } }), read("/spike/connections"), String(cursor));
+const kill = rpcHandler("connection_kill");
+const request = { args: { id: "42", namespace } };
+assert.deepEqual(kill.call(request), { ...read("/spike/connections/42"), method: "DELETE" });
+namespace = "engine-b";
+assert.equal(kill.call(request).http_status, 412);
+namespace = null;
+assert.equal(kill.call(request).http_status, 412);
+console.log("incremental connections, runtime binding and RPC cursor validation passed");

@@ -319,7 +319,7 @@ const directRequestCases = [
   ["outbound_set", { mode: "global", policy: "PROXY" }, { method: "PUT", path: "/spike/outbound", body: { mode: "global", policy: "PROXY" } }],
   ["group_select", { group: "PROXY", member: "DIRECT" }, { method: "POST", path: "/spike/select", body: { group: "PROXY", member: "DIRECT", retest_active: false } }],
   ["group_auto", { group: "PROXY" }, { method: "DELETE", path: "/spike/select", body: { group: "PROXY", retest_active: false } }],
-  ["connection_kill", { id: "42" }, { method: "DELETE", path: "/spike/connections/42", body: null }],
+  ["connection_kill", { id: "42", namespace: "mock-runtime" }, { method: "DELETE", path: "/spike/connections/42", body: null }],
   ["group_test", { group: "PROXY" }, { method: "POST", path: "/spike/group-tests", body: { group: "PROXY" } }],
   ["group_test", { group: "PROXY", member: "DIRECT", namespace: "mock-runtime" }, { method: "POST", path: "/spike/group-tests", body: { group: "PROXY", member: "DIRECT" } }],
   ["policy_probe", { policy_names: ["DIRECT", "PROXY"], url: "https://example.test/mock", namespace: "mock-runtime" }, { method: "POST", path: "/spike/policies/test", body: { policy_names: ["DIRECT", "PROXY"], url: "https://example.test/mock" } }],
@@ -338,7 +338,7 @@ const emptyIds = call("provider_refresh_start", { ids: [] });
 assert.equal(emptyIds.requests.length, 0);
 assert.equal(emptyIds.result.ok, false);
 assert.equal(emptyIds.result.http_status, 400);
-for (const method of ["throughput_task", "throughput_cancel"]) {
+for (const method of ["throughput_task", "throughput_cancel", "connection_kill"]) {
   for (const ns of ["", "mock/ns", "mock\0ns"]) {
     const rejected = call(method, { id: "1", namespace: ns });
     assert.equal(rejected.requests.length, 0, `${method} must reject invalid namespace`);

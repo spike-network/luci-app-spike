@@ -8,24 +8,32 @@ function E(tag, attrs, children) {
   return { tag, attrs, children };
 }
 let modal, hidden = 0;
-const ui = { showModal: (title, children) => { modal = { title, children }; }, hideModal: () => { hidden++; } };
+const ui = { addNotification() {}, showModal: (title, children) => { modal = { title, children }; }, hideModal: () => { hidden++; } };
 const calls = [];
 const page = new Function("view", "ui", "poll", "spike", "E", "_", read("connections.js"))(
   { extend: (value) => value }, ui, {},
-  { connectionKill: async (id) => { calls.push(id); return {}; }, errorText: () => "" }, E, (value) => value,
+  { connectionKill: async (id, namespace) => { calls.push([id, namespace]); return {}; }, errorText: () => "" }, E, (value) => value,
 );
-page.refreshConnections = async () => {};
-page.handleKill(42);
+let refreshes = 0;
+page.refreshConnections = async () => { refreshes++; };
+page.connectionData = { event_namespace: "first" };
+page.handleKill(42, "first");
 assert.equal(modal.title, "Kill connection");
 assert.deepEqual(calls, [], "opening a confirmation never kills a connection");
 modal.children[1].children[0].attrs.click();
 assert.deepEqual(calls, [], "Cancel preserves the connection");
-page.handleKill(42);
+page.handleKill(42, "first");
 const kill = modal.children[1].children[1];
 assert.equal(kill.children, "Kill connection");
 assert.match(kill.attrs.class, /cbi-button-negative/);
 await kill.attrs.click();
-assert.deepEqual(calls, [42]);
+assert.deepEqual(calls, [[42, "first"]]);
+page.handleKill(42, "first");
+page.connectionData = { event_namespace: "second" };
+await modal.children[1].children[1].attrs.click();
+await page.handleKill(42, undefined);
+assert.deepEqual(calls, [[42, "first"]], "stale and unknown identities never kill a reused id");
+assert.equal(refreshes, 3);
 
 const source = read("profile.js");
 const start = source.indexOf("select.addEventListener('change',");

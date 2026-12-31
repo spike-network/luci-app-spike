@@ -190,7 +190,7 @@ const row = {
   upload_bytes: 123,
   download_bytes: 456,
 };
-const rendered = connections.render({ live: [row], recent: [] });
+const rendered = connections.render({ event_namespace: "mock-runtime", live: [row], recent: [] });
 function nodes(node) {
   return node && typeof node === "object"
     ? [node, ...node.children.flatMap(nodes)]
