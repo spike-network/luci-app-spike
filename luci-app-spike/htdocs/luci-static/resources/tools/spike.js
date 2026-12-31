@@ -88,7 +88,7 @@ const callRouteExplain = declareSpike('route_explain', [
 	'destination_ip', 'process_name', 'process_path', 'process_cgroup', 'url', 'user_agent'
 ]);
 const callLogs = declareSpike('logs', ['limit']);
-const callEvents = declareSpike('events', ['limit', 'category', 'severity']);
+const callEvents = declareSpike('events', ['limit', 'category', 'severity', 'exclude_logs']);
 const callDoctor = declareSpike('doctor', ['gateway']);
 const callCheck = declareSpike('check', ['name']);
 const callCheckContent = declareSpike('check_content', ['content']);
@@ -592,8 +592,8 @@ return baseclass.extend({
 		);
 	},
 	logs: function (limit) { return callLogs(String(limit || 80)); },
-	events: function (limit, category, severity) {
-		return callEvents(String(limit || 200), category || '', severity || '');
+	events: function (limit, category, severity, excludeLogs) {
+		return callEvents(String(limit || 200), category || '', severity || '', !!excludeLogs);
 	},
 	doctor: function (gateway) { return callDoctor(!!gateway); },
 	check: function (name) { return callCheck(name || ''); },

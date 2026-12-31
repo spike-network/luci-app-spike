@@ -35,7 +35,7 @@ let logData = { ok: true, event_namespace: 'mock-a', entries: [entry(1), entry(2
 let eventData = { ok: true, event_namespace: 'mock-a', events: [entry(1), entry(2)] };
 const spike = { ...presentation, decorate() {}, pageHeader() {}, readLog: async () => ({ ok: true, content: 'mock-service\n' }),
   logs: async limit => { assert.equal(limit, 500); return logData; },
-  events: async limit => { assert.equal(limit, 500); return eventData; } };
+  events: async (...args) => { assert.deepEqual(args, [500, "", "", true]); return eventData; } };
 const loadPage = name => new Function('view', 'poll', 'ui', 'spike', 'journal', 'E', '_', 'L', 'document', read(`view/spike/${name}.js`))(
   { extend: value => value }, { add() {} }, { createHandlerFn: (owner, method) => owner[method].bind(owner),
     addNotification: (_, message) => notices.push(message) }, spike, journal, E, value => value,
@@ -140,3 +140,21 @@ await events.refresh();
 assert.equal(events.readWarning.textContent, '');
 delete String.prototype.format;
 console.log('Actual LuCI log/event controls cover frozen clear/resume, combo filters, raw exports, bounded snapshots, namespace adoption, stale reads and safe download errors');
+
+// Run the actual event bridge and handler. An older engine may ignore the new flag.
+const rpc = readFileSync(new URL("../luci-app-spike/root/usr/share/rpcd/ucode/luci.spike", import.meta.url), "utf8");
+const start = rpc.indexOf("\tevents: {");
+const handler = new Function("req_args", "min", "max", "int", "sprintf", "match", "observed_api_request",
+  "return ({" + rpc.slice(start, rpc.indexOf("\n\t},", start) + 4) + "}).events.call;")(
+  request => request.args, Math.min, Math.max, Number, (_, value) => String(value),
+  (value, pattern) => value.match(pattern), (method, path) => ({ method, path }));
+const bridge = new Function("baseclass", "rpc", read("tools/spike.js"))(
+  { extend: value => value }, { declare: spec => (...values) =>
+    handler({ args: Object.fromEntries(spec.params.map((key, i) => [key, values[i]])) }) });
+for (const severity of ["warning", "error", ""]) {
+  const limit = severity ? 30 : 500;
+  assert.deepEqual(bridge.events(limit, "", severity, true), {
+    method: "GET", path: "/spike/events?limit=" + limit + "&exclude_logs=true" + (severity ? "&severity=" + severity : ""),
+  });
+}
+assert.equal(bridge.events(30).path, "/spike/events?limit=30");

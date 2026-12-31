@@ -179,14 +179,11 @@ function actionButton(id, label, handler, style, disabled) {
   );
 }
 
-function problemEvents(events) {
-  return (events || [])
-    .filter((event) => ["warning", "error"].includes(String(event.severity || "").toLowerCase()))
-    .slice()
-    .sort(
-      (left, right) =>
-        Number(right.occurred_at_unix_ms || 0) - Number(left.occurred_at_unix_ms || 0),
-    );
+const problemSeverities = ["warning", "error"];
+
+function loadProblems() {
+  return Promise.all(problemSeverities.map(severity =>
+    spike.events(30, "", severity, true).catch(() => null)));
 }
 
 function readinessFor(gateway, result) {
@@ -355,7 +352,7 @@ return view.extend({
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
       spike.configurationDiff().catch(() => null),
       spike.ready().catch(() => null),
-      spike.events(30).catch(() => ({ events: [] })),
+      loadProblems(),
     ]);
   },
 
@@ -373,7 +370,6 @@ return view.extend({
     const policies = observed(data[6])?.policies || [];
     const operation = data[7] || { phase: "idle", result: "idle" };
     const configDiff = data[8];
-    const problems = problemEvents(data[10]?.events);
     const transitioning = operation.result === "running";
     this.transitioning = transitioning;
     this.profileRecoveryPending = operation.profile_recovery_pending === true;
@@ -552,32 +548,10 @@ return view.extend({
       );
     }
 
-    if (problems.length) {
-      body.appendChild(
-        E("section", { class: "cbi-section spike-recent-problems" }, [
-          E("div", { class: "spike-section-heading" }, [
-            E("div", [
-              E("h3", _("Recent warnings")),
-              E("p", _("The latest warning and error events reported by Spike Core.")),
-            ]),
-            navLink("troubleshooting/events", _("All events")),
-          ]),
-          E(
-            "ul",
-            problems.slice(0, 5).map((event) =>
-              E("li", { class: "is-" + (event.severity || "warning") }, [
-                E("span", { class: "spike-event-time" },
-                  event.occurred_at_unix_ms
-                    ? new Date(event.occurred_at_unix_ms).toLocaleString()
-                    : "—"),
-                E("strong", spike.eventSummary(event) || "—"),
-                E("span", spike.stateLabel(event.category || "runtime")),
-              ]),
-            ),
-          ),
-        ]),
-      );
-    }
+    this.problemNode = E("div");
+    this.problemPages = new Map();
+    this.updateProblems(data[10], running && gateway.event_namespace);
+    body.appendChild(this.problemNode);
 
     body.appendChild(
       E("details", { class: "cbi-section spike-runtime-details" }, [
@@ -653,6 +627,54 @@ return view.extend({
     return body;
   },
 
+  updateProblems: function (pages, namespace) {
+    if (!namespace || this.problemNamespace !== namespace) this.problemPages.clear();
+    this.problemNamespace = namespace;
+    this.problemReadFailed = false;
+    if (!namespace) {
+      this.problemNode.replaceChildren();
+      return;
+    }
+    problemSeverities.forEach((severity, index) => {
+      const page = pages?.[index];
+      if (page?.ok !== true || page.event_namespace !== namespace || !Array.isArray(page.events) ||
+          !page.events.every(event => typeof event?.kind === "string" && typeof event.severity === "string" &&
+            (!event.event_namespace || event.event_namespace === namespace))) {
+        this.problemReadFailed = true;
+        return;
+      }
+      // Older engines may ignore exclude_logs or severity.
+      this.problemPages.set(severity, page.events.filter(event =>
+        event.kind !== "log" && event.severity === severity));
+    });
+    const problems = [...this.problemPages.values()].flat()
+      .sort((a, b) => (b.sequence || 0) - (a.sequence || 0) ||
+        (b.occurred_at_unix_ms || 0) - (a.occurred_at_unix_ms || 0)).slice(0, 5);
+    if (!problems.length && !this.problemReadFailed) {
+      this.problemNode.replaceChildren();
+      return;
+    }
+    this.problemNode.replaceChildren(
+      E("section", { class: "cbi-section spike-recent-problems" }, [
+        E("div", { class: "spike-section-heading" }, [
+          E("div", [
+            E("h3", _("Recent warnings")),
+            E("p", this.problemReadFailed ? _("Unable to update all recent warnings. Refresh to retry.") :
+              _("The latest warning and error events reported by Spike Core.")),
+          ]),
+          navLink("troubleshooting/events", _("All events")),
+        ]),
+        E("ul", problems.map(event =>
+          E("li", { class: "is-" + event.severity }, [
+            E("span", { class: "spike-event-time" }, event.occurred_at_unix_ms
+              ? new Date(event.occurred_at_unix_ms).toLocaleString() : "—"),
+            E("strong", spike.eventSummary(event) || "—"),
+            E("span", spike.stateLabel(event.category || "runtime")),
+          ]))),
+      ]),
+    );
+  },
+
   updateHealth: function (gateway, result, operation) {
     const readiness = readinessFor(gateway, result);
     const enabled = gateway?.enabled ?? this.savedEnabled;
@@ -681,6 +703,7 @@ return view.extend({
       usable,
       metrics: !same || this.liveMetrics == null || now - this.liveMetricsAt >= 30000,
       outbound: !same || this.liveOutbound == null || seen.sequence !== summary.event_sequence,
+      problems: !same || this.problemReadFailed || seen.sequence !== summary.event_sequence,
     };
   },
 
@@ -715,8 +738,10 @@ return view.extend({
       return Promise.all([
         plan.metrics ? spike.metrics().catch(() => null) : undefined,
         plan.outbound ? spike.outbound().catch(() => null) : undefined,
-      ]).then(([fetchedMetrics, fetchedOutbound]) => {
+        plan.problems && this.problemNode && namespace ? loadProblems() : undefined,
+      ]).then(([fetchedMetrics, fetchedOutbound, pages]) => {
         if (read !== this.liveRead) return;
+        if (pages) this.updateProblems(pages, namespace);
         const valid = item => !!namespace && item?.event_namespace === namespace && item.ok !== false && !item.error;
         const metricsOk = valid(fetchedMetrics);
         const outboundOk = valid(fetchedOutbound);

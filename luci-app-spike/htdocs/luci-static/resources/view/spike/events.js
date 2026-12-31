@@ -65,7 +65,7 @@ function eventRow(event) {
 
 return view.extend({
 	load: function () {
-		return spike.events(500).catch(() => null);
+		return spike.events(500, '', '', true).catch(() => null);
 	},
 
 	render: function (data) {

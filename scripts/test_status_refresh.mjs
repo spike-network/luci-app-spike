@@ -224,11 +224,21 @@ const documentMock = {
 let gateway = { ok: true, running: true, event_namespace: "mock-runtime",
   enabled: true, guard_expected: true, guard_ready: false };
 let readiness = { ok: true, status: "ready", checks: [], event_namespace: "mock-runtime" };
+const eventCalls = [];
+let eventRows = [], failedSeverity;
 const liveApi = {
   ...spike, gatewayStatus: async () => gateway, ready: async () => readiness,
   version: async () => ({ version: "mock", running: true }), settingsSummary: async () => ({ enabled: true }),
   runtimeStatus: async () => null, configurationDiff: async () => null, policies: async () => null,
-  events: async () => null, formatBytes: String, pageHeader: () => E("div"), signal: () => E("span"),
+  events: async (limit, category, severity, excludeLogs) => {
+    assert.equal(excludeLogs, true);
+    assert.equal(category, "");
+    assert.equal(limit, 30);
+    eventCalls.push(severity);
+    if (failedSeverity === severity) return { ok: false };
+    return { ok: true, event_namespace: gateway.event_namespace, events: eventRows };
+  },
+  eventSummary: event => event.summary, formatBytes: String, pageHeader: () => E("div"), signal: () => E("span"),
 };
 const actual = new Function("view", "spike", "E", "_", "ui", "L", "poll", "Node", "document", source)(
   { extend: value => value }, liveApi, E, value => value, { createHandlerFn: () => () => {} },
@@ -236,9 +246,30 @@ const actual = new Function("view", "spike", "E", "_", "ui", "L", "poll", "Node"
 await actual.handleRefresh();
 assert.match(JSON.stringify(rendered), /btn-stop/);
 assert.match(actual.healthNode.textContent, /Readiness ready · Gateway guard Not ready · Enabled at boot/);
+assert.deepEqual(eventCalls.splice(0), ["warning", "error"]);
+eventRows = [
+  { sequence: 4, kind: "log", severity: "error", summary: "ordinary log" },
+  { sequence: 1, kind: "provider", severity: "warning", summary: "first failure" },
+  { sequence: 2, kind: "capture", severity: "error", summary: "second failure" },
+];
 gateway.guard_ready = true;
 readiness = { ...readiness, status: "degraded", checks: [{ name: "provider", status: "degraded", reason: "mock_failure" }] };
 await tick(fixture, actual);
+assert.deepEqual(eventCalls.splice(0), ["warning", "error"]);
+assert.doesNotMatch(JSON.stringify(actual.problemNode), /ordinary log/);
+assert.match(JSON.stringify(actual.problemNode), /second failure.*first failure/);
+await tick(fixture, actual);
+assert.deepEqual(eventCalls, [], "steady summaries skip the severity reads");
+const next = { ...fixture, event_sequence: fixture.event_sequence + 1 };
+eventRows = [];
+failedSeverity = "error";
+await tick(next, actual);
+assert.deepEqual(eventCalls.splice(0), ["warning", "error"]);
+assert.match(JSON.stringify(actual.problemNode), /Unable to update.*second failure/);
+failedSeverity = null;
+await tick(next, actual);
+assert.deepEqual(eventCalls.splice(0), ["warning", "error"], "failed observations retry on the next tick");
+assert.deepEqual(actual.problemNode.children, []);
 assert.match(actual.healthNode.textContent, /degraded · Gateway guard Ready/);
 assert.match(JSON.stringify(actual.alertsNode), /mock_failure/);
 readiness = { ...readiness, ok: false, status: "not_ready" };

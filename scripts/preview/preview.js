@@ -173,7 +173,7 @@ async function main() {
             { phase: "idle" },
             { in_sync: true },
             { ok: true, event_namespace: "mock-runtime", status: "ready", checks: [] },
-            { events: [] },
+            ["warning", "error"].map(() => ({ ok: true, event_namespace: "mock-runtime", events: [] })),
           ];
   if (name === "form") {
     const section = E("div", { class: "cbi-section" }, []);

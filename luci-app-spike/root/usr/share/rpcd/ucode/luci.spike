@@ -1769,7 +1769,7 @@ const methods = {
 	},
 
 	events: {
-		args: { limit: '200', category: '', severity: '' },
+		args: { limit: '200', category: '', severity: '', exclude_logs: false },
 		call: function (request) {
 			let limit = int(req_args(request).limit || 200) || 200;
 			limit = max(1, min(limit, 1000));
@@ -1780,6 +1780,8 @@ const methods = {
 			if (severity != '' && !match(severity, /^(debug|info|warning|error)$/))
 				return { ok: false, error: 'invalid event severity' };
 			let path = '/spike/events?limit=' + limit;
+			if (req_args(request).exclude_logs)
+				path += '&exclude_logs=true';
 			if (category != '')
 				path += '&category=' + category;
 			if (severity != '')

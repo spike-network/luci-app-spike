@@ -19,4 +19,7 @@ assert "handleSaveApply: null" in view
 assert "handleSave: null" in view
 assert "handleReset: null" in view
 assert ".catch(() => null)" in view
+assert "path += '&exclude_logs=true'" in rpc
+assert "spike.events(500, '', '', true)" in view
+assert "'severity', 'exclude_logs'" in tools
 print("event center contract tests passed")
