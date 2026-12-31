@@ -16,8 +16,12 @@ function output(value) {
 function preflightFacts(value) {
 	if (!value || typeof value !== 'object')
 		return [];
-	return Object.entries(value)
-		.filter(([ key, item ]) => key !== 'ok' && key !== 'error' && ['string', 'number', 'boolean'].includes(typeof item))
+	const facts = Object.entries(value).filter(([key, item]) =>
+		['mode', 'status', 'platform', 'profile', 'gateway', 'interface', 'supported', 'enabled', 'parsed',
+			'validation_warning_count', 'validation_error_count'].includes(key) && ['string', 'number', 'boolean'].includes(typeof item));
+	if (Array.isArray(value.issues))
+		facts.push(['issues', value.issues.length]);
+	return facts
 		.slice(0, 4)
 		.map(([ key, item ]) => E('li', [
 			E('span', spike.fieldLabel(key)),

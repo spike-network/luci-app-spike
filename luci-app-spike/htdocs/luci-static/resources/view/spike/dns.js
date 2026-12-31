@@ -27,7 +27,7 @@ function resultFacts(value, prefix, rows) {
 	if (!value || typeof value !== 'object')
 		return rows;
 	Object.entries(value).forEach(([ key, item ]) => {
-		if (key === 'ok' || key === 'raw' || key === 'error')
+		if (['ok', 'raw', 'error', 'code', 'args', 'schema_version', 'event_namespace', 'http_status', 'exit_code'].includes(key))
 			return;
 		const path = prefix ? '%s · %s'.format(prefix, label(key)) : label(key);
 		if (item != null && typeof item === 'object' && !Array.isArray(item))

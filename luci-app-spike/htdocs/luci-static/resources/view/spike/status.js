@@ -37,7 +37,47 @@ function kvTable(rows) {
   return table;
 }
 
+function diffValue(field, value) {
+  if (value === "unset") return _("Not configured", "spike");
+  if (value === "configured" && ["api_token", "core_github_token", "proxy_auth"].includes(field))
+    return _("Configured");
+  if (["general_override", "client_policy", "subscription"].includes(field))
+    return spike.changeCountLabel(value);
+  const choices = {
+    profile_source: { unknown: _("Unknown"), "apply required": _("Apply required"), applied: _("Applied"), modified: _("Modified") },
+    capture: { none: _("Explicit proxy only"), tun: _("TUN gateway"), tproxy: _("Managed TPROXY gateway") },
+    dns_mode: { profile: _("Use Profile setting"), "fake-ip": _("Fake IP"), "redir-host": _("Redir host") },
+    tproxy_mode: { managed: _("Managed by Spike"), manual: _("External owner") },
+    log_format: { text: _("Text"), json: _("JSON") },
+    core_download_source: { auto: _("Through Spike, then direct"), direct: _("Direct GitHub"),
+      spike: _("Through running Spike"), ghfast: _("ghfast public mirror") },
+    release_channel: { stable: _("Stable releases"), beta: _("Stable and beta releases"),
+      dev: _("Development builds"), manual: _("Manual (exact version)") },
+  };
+  if (field === "log_level") return spike.stateLabel(value);
+  const key = ["core_release_channel", "luci_release_channel", "apply_release_channel"].includes(field) ? "release_channel" : field;
+  if (Object.hasOwn(choices, key) && Object.hasOwn(choices[key], value)) return choices[key][value];
+  return value;
+}
+
 function diffTable(changes) {
+  const fields = {
+    enabled: _("Enable service"), profile: _("Profile", "spike"), profile_source: _("Profile source"),
+    general_override: _("[General] overrides"), listen: _("Listen address"), mixed_port: _("Mixed port"),
+    http_port: _("HTTP port"), socks_port: _("SOCKS5 port"), api_port: _("Control API port"),
+    api_tcp: _("Enable TCP Control API"), api_listen: _("Control API address"), api_token: _("Control API bearer token"),
+    wifi_access: _("LAN / Wi-Fi extra listeners"), wifi_http_port: _("Wi-Fi HTTP port"), proxy_auth: _("Proxy authentication"),
+    log_format: _("Log format"), log_level: _("Log level"), capture: _("Capture mode"), dns_mode: _("DNS response mode"),
+    tun_name: _("TUN name"), tun_mtu: _("TUN MTU"), tun_auto_route: _("Install TUN policy routes"),
+    tproxy_port: _("TPROXY port"), tproxy_mode: _("TPROXY ownership"), gateway_enabled: _("Admit LAN clients"),
+    gateway_interface: _("LAN interface"), gateway_client_cidr: _("Client CIDRs"), ensure_forwarding: _("Ensure IP forwarding"),
+    disable_skip_proxy: _("Disable skip-proxy"), check_profile: _("Validate profile before start"),
+    compat_strict: _("Strict compatibility"), apply_ready_timeout: _("Apply readiness timeout"),
+    core_release_channel: _("Core release channel"), luci_release_channel: _("LuCI release channel"),
+    apply_release_channel: _("spike-apply release channel"), update_auto_check: _("Check on page open"),
+    core_download_source: _("Download path"), core_github_token: _("GitHub token"),
+    client_policy: _("Source policies"), subscription: _("Subscriptions"),
+  };
   const table = E("table", { class: "table spike-diff-table" }, [
     E("tr", { class: "tr table-titles" }, [
       E("th", { class: "th left" }, [safeNode(_("Field"))]),
@@ -46,21 +86,9 @@ function diffTable(changes) {
     ]),
   ]);
   changes.forEach((change, index) => {
-    const sourceLabels = {
-      unknown: _("Unknown"),
-      "apply required": _("Apply required"),
-      applied: _("Applied"),
-      modified: _("Modified"),
-    };
-    const field = change.field === "profile_source"
-      ? _("Profile source")
-      : (change.field || "").replace(/_/g, " ");
-    const before = change.field === "profile_source"
-      ? sourceLabels[change.before] || change.before
-      : change.before;
-    let after = change.field === "profile_source"
-      ? sourceLabels[change.after] || change.after
-      : change.after;
+    const field = Object.hasOwn(fields, change.field) ? fields[change.field] : change.field;
+    const before = diffValue(change.field, change.before);
+    let after = diffValue(change.field, change.after);
     if (change.sensitive && change.before === change.after)
       after = "%s (%s)".format(after, _("changed"));
     table.appendChild(
@@ -195,6 +223,26 @@ function readinessFor(gateway, result) {
   return result;
 }
 
+function readinessDetail(check) {
+  const components = {
+    snapshot: _("Configuration snapshot", "spike"), runtime: _("Runtime", "spike"),
+    listeners: _("Listeners"), capture: _("Capture", "spike"), providers: _("Providers"),
+  };
+  // The attention panel excludes ready checks.
+  const reasons = {
+    snapshot_unavailable: _("No active configuration snapshot", "spike"),
+    runtime_starting: _("Starting", "spike"), runtime_shutting_down: _("Stopping", "spike"),
+    expected_listeners_inactive: _("Some listeners are inactive", "spike"),
+    expected_capture_inactive: _("Traffic capture is not fully active", "spike"),
+    provider_refresh_failed: _("Provider refresh failed", "spike"),
+    provider_resources_missing: _("Some external resources are missing", "spike"),
+    provider_refresh_in_progress: _("Refreshing external resources", "spike"),
+  };
+  const component = Object.hasOwn(components, check.name) ? components[check.name] : check.name;
+  const reason = Object.hasOwn(reasons, check.reason) ? reasons[check.reason] : check.reason;
+  return "%s · %s · %s".format(component, spike.stateLabel(check.status), reason || "—");
+}
+
 function attentionPanel(running, enabled, readiness, operation, configDiff) {
   const items = [];
   if (operation.result === "running") {
@@ -220,8 +268,7 @@ function attentionPanel(running, enabled, readiness, operation, configDiff) {
       E("li", { class: readiness?.status === "not_ready" ? "is-error" : "is-warning" }, [
         E("strong", _("Readiness needs attention")),
         E("span", readiness ? spike.stateLabel(readiness.status) : _("Readiness is unavailable.")),
-        ...checks.map(check => E("span", "%s · %s · %s".format(
-          check.name, spike.stateLabel(check.status), check.reason || "—"))),
+        ...checks.map(check => E("span", readinessDetail(check))),
         navLink("troubleshooting/diagnostics", _("View diagnostics")),
       ]),
     );

@@ -37,7 +37,7 @@ function clientLabel(row) {
 	const client = row.client;
 	if (!client)
 		return '—';
-	return client.device_name || client.mac_address || client.lookup || '—';
+	return client.device_name || client.mac_address || spike.stateLabel(client.lookup);
 }
 
 function clientKey(row) {
@@ -52,14 +52,14 @@ function connectionDetails(row, live) {
 	add(_('PID'), process.pid);
 	add(_('Path'), process.path);
 	add(_('Container'), process.container);
-	add(_('Process lookup'), process.lookup);
+	if (process.lookup) add(_('Process lookup'), spike.stateLabel(process.lookup));
 	const subRules = row.decision_trace?.matched_sub_rules;
 	if (Array.isArray(subRules) && subRules.length)
 		add(_('Matched sub-rules'), subRules.join('\n'));
 	const steps = row.decision_trace?.route?.group_steps;
 	if (Array.isArray(steps) && steps.length)
 		add(_('Group decisions'), steps.map((step) => '%s → %s%s%s'.format(step.group, step.selected,
-			step.stage ? ' (%s)'.format(step.stage) : '', step.manual ? ' · %s'.format(_('Pinned')) : '')).join('\n'));
+			step.stage ? ' (%s)'.format(spike.stateLabel(step.stage)) : '', step.manual ? ' · %s'.format(_('Pinned')) : '')).join('\n'));
 	const timeline = Array.isArray(row.timeline) ? row.timeline : [];
 	const phases = timeline.filter((event) => event.phase && Number.isFinite(event.duration_us) && event.duration_us >= 0);
 	const names = { rule_dns: _('Rule evaluation (including DNS)'), establish: _('Establishing outbound connection'), active: _('Active', 'spike') };

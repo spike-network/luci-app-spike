@@ -80,8 +80,8 @@ function renderRoute(result) {
               group.name,
               group.kind,
               group.selected,
-              group.stage,
-              group.basis,
+              spike.stateLabel(group.stage),
+              spike.selectionBasisLabel(group.basis) || group.basis,
             ]),
           ),
         ])
@@ -90,9 +90,10 @@ function renderRoute(result) {
 }
 
 function renderDns(result) {
-  if (!result?.ok) return pre(result);
+  if (!result?.ok && !result?.steps?.length) return pre(result);
   return E("div", { class: "spike-diagnostic-result" }, [
     E("h4", "%s %s".format(result.name || "", result.qtype || "")),
+    !result.ok ? E("p", { class: "alert-message warning" }, _("No DNS addresses returned.", "spike")) : "",
     table(
       [_("Mode"), _("Source", 'spike'), _("Cached"), _("Addresses")],
       [
@@ -109,12 +110,89 @@ function renderDns(result) {
           [_("DNS stage"), _("Status"), _("Latency")],
           result.steps.map((step) => [
             spike.stateLabel(step.stage),
-            spike.stateLabel(step.status),
+            step.stage === 'input' && step.status === 'invalid'
+              ? _('Invalid query', 'spike') : spike.stateLabel(step.status),
             "%d ms".format(step.latency_ms || 0),
           ]),
         )
       : "",
+    !result.ok ? E("details", [E("summary", _("Technical details")), pre(result)]) : "",
   ]);
+}
+
+function doctorSummary(check) {
+  // Keep arbitrary system diagnostics in Technical details. Only interpolate known counts.
+  const summary = String(check.summary || "");
+  if (check.id === "profile.validation") {
+    const counts = /^profile validation found (\d+) error\(s\) and (\d+) warning\(s\)$/.exec(summary);
+    if (counts) return _("%d errors and %d warnings", "spike").format(counts[1], counts[2]);
+  }
+  if (check.id === "profile.compatibility") {
+    const counts = /^profile uses (\d+) parse-only and (\d+) unsupported capability occurrence\(s\)$/.exec(summary);
+    if (counts) return _("%d parse-only and %d unsupported settings", "spike").format(counts[1], counts[2]);
+  }
+  if (check.id === "linux.ip-forward" || check.id === "linux.ipv6-forward") {
+    const family = check.id === "linux.ip-forward" ? "IPv4" : "IPv6";
+    if (summary.endsWith("The service will try to enable it at startup."))
+      return _("%s forwarding is off. Spike will try to enable it at startup.", "spike").format(family);
+    if (summary.endsWith("forwarding state could not be read"))
+      return _("Cannot read the %s forwarding state.", "spike").format(family);
+    if (summary.endsWith("forwarding is disabled")) return _("%s forwarding is off.", "spike").format(family);
+    if (summary.endsWith("forwarding is enabled")) return _("%s forwarding is on.", "spike").format(family);
+  }
+  switch (summary) {
+  case "a writable runtime root is the Profile directory":
+  case "Profile loading was stopped to avoid writing into its directory":
+    return _("The runtime and Profile directories must be separate.", "spike");
+  case "one or more runtime directories are not writable":
+    return _("Cannot write to one or more runtime directories.", "spike");
+  case "runtime directories are writable but accessible by other users":
+    return _("Other users can access the runtime directories.", "spike");
+  case "Profile is not readable": return _("Unable to read profile");
+  case "Profile or one of its includes could not be loaded":
+    return _("Cannot load the Profile or an included file.", "spike");
+  case "Profile files may expose proxy or API credentials":
+    return _("Profile permissions may expose proxy or API credentials.", "spike");
+  case "configured DNS endpoints did not produce a runnable resolver":
+    return _("The configured DNS servers cannot be used.", "spike");
+  case "an encrypted DNS endpoint uses cleartext HTTP":
+    return _("An encrypted DNS server uses plain HTTP.", "spike");
+  case "/etc/resolv.conf has no nameserver": return _("No nameserver in /etc/resolv.conf.", "spike");
+  case "/etc/resolv.conf is not readable": return _("Cannot read /etc/resolv.conf.", "spike");
+  case "the compiled TLS trust root bundle is empty": return _("No trusted TLS root certificates.", "spike");
+  case "one or more TLS connections disable certificate verification":
+    return _("Certificate verification is disabled for some TLS connections.", "spike");
+  case "configured control API did not produce a valid listener":
+  case "control API address cannot be evaluated":
+  case "control API listen address is invalid": return _("Invalid control API listen address.", "spike");
+  case "control API is exposed off-loopback without authentication":
+    return _("The control API accepts unauthenticated connections from other hosts.", "spike");
+  case "control API TLS identity is invalid": return _("Invalid control API TLS identity.", "spike");
+  case "authenticated control API is exposed over cleartext HTTP":
+    return _("The control API sends credentials over plain HTTP.", "spike");
+  case "explicit proxy listener address cannot be evaluated":
+  case "no valid data listen address was produced": return _("Invalid proxy listen address.", "spike");
+  case "non-loopback explicit proxy listeners have no access guard":
+    return _("Proxy listeners accept unrestricted connections from other hosts.", "spike");
+  case "one or more data listeners cannot bind": return _("Cannot bind a proxy listener.", "spike");
+  case "one or more control API listener cannot bind": return _("Cannot bind the control API listener.", "spike");
+  case "one or more DNS hijack listeners cannot bind": return _("Cannot bind a DNS interception listener.", "spike");
+  case "/dev/net/tun is unavailable to Spike": return _("Spike cannot access /dev/net/tun.", "spike");
+  case "CAP_NET_BIND_SERVICE is missing for privileged listener ports":
+    return _("Privileged ports require CAP_NET_BIND_SERVICE.", "spike");
+  case "CAP_NET_ADMIN is unavailable": return _("CAP_NET_ADMIN is unavailable.", "spike");
+  case "kernel IPv4 route table is not readable": return _("Cannot read the IPv4 routing table.", "spike");
+  case "ip command is not installed": return _("The ip command is not installed.", "spike");
+  case "nft command is not installed": return _("The nft command is not installed.", "spike");
+  case "strict IPv4 reverse-path filtering can drop TUN gateway replies":
+    return _("Strict IPv4 reverse-path filtering can drop TUN gateway replies.", "spike");
+  case "IPv4 reverse-path filtering mode is invalid":
+  case "IPv4 reverse-path filtering state could not be read":
+    return _("Cannot determine the IPv4 reverse-path filtering mode.", "spike");
+  }
+  if (check.id === "linux.capture-plan" && check.status === "fail")
+    return _("The TUN or gateway configuration is invalid.", "spike");
+  return spike.messageText(summary, spike.stateLabel(check.status));
 }
 
 function renderDoctor(result) {
@@ -137,7 +215,7 @@ function renderDoctor(result) {
         check.id,
         spike.stateLabel(check.category),
         spike.stateLabel(check.status),
-        spike.messageText(check.summary, spike.stateLabel(check.status)),
+        doctorSummary(check),
         check.status === 'pass' ? '—' : _('Review the technical details and check host prerequisites.', 'spike'),
       ]),
     ),
@@ -145,22 +223,44 @@ function renderDoctor(result) {
   ]);
 }
 
+function reloadValue(value) {
+  switch (value) {
+  case "changed": return _("Changed", "spike");
+  case "attached": return _("Attached", "spike");
+  case "configured": return _("Configured");
+  case "disabled": return _("Disabled", "spike");
+  case "enabled": return _("Enabled", "spike");
+  case "true": return _("Yes");
+  case "false": return _("No", "spike");
+  case "information panels": return _("Information panels", "spike");
+  case "per-network settings": return _("Per-network settings", "spike");
+  case "network identity": return _("Network identity", "spike");
+  default: return spike.changeCountLabel(value);
+  }
+}
+
 function renderReload(result) {
   if (!result?.classification) return E("p", spike.errorText(result) || _("Request failed"));
   const invalid = result.ok !== true || result.classification === "invalid" || !!result.errors?.length || !!result.error;
+  const fields = {
+    "snapshot.dns": _("DNS"), "snapshot.outbounds": _("Outbounds", "spike"),
+    "snapshot.groups": _("Groups"), "snapshot.rules": _("Rules", "spike"), "snapshot.providers": _("Providers"),
+    "snapshot.runtime": _("Runtime settings"), "snapshot.ip_rewrite": _("IP rewrite rules", "spike"),
+    "snapshot.panels": _("Information panels", "spike"), "snapshot.network_settings": _("Per-network settings", "spike"),
+    "snapshot.network_context": _("Network identity", "spike"),
+    "listeners.http_authentication": _("HTTP proxy authentication", "spike"),
+    "listeners.wifi_http_authentication": _("Wi-Fi HTTP proxy authentication", "spike"),
+    "listeners.data": _("Proxy listeners", "spike"), "listeners.mtproto": _("MTProto listener", "spike"),
+    "listeners.port_forwarding": _("Port forwarding", "spike"), "listeners.control_tcp": _("Control API address"),
+    "control.authentication": _("Control API authentication", "spike"), "control.tls": _("Control API TLS", "spike"),
+    "control.dashboard": _("Web dashboard", "spike"), "capture.tun_plan": _("Capture plan"),
+  };
+  const row = (change, action) => Object.hasOwn(fields, change.field)
+    ? [fields[change.field], reloadValue(change.before), reloadValue(change.after), action]
+    : [change.field, change.before, change.after, action];
   const changes = [
-    ...(result.hot_applied || []).map((change) => [
-      change.field,
-      change.before,
-      change.after,
-      _("Hot applied"),
-    ]),
-    ...(result.restart_required || []).map((change) => [
-      change.field,
-      change.before,
-      change.after,
-      _("Restart required"),
-    ]),
+    ...(result.hot_applied || []).map((change) => row(change, _("Hot applied"))),
+    ...(result.restart_required || []).map((change) => row(change, _("Restart required"))),
   ];
   return E("div", { class: "spike-diagnostic-result" }, [
     E("h4", _("Reload classification: %s").format(spike.stateLabel(result.classification))),

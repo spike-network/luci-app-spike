@@ -18,6 +18,8 @@ fail=0
 python3 "$ROOT/scripts/i18n.py"
 python3 "$ROOT/scripts/test_luci_release.py"
 node "$ROOT/scripts/test_i18n.mjs"
+node "$ROOT/scripts/test_apply_messages.mjs"
+node "$ROOT/scripts/test_view_translations.mjs"
 
 python3 "$ROOT/scripts/test_control_api_contract.py"
 echo "ok  Control API contract"

@@ -24,11 +24,36 @@ msgid "%d change(s) have not been applied."
 msgstr ""
 
 #, javascript-format
+msgctxt "spike"
+msgid "%d configured"
+msgstr ""
+
+#, javascript-format
 msgid "%d d %d hr"
 msgstr ""
 
 #, javascript-format
+msgctxt "spike"
+msgid "%d entries"
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%d entries (modified)"
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%d errors and %d warnings"
+msgstr ""
+
+#, javascript-format
 msgid "%d failed, %d / %d finished"
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%d fields"
 msgstr ""
 
 #, javascript-format
@@ -52,7 +77,17 @@ msgid "%d of %d entries"
 msgstr ""
 
 #, javascript-format
+msgctxt "spike"
+msgid "%d parse-only and %d unsupported settings"
+msgstr ""
+
+#, javascript-format
 msgid "%d resources failed."
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%d rules"
 msgstr ""
 
 #, javascript-format
@@ -69,6 +104,21 @@ msgstr ""
 
 #, javascript-format
 msgid "%s capture"
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%s forwarding is off."
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%s forwarding is off. Spike will try to enable it at startup."
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "%s forwarding is on."
 msgstr ""
 
 #, javascript-format
@@ -94,6 +144,10 @@ msgid "A module update is already in progress."
 msgstr ""
 
 msgid "A redacted support bundle was downloaded."
+msgstr ""
+
+msgctxt "spike"
+msgid "AAAA response suppressed"
 msgstr ""
 
 msgid "Action"
@@ -173,6 +227,10 @@ msgid "All statuses"
 msgstr ""
 
 msgctxt "spike"
+msgid "An encrypted DNS server uses plain HTTP."
+msgstr ""
+
+msgctxt "spike"
 msgid "Another operation is in progress. Wait for it to finish."
 msgstr ""
 
@@ -216,10 +274,18 @@ msgid "Architecture"
 msgstr ""
 
 msgctxt "spike"
+msgid "Attached"
+msgstr ""
+
+msgctxt "spike"
 msgid "Authentication failed"
 msgstr ""
 
 msgid "Automatic mode tries the running mixed proxy first, then connects directly if the transfer fails. Verification failures stop the update."
+msgstr ""
+
+msgctxt "spike"
+msgid "Automatic rollback failed. Review recovery options."
 msgstr ""
 
 msgid "Availability"
@@ -257,6 +323,18 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Blocked by encrypted DNS policy"
+msgstr ""
+
+msgctxt "spike"
+msgid "Busy"
+msgstr ""
+
+msgctxt "spike"
+msgid "Bypassed"
+msgstr ""
+
+msgctxt "spike"
+msgid "CAP_NET_ADMIN is unavailable."
 msgstr ""
 
 msgctxt "spike"
@@ -299,16 +377,53 @@ msgctxt "spike"
 msgid "Cancelled"
 msgstr ""
 
+msgctxt "spike"
+msgid "Cannot bind a DNS interception listener."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot bind a proxy listener."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot bind the control API listener."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot determine the IPv4 reverse-path filtering mode."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot load the Profile or an included file."
+msgstr ""
+
 msgid "Cannot prepare the draft. Check storage space and write permissions."
 msgstr ""
 
 msgid "Cannot reach the profile checker. Retry the check."
 msgstr ""
 
+msgctxt "spike"
+msgid "Cannot read /etc/resolv.conf."
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "Cannot read the %s forwarding state."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot read the IPv4 routing table."
+msgstr ""
+
 msgid "Cannot read the profile. Check the syntax and included files."
 msgstr ""
 
 msgid "Cannot run the profile checker. Verify the Spike installation."
+msgstr ""
+
+msgctxt "spike"
+msgid "Cannot write to one or more runtime directories."
 msgstr ""
 
 msgid "Capture"
@@ -329,6 +444,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Certificate"
+msgstr ""
+
+msgctxt "spike"
+msgid "Certificate verification is disabled for some TLS connections."
 msgstr ""
 
 msgctxt "spike"
@@ -457,13 +576,25 @@ msgstr ""
 msgid "Configuration"
 msgstr ""
 
+msgctxt "spike"
+msgid "Configuration applied, but subscription finalization failed. Recovery data was retained."
+msgstr ""
+
 msgid "Configuration applied."
 msgstr ""
 
 msgid "Configuration apply failed."
 msgstr ""
 
+msgctxt "spike"
+msgid "Configuration committed, but persistence is unconfirmed. Recovery data was retained."
+msgstr ""
+
 msgid "Configuration pending"
+msgstr ""
+
+msgctxt "spike"
+msgid "Configuration recovery completed."
 msgstr ""
 
 msgid "Configuration saved. Spike stopped."
@@ -473,6 +604,10 @@ msgid "Configuration saved. The runtime change is unconfirmed."
 msgstr ""
 
 msgid "Configuration saved. The runtime did not change."
+msgstr ""
+
+msgctxt "spike"
+msgid "Configuration snapshot"
 msgstr ""
 
 msgid "Configuration status unavailable"
@@ -509,6 +644,10 @@ msgctxt "spike"
 msgid "Content on line {line} is outside of any section"
 msgstr ""
 
+msgctxt "spike"
+msgid "Continue with normal DNS resolution"
+msgstr ""
+
 msgid "Control API"
 msgstr ""
 
@@ -516,7 +655,15 @@ msgctxt "spike"
 msgid "Control API"
 msgstr ""
 
+msgctxt "spike"
+msgid "Control API TLS"
+msgstr ""
+
 msgid "Control API address"
+msgstr ""
+
+msgctxt "spike"
+msgid "Control API authentication"
 msgstr ""
 
 msgid "Control API bearer token"
@@ -539,16 +686,48 @@ msgid "Core download or verification failed."
 msgstr ""
 
 msgctxt "spike"
+msgid "Core installed successfully"
+msgstr ""
+
+msgctxt "spike"
 msgid "Core preflight failed. Spike was not changed."
 msgstr ""
 
 msgid "Core recovery"
 msgstr ""
 
+msgctxt "spike"
+msgid "Core recovery completed, but Spike did not start."
+msgstr ""
+
+msgctxt "spike"
+msgid "Core recovery completed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Core recovery data failed validation."
+msgstr ""
+
+msgctxt "spike"
+msgid "Core recovery failed. The recovery copy was retained."
+msgstr ""
+
 msgid "Core release channel"
 msgstr ""
 
+msgctxt "spike"
+msgid "Core rollback failed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Core rolled back successfully"
+msgstr ""
+
 msgid "Core-owned tests and refreshes continue after their source page closes."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not activate the new configuration."
 msgstr ""
 
 msgid "Could not bind batch tests to this runtime. Reload the group catalog."
@@ -556,6 +735,82 @@ msgstr ""
 
 #, javascript-format
 msgid "Could not confirm UCI changes for operation %s. Checking its final status."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not create the Profile file."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not finalize the previous subscription. No new operation was started."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not install the new Core."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not install the subscription Profile."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not modify the Profile file."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not prepare configuration recovery. The runtime was not changed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not prepare the new Core."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not prepare the new configuration. The runtime was not changed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not read the pending subscription. No new operation was started."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not read the recovery state. No new operation was started."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not record the Core rollback version."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not record the Core update."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not record the Profile recovery result. Recovery data was retained."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not record the planned configuration change. The runtime was not changed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not restart Spike."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not start Spike."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not start the apply worker."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not stop Spike for the Core host check."
+msgstr ""
+
+msgctxt "spike"
+msgid "Could not stop Spike."
 msgstr ""
 
 msgctxt "spike"
@@ -576,6 +831,18 @@ msgid "Current"
 msgstr ""
 
 msgid "Current Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Current health ranking"
+msgstr ""
+
+msgctxt "spike"
+msgid "Current latency ranking"
+msgstr ""
+
+msgctxt "spike"
+msgid "Current smart ranking"
 msgstr ""
 
 msgid "Custom URL policy probe"
@@ -638,6 +905,10 @@ msgid "Decision"
 msgstr ""
 
 msgid "Declared by profile"
+msgstr ""
+
+msgctxt "spike"
+msgid "Deferred"
 msgstr ""
 
 msgctxt "spike"
@@ -750,6 +1021,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Domain DNS server"
+msgstr ""
+
+msgctxt "spike"
+msgid "Domain does not exist"
 msgstr ""
 
 msgid "Download"
@@ -893,6 +1168,10 @@ msgctxt "spike"
 msgid "Error"
 msgstr ""
 
+msgctxt "spike"
+msgid "Errors"
+msgstr ""
+
 msgid "Establishing outbound connection"
 msgstr ""
 
@@ -934,6 +1213,10 @@ msgid "Exclude keyword"
 msgstr ""
 
 msgid "Exclude matches"
+msgstr ""
+
+msgctxt "spike"
+msgid "Existing host affinity"
 msgstr ""
 
 msgid "Expand"
@@ -989,6 +1272,18 @@ msgid "Fake IP"
 msgstr ""
 
 msgctxt "spike"
+msgid "Fake IP assigned, lookup deferred"
+msgstr ""
+
+msgctxt "spike"
+msgid "Fake IP pool full, using real addresses"
+msgstr ""
+
+msgctxt "spike"
+msgid "Fake IP reused, lookup deferred"
+msgstr ""
+
+msgctxt "spike"
 msgid "Fake-IP entries removed"
 msgstr ""
 
@@ -1016,6 +1311,10 @@ msgctxt "spike"
 msgid "Finalization failed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Finish the pending recovery before changing spike-apply."
+msgstr ""
+
 msgid "Finished"
 msgstr ""
 
@@ -1024,6 +1323,10 @@ msgid "Finishing"
 msgstr ""
 
 msgid "First available member"
+msgstr ""
+
+msgctxt "spike"
+msgid "First member"
 msgstr ""
 
 msgid "First usable member"
@@ -1051,6 +1354,10 @@ msgid "Forget the unconfirmed start? This does not cancel or confirm any Core ta
 msgstr ""
 
 msgid "Forget unconfirmed start"
+msgstr ""
+
+msgctxt "spike"
+msgid "Forwarded traffic"
 msgstr ""
 
 msgid "Fresh"
@@ -1134,6 +1441,10 @@ msgstr ""
 msgid "HTTP port"
 msgstr ""
 
+msgctxt "spike"
+msgid "HTTP proxy authentication"
+msgstr ""
+
 msgid "Health"
 msgstr ""
 
@@ -1155,10 +1466,18 @@ msgid "Host"
 msgstr ""
 
 msgctxt "spike"
+msgid "Host hash"
+msgstr ""
+
+msgctxt "spike"
 msgid "Host mapping"
 msgstr ""
 
 msgid "Host prerequisites"
+msgstr ""
+
+msgctxt "spike"
+msgid "Host system"
 msgstr ""
 
 msgid "Host, policy, client, or ID"
@@ -1183,6 +1502,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "IP literal"
+msgstr ""
+
+msgctxt "spike"
+msgid "IP rewrite rules"
 msgstr ""
 
 msgid "IPv4 forwarding"
@@ -1212,6 +1535,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Info"
+msgstr ""
+
+msgctxt "spike"
+msgid "Information panels"
 msgstr ""
 
 msgid "Inspect policy-path, RULE-SET, and DOMAIN-SET state. Refresh tasks continue in Spike when this page closes."
@@ -1299,7 +1626,27 @@ msgctxt "spike"
 msgid "Invalid candidate"
 msgstr ""
 
+msgctxt "spike"
+msgid "Invalid control API TLS identity."
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid control API listen address."
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid host alias"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid proxy listen address."
+msgstr ""
+
 msgid "Invalid proxy. Check the server, port and required parameters."
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid query"
 msgstr ""
 
 msgid "Invalid route context. Check the input fields."
@@ -1325,6 +1672,10 @@ msgid "Invalid value for {key} in [{section}] on line {line}"
 msgstr ""
 
 msgid "Inventory reference only; routing matches the source IP/CIDR."
+msgstr ""
+
+msgctxt "spike"
+msgid "Issues"
 msgstr ""
 
 msgid "JSON"
@@ -1479,6 +1830,10 @@ msgstr ""
 msgid "Local"
 msgstr ""
 
+msgctxt "spike"
+msgid "Local device"
+msgstr ""
+
 msgid "Local files"
 msgstr ""
 
@@ -1504,6 +1859,14 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
+msgctxt "spike"
+msgid "Lookup failed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Lookup unavailable"
+msgstr ""
+
 msgid "LuCI API"
 msgstr ""
 
@@ -1512,6 +1875,10 @@ msgstr ""
 
 #, javascript-format
 msgid "LuCI could not confirm the changes. Checking operation %s."
+msgstr ""
+
+msgctxt "spike"
+msgid "LuCI did not finish applying the UCI configuration. The runtime was not changed."
 msgstr ""
 
 msgctxt "spike"
@@ -1537,6 +1904,10 @@ msgid "LuCI release channel"
 msgstr ""
 
 msgctxt "spike"
+msgid "LuCI restored the previous UCI configuration. The runtime was not changed."
+msgstr ""
+
+msgctxt "spike"
 msgid "LuCI rolled back successfully"
 msgstr ""
 
@@ -1547,6 +1918,10 @@ msgid "MAC"
 msgstr ""
 
 msgid "MAC / IP"
+msgstr ""
+
+msgctxt "spike"
+msgid "MTProto listener"
 msgstr ""
 
 msgid "Managed TPROXY gateway"
@@ -1566,6 +1941,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Manual override"
+msgstr ""
+
+msgctxt "spike"
+msgid "Matched"
 msgstr ""
 
 msgid "Matched sub-rules"
@@ -1636,6 +2015,18 @@ msgstr ""
 msgid "Modules"
 msgstr ""
 
+msgctxt "spike"
+msgid "Multiple matching processes"
+msgstr ""
+
+msgctxt "spike"
+msgid "Multiple matching sockets"
+msgstr ""
+
+msgctxt "spike"
+msgid "Multiple subscriptions use the same Profile file."
+msgstr ""
+
 msgid "Name"
 msgstr ""
 
@@ -1666,6 +2057,10 @@ msgctxt "spike"
 msgid "Network environment changed"
 msgstr ""
 
+msgctxt "spike"
+msgid "Network identity"
+msgstr ""
+
 msgid "Never updated"
 msgstr ""
 
@@ -1689,6 +2084,14 @@ msgstr ""
 msgid "No Control API log entries match the filters."
 msgstr ""
 
+msgctxt "spike"
+msgid "No Core rollback is available."
+msgstr ""
+
+msgctxt "spike"
+msgid "No DNS addresses returned."
+msgstr ""
+
 msgid "No LAN client metadata is available yet."
 msgstr ""
 
@@ -1697,6 +2100,10 @@ msgid "No LuCI rollback is available."
 msgstr ""
 
 msgid "No action required"
+msgstr ""
+
+msgctxt "spike"
+msgid "No active configuration snapshot"
 msgstr ""
 
 msgid "No active listeners. Start Spike with a valid profile."
@@ -1709,6 +2116,10 @@ msgid "No additional summary was reported."
 msgstr ""
 
 msgid "No applied baseline"
+msgstr ""
+
+msgctxt "spike"
+msgid "No applied runtime snapshot is available."
 msgstr ""
 
 msgid "No configured scripts."
@@ -1729,7 +2140,15 @@ msgstr ""
 msgid "No installed modules."
 msgstr ""
 
+msgctxt "spike"
+msgid "No interface"
+msgstr ""
+
 msgid "No matching policy groups."
+msgstr ""
+
+msgctxt "spike"
+msgid "No nameserver in /etc/resolv.conf."
 msgstr ""
 
 msgid "No newer version found."
@@ -1742,6 +2161,10 @@ msgid "No operational events match the current filter."
 msgstr ""
 
 msgid "No panels configured"
+msgstr ""
+
+msgctxt "spike"
+msgid "No previous subscription Profile is available."
 msgstr ""
 
 msgid "No previous subscription version is available."
@@ -1769,6 +2192,10 @@ msgstr ""
 msgid "No transition currently owns the operation lock."
 msgstr ""
 
+msgctxt "spike"
+msgid "No trusted TLS root certificates."
+msgstr ""
+
 msgid "No usable member"
 msgstr ""
 
@@ -1794,6 +2221,10 @@ msgctxt "spike"
 msgid "Not configured"
 msgstr ""
 
+msgctxt "spike"
+msgid "Not found"
+msgstr ""
+
 msgid "Not installed"
 msgstr ""
 
@@ -1804,6 +2235,10 @@ msgctxt "spike"
 msgid "Not ready"
 msgstr ""
 
+msgid "Not required"
+msgstr ""
+
+msgctxt "spike"
 msgid "Not required"
 msgstr ""
 
@@ -1913,6 +2348,10 @@ msgid "Ordered source policies are compiled into an auditable local Profile modu
 msgstr ""
 
 msgctxt "spike"
+msgid "Other users can access the runtime directories."
+msgstr ""
+
+msgctxt "spike"
 msgid "Outbound"
 msgstr ""
 
@@ -1933,6 +2372,10 @@ msgstr ""
 msgid "Outbound type"
 msgstr ""
 
+msgctxt "spike"
+msgid "Outbounds"
+msgstr ""
+
 msgid "Overview"
 msgstr ""
 
@@ -1943,6 +2386,10 @@ msgid "Panel refresh failed. Previous content is retained."
 msgstr ""
 
 msgid "Panels"
+msgstr ""
+
+msgctxt "spike"
+msgid "Parsed"
 msgstr ""
 
 msgid "Passed"
@@ -1971,7 +2418,15 @@ msgstr ""
 msgid "Pending configuration"
 msgstr ""
 
+msgctxt "spike"
+msgid "Per-network settings"
+msgstr ""
+
 msgid "Permanently delete the lifecycle log stored on this router?"
+msgstr ""
+
+msgctxt "spike"
+msgid "Permission denied"
 msgstr ""
 
 msgctxt "spike"
@@ -2056,6 +2511,10 @@ msgctxt "spike"
 msgid "Port"
 msgstr ""
 
+msgctxt "spike"
+msgid "Port forwarding"
+msgstr ""
+
 msgid "Preflight and recovery"
 msgstr ""
 
@@ -2092,6 +2551,10 @@ msgstr ""
 msgid "Previous subscription version restored."
 msgstr ""
 
+msgctxt "spike"
+msgid "Privileged ports require CAP_NET_BIND_SERVICE."
+msgstr ""
+
 msgid "Probe 1–16 known policies without changing the profile test URL."
 msgstr ""
 
@@ -2108,6 +2571,10 @@ msgid "Process"
 msgstr ""
 
 msgid "Process cgroup"
+msgstr ""
+
+msgctxt "spike"
+msgid "Process information unavailable"
 msgstr ""
 
 msgid "Process lookup"
@@ -2139,7 +2606,19 @@ msgctxt "spike"
 msgid "Profile name must end in .conf"
 msgstr ""
 
+msgctxt "spike"
+msgid "Profile not found."
+msgstr ""
+
 msgid "Profile overlays"
+msgstr ""
+
+msgctxt "spike"
+msgid "Profile permissions may expose proxy or API credentials."
+msgstr ""
+
+msgctxt "spike"
+msgid "Profile rollback failed."
 msgstr ""
 
 msgid "Profile save failed"
@@ -2160,7 +2639,19 @@ msgstr ""
 msgid "Profile saved. The runtime did not change."
 msgstr ""
 
+msgctxt "spike"
+msgid "Profile saved. The runtime was not changed."
+msgstr ""
+
 msgid "Profile source"
+msgstr ""
+
+msgctxt "spike"
+msgid "Profile sources changed while preparing the configuration."
+msgstr ""
+
+msgctxt "spike"
+msgid "Profile staging did not complete."
 msgstr ""
 
 msgid "Profile unavailable"
@@ -2214,6 +2705,14 @@ msgid "Proxy authentication"
 msgstr ""
 
 msgctxt "spike"
+msgid "Proxy listeners"
+msgstr ""
+
+msgctxt "spike"
+msgid "Proxy listeners accept unrestricted connections from other hosts."
+msgstr ""
+
+msgctxt "spike"
 msgid "Proxy {proxy} is invalid"
 msgstr ""
 
@@ -2221,6 +2720,10 @@ msgid "Published"
 msgstr ""
 
 msgid "Query"
+msgstr ""
+
+msgctxt "spike"
+msgid "Query input"
 msgstr ""
 
 msgid "Querying…"
@@ -2231,6 +2734,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Queued"
+msgstr ""
+
+msgctxt "spike"
+msgid "Random candidate"
 msgstr ""
 
 msgid "Read only"
@@ -2263,6 +2770,10 @@ msgid "Ready"
 msgstr ""
 
 msgid "Ready to install"
+msgstr ""
+
+msgctxt "spike"
+msgid "Real IP mappings removed"
 msgstr ""
 
 msgctxt "spike"
@@ -2348,7 +2859,11 @@ msgid "Recover the interrupted LuCI update?"
 msgstr ""
 
 msgctxt "spike"
-msgid "Recover the interrupted spike-apply update before continuing."
+msgid "Recover the interrupted Profile change before continuing."
+msgstr ""
+
+msgctxt "spike"
+msgid "Recover the interrupted configuration change before continuing."
 msgstr ""
 
 msgid "Recover the interrupted spike-apply update?"
@@ -2398,6 +2913,10 @@ msgstr ""
 msgid "Refresh tasks"
 msgstr ""
 
+msgctxt "spike"
+msgid "Refreshing external resources"
+msgstr ""
+
 msgid "Refreshing…"
 msgstr ""
 
@@ -2428,6 +2947,10 @@ msgid "Reload policy list"
 msgstr ""
 
 msgid "Reload preview failed. Check the candidate profile."
+msgstr ""
+
+msgctxt "spike"
+msgid "Reload preview rejected the new configuration."
 msgstr ""
 
 msgid "Reload recent tests"
@@ -2484,6 +3007,10 @@ msgid "Required"
 msgstr ""
 
 msgid "Resolution error"
+msgstr ""
+
+msgctxt "spike"
+msgid "Resolved"
 msgstr ""
 
 msgid "Resolved IP"
@@ -2608,6 +3135,10 @@ msgctxt "spike"
 msgid "Roll back subscription"
 msgstr ""
 
+msgctxt "spike"
+msgid "Roll back the interrupted Core update before continuing."
+msgstr ""
+
 msgid "Rollback Core"
 msgstr ""
 
@@ -2666,6 +3197,10 @@ msgid "Rule type"
 msgstr ""
 
 msgid "Rule value"
+msgstr ""
+
+msgctxt "spike"
+msgid "Rules"
 msgstr ""
 
 msgid "Run cron"
@@ -2885,6 +3420,18 @@ msgid "Smart group {member} cannot be a member of automatic testing group {group
 msgstr ""
 
 msgctxt "spike"
+msgid "Socket owner not found"
+msgstr ""
+
+msgctxt "spike"
+msgid "Some external resources are missing"
+msgstr ""
+
+msgctxt "spike"
+msgid "Some listeners are inactive"
+msgstr ""
+
+msgctxt "spike"
 msgid "Source"
 msgstr ""
 
@@ -2903,7 +3450,28 @@ msgstr ""
 msgid "Spike Core"
 msgstr ""
 
+msgctxt "spike"
+msgid "Spike cannot access /dev/net/tun."
+msgstr ""
+
+msgctxt "spike"
+msgid "Spike could not restart with the applied configuration."
+msgstr ""
+
+#, javascript-format
+msgctxt "spike"
+msgid "Spike exited before becoming ready (exit code %d)."
+msgstr ""
+
 msgid "Spike must be stopped. Only journaled routes and nftables state owned by this instance are removed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Spike rejected the configuration reload."
+msgstr ""
+
+msgctxt "spike"
+msgid "Spike restarted with the last applied configuration."
 msgstr ""
 
 msgid "Spike stopped."
@@ -2939,6 +3507,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Stale cache"
+msgstr ""
+
+msgctxt "spike"
+msgid "Stale cache, refreshing"
 msgstr ""
 
 msgctxt "spike"
@@ -3018,6 +3590,10 @@ msgctxt "spike"
 msgid "Stopping for preflight"
 msgstr ""
 
+msgctxt "spike"
+msgid "Strict IPv4 reverse-path filtering can drop TUN gateway replies."
+msgstr ""
+
 msgid "Strict compatibility"
 msgstr ""
 
@@ -3036,10 +3612,18 @@ msgstr ""
 msgid "Subscription disabled. No download was attempted."
 msgstr ""
 
+msgctxt "spike"
+msgid "Subscription download failed. The previous Profile and cache were retained."
+msgstr ""
+
 msgid "Subscription downloaded and saved."
 msgstr ""
 
 msgid "Subscription operation completed. The content change is unconfirmed."
+msgstr ""
+
+msgctxt "spike"
+msgid "Subscription schedule validation failed."
 msgstr ""
 
 msgid "Subscription update failed"
@@ -3081,6 +3665,10 @@ msgctxt "spike"
 msgid "System hosts file"
 msgstr ""
 
+msgctxt "spike"
+msgid "TCP control requires a loopback address, a valid port and a bearer token."
+msgstr ""
+
 msgid "TPROXY ownership"
 msgstr ""
 
@@ -3103,6 +3691,14 @@ msgid "TUN name"
 msgstr ""
 
 msgid "TUN · Fake IP"
+msgstr ""
+
+msgctxt "spike"
+msgid "Tailscale auth key needs attention"
+msgstr ""
+
+msgctxt "spike"
+msgid "Tailscale node authorized"
 msgstr ""
 
 msgctxt "spike"
@@ -3147,17 +3743,41 @@ msgid "Text match"
 msgstr ""
 
 msgctxt "spike"
+msgid "The Core change was completed."
+msgstr ""
+
+msgctxt "spike"
 msgid "The Profile changed. Reload it before retrying."
+msgstr ""
+
+msgctxt "spike"
+msgid "The Profile exceeds the 2 MiB limit."
+msgstr ""
+
+msgctxt "spike"
+msgid "The Profile has changed. Restore the applied configuration before updating Core."
 msgstr ""
 
 msgctxt "spike"
 msgid "The TLS handshake failed"
 msgstr ""
 
+msgctxt "spike"
+msgid "The TUN or gateway configuration is invalid."
+msgstr ""
+
+msgctxt "spike"
+msgid "The active Profile cannot be deleted."
+msgstr ""
+
 msgid "The active Profile dependencies could not be inspected."
 msgstr ""
 
 msgid "The active configuration was applied."
+msgstr ""
+
+msgctxt "spike"
+msgid "The apply worker exited unexpectedly."
 msgstr ""
 
 msgid "The beta channel does not accept build metadata."
@@ -3167,7 +3787,15 @@ msgid "The beta channel does not accept development builds."
 msgstr ""
 
 msgctxt "spike"
+msgid "The capture check failed."
+msgstr ""
+
+msgctxt "spike"
 msgid "The configuration contains {count} invalid declaration(s) or reference(s)"
+msgstr ""
+
+msgctxt "spike"
+msgid "The configured DNS servers cannot be used."
 msgstr ""
 
 msgctxt "spike"
@@ -3176,6 +3804,26 @@ msgstr ""
 
 msgctxt "spike"
 msgid "The connection was reset"
+msgstr ""
+
+msgctxt "spike"
+msgid "The control API accepts unauthenticated connections from other hosts."
+msgstr ""
+
+msgctxt "spike"
+msgid "The control API sends credentials over plain HTTP."
+msgstr ""
+
+msgctxt "spike"
+msgid "The core hit an internal error and has stopped"
+msgstr ""
+
+msgctxt "spike"
+msgid "The core hit an internal error and stopped"
+msgstr ""
+
+msgctxt "spike"
+msgid "The core stopped after an internal error and the app must be restarted"
 msgstr ""
 
 msgctxt "spike"
@@ -3194,11 +3842,19 @@ msgid "The file included on line {line} was not found"
 msgstr ""
 
 msgctxt "spike"
+msgid "The host check failed."
+msgstr ""
+
+msgctxt "spike"
 msgid "The include on line {line} creates a cycle"
 msgstr ""
 
 msgctxt "spike"
 msgid "The include on line {line} is nested more than {max} levels deep"
+msgstr ""
+
+msgctxt "spike"
+msgid "The ip command is not installed."
 msgstr ""
 
 msgid "The key may only contain letters, digits, underscores and hyphens, and the value must stay on one line."
@@ -3207,7 +3863,27 @@ msgstr ""
 msgid "The latest warning and error events reported by Spike Core."
 msgstr ""
 
+msgctxt "spike"
+msgid "The local subscription Profile no longer matches the download."
+msgstr ""
+
 msgid "The module source must be installed again before it can be re-enabled."
+msgstr ""
+
+msgctxt "spike"
+msgid "The new Core could not start."
+msgstr ""
+
+msgctxt "spike"
+msgid "The new Core failed the host check."
+msgstr ""
+
+msgctxt "spike"
+msgid "The new configuration failed validation."
+msgstr ""
+
+msgctxt "spike"
+msgid "The nft command is not installed."
 msgstr ""
 
 msgid "The operation and automatic rollback failed. Review recovery options."
@@ -3229,6 +3905,38 @@ msgid "The policy does not support UDP"
 msgstr ""
 
 msgctxt "spike"
+msgid "The previous Core was restored, but Spike is not ready."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous Core was restored."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous LuCI change was finalized."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous Profile and runtime state were restored."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous Profile was restored."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous runtime configuration was restored."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous subscription Profile is invalid."
+msgstr ""
+
+msgctxt "spike"
+msgid "The previous subscription was finalized without reapplying the configuration."
+msgstr ""
+
+msgctxt "spike"
 msgid "The profile exceeds {limit} bytes"
 msgstr ""
 
@@ -3244,6 +3952,14 @@ msgid "The result of operation %s is unconfirmed. Check the operation history be
 msgstr ""
 
 msgid "The running Core API is unavailable or outside the LuCI-supported version range. Upgrade or roll back Core to restore management features."
+msgstr ""
+
+msgctxt "spike"
+msgid "The running service has no complete snapshot. Apply a valid configuration before updating Core."
+msgstr ""
+
+msgctxt "spike"
+msgid "The runtime and Profile directories must be separate."
 msgstr ""
 
 msgid "The runtime change is unconfirmed."
@@ -3266,6 +3982,14 @@ msgctxt "spike"
 msgid "The runtime is unavailable. Check that the service is running."
 msgstr ""
 
+msgctxt "spike"
+msgid "The runtime was not changed."
+msgstr ""
+
+msgctxt "spike"
+msgid "The saved Core cannot be run."
+msgstr ""
+
 msgid "The saved setting enables the service, but the process is stopped."
 msgstr ""
 
@@ -3275,10 +3999,22 @@ msgstr ""
 msgid "The staged gateway configuration is ready to apply."
 msgstr ""
 
+msgctxt "spike"
+msgid "The subscription Profile and cache were saved."
+msgstr ""
+
+msgctxt "spike"
+msgid "The subscription Profile is empty."
+msgstr ""
+
 msgid "These actions query the running Spike instance. They do not reimplement routing or DNS."
 msgstr ""
 
 msgid "This Core version may omit validation warnings."
+msgstr ""
+
+msgctxt "spike"
+msgid "This Profile already exists."
 msgstr ""
 
 msgid "This coordinator can update Core and LuCI. Upgrade the OpenWrt spike package once to enable independent spike-apply updates."
@@ -3308,6 +4044,10 @@ msgstr ""
 msgid "This step was not reached."
 msgstr ""
 
+msgctxt "spike"
+msgid "This subscription is disabled."
+msgstr ""
+
 msgid "Through Spike, then direct"
 msgstr ""
 
@@ -3327,10 +4067,26 @@ msgid "Time"
 msgstr ""
 
 msgctxt "spike"
+msgid "Timed out"
+msgstr ""
+
+msgctxt "spike"
+msgid "Timed out waiting for Spike to become ready."
+msgstr ""
+
+msgctxt "spike"
+msgid "Timed out waiting for Spike to stop."
+msgstr ""
+
+msgctxt "spike"
 msgid "Trace"
 msgstr ""
 
 msgid "Traffic"
+msgstr ""
+
+msgctxt "spike"
+msgid "Traffic capture is not fully active"
 msgstr ""
 
 msgid "Traffic sessions"
@@ -3488,6 +4244,10 @@ msgstr ""
 msgid "Unsaved changes · draft checked"
 msgstr ""
 
+msgctxt "spike"
+msgid "Unsupported platform"
+msgstr ""
+
 msgid "Update"
 msgstr ""
 
@@ -3503,11 +4263,19 @@ msgid "Update check completed"
 msgstr ""
 
 msgctxt "spike"
+msgid "Update check completed."
+msgstr ""
+
+msgctxt "spike"
 msgid "Update check failed. Check the network and GitHub access."
 msgstr ""
 
 msgctxt "spike"
 msgid "Update downloaded and checked"
+msgstr ""
+
+msgctxt "spike"
+msgid "Update downloaded and checked."
 msgstr ""
 
 msgid "Update failed"
@@ -3597,6 +4365,10 @@ msgid "View diagnostics"
 msgstr ""
 
 msgctxt "spike"
+msgid "Virtual network interface stopped accepting packets"
+msgstr ""
+
+msgctxt "spike"
 msgid "Waiting for Profile content"
 msgstr ""
 
@@ -3618,10 +4390,22 @@ msgctxt "spike"
 msgid "Warning"
 msgstr ""
 
+msgctxt "spike"
+msgid "Warnings"
+msgstr ""
+
 msgid "Warnings / errors"
 msgstr ""
 
+msgctxt "spike"
+msgid "Web dashboard"
+msgstr ""
+
 msgid "Wi-Fi HTTP port"
+msgstr ""
+
+msgctxt "spike"
+msgid "Wi-Fi HTTP proxy authentication"
 msgstr ""
 
 msgctxt "spike"

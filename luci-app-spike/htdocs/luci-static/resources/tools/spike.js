@@ -117,6 +117,34 @@ let watchingTheme = false;
 
 // Only protocol-owned values are translated; names, scripts and raw records stay intact.
 function stateLabel(value) {
+	if (value == null || value === '') return '—';
+	const code = String(value).toLowerCase();
+	// These appear on every connection. Avoid building the full label map per row.
+	switch (code) {
+	case 'not_required': return _('Not required', 'spike');
+	case 'resolved': return _('Resolved', 'spike');
+	case 'deferred': return _('Deferred', 'spike');
+	case 'matched': return _('Matched', 'spike');
+	case 'local': return _('Local device', 'spike');
+	case 'host': return _('Host system', 'spike');
+	case 'forwarded': return _('Forwarded traffic', 'spike');
+	case 'not_found': return _('Not found', 'spike');
+	case 'no_interface': return _('No interface', 'spike');
+	case 'lookup_unavailable': return _('Lookup unavailable', 'spike');
+	case 'lookup_task_failed':
+	case 'lookup_failed':
+	case 'worker_failed': return _('Lookup failed', 'spike');
+	case 'timeout': return _('Timed out', 'spike');
+	case 'busy': return _('Busy', 'spike');
+	case 'unsupported_platform': return _('Unsupported platform', 'spike');
+	case 'permission_denied': return _('Permission denied', 'spike');
+	case 'proc_unavailable': return _('Process information unavailable', 'spike');
+	case 'owner_not_found': return _('Socket owner not found', 'spike');
+	case 'ambiguous_process': return _('Multiple matching processes', 'spike');
+	case 'ambiguous_socket': return _('Multiple matching sockets', 'spike');
+	case 'policy': return _('Policy');
+	case 'underlying': return _('Underlying');
+	}
 	const labels = {
 		queued: _('Queued', 'spike'), pending: _('Pending', 'spike'), running: _('Running', 'spike'),
 		completed: _('Completed', 'spike'), succeeded: _('Succeeded', 'spike'), success: _('Succeeded', 'spike'),
@@ -144,6 +172,14 @@ function stateLabel(value) {
 		'static-host': _('Host mapping', 'spike'), 'domain-server': _('Domain DNS server', 'spike'),
 		'etc-hosts': _('System hosts file', 'spike'), 'system-special': _('System hostname', 'spike'),
 		'failed-server': _('Fallback DNS server', 'spike'), literal: _('IP literal', 'spike'),
+		client: _('Client'), input: _('Query input', 'spike'), capture: _('Capture', 'spike'),
+		'hit-deferred': _('Fake IP reused, lookup deferred', 'spike'),
+		'allocated-deferred': _('Fake IP assigned, lookup deferred', 'spike'),
+		'pool-full-real-fallback': _('Fake IP pool full, using real addresses', 'spike'),
+		'aaaa-suppressed': _('AAAA response suppressed', 'spike'),
+		'stale-refreshing': _('Stale cache, refreshing', 'spike'),
+		'invalid-alias': _('Invalid host alias', 'spike'),
+		bypassed: _('Bypassed', 'spike'), nxdomain: _('Domain does not exist', 'spike'),
 		hit: _('Hit', 'spike'), miss: _('Miss', 'spike'), skipped: _('Skipped', 'spike'),
 		disabled: _('Disabled', 'spike'), unconfigured: _('Not configured', 'spike'),
 		'blocked-encrypted': _('Blocked by encrypted DNS policy', 'spike'),
@@ -176,6 +212,7 @@ function stateLabel(value) {
 		profile: _('Profile', 'spike'), port: _('Port', 'spike'), data: _('Data', 'spike'),
 		certificate: _('Certificate', 'spike'), api: _('Control API', 'spike'), linux: 'Linux',
 		'script-server': _('Script DNS server', 'spike'),
+		fallback: _('Continue with normal DNS resolution', 'spike'),
 		'uci-apply': _('Apply configuration', 'spike'), 'core-install': _('Install Core', 'spike'),
 		'check-updates': _('Check for updates', 'spike'),
 		'core-prepare': _('Download and check Core', 'spike'), 'luci-prepare': _('Download and check LuCI', 'spike'),
@@ -188,8 +225,7 @@ function stateLabel(value) {
 		'profile-write': _('Save Profile', 'spike'), 'profile-delete': _('Delete Profile', 'spike'),
 		subscription: _('Update subscription', 'spike'), 'subscription-rollback': _('Roll back subscription', 'spike'),
 	};
-	if (value == null || value === '') return '—';
-	return Object.hasOwn(labels, String(value).toLowerCase()) ? labels[String(value).toLowerCase()] : _('Unknown', 'spike');
+	return Object.hasOwn(labels, code) ? labels[code] : _('Unknown', 'spike');
 }
 
 function fieldLabel(value) {
@@ -200,6 +236,9 @@ function fieldLabel(value) {
 		cached: _('Cached', 'spike'), addresses: _('Addresses', 'spike'),
 		count: _('Count', 'spike'), removed: _('Removed', 'spike'), removed_count: _('Removed', 'spike'),
 		cache_entries_removed: _('Cache entries removed', 'spike'), fake_ip_entries_removed: _('Fake-IP entries removed', 'spike'),
+		real_ip_mappings_removed: _('Real IP mappings removed', 'spike'), delay: _('Delay (ms)', 'spike'),
+		platform: _('Platform', 'spike'), parsed: _('Parsed', 'spike'), issues: _('Issues', 'spike'),
+		validation_warning_count: _('Warnings', 'spike'), validation_error_count: _('Errors', 'spike'),
 		revision: _('Revision', 'spike'), status: _('Status', 'spike'), ready: _('Ready', 'spike'),
 		interface: _('Interface', 'spike'), capture: _('Capture', 'spike'), gateway: _('Gateway', 'spike'),
 		profile: _('Profile', 'spike'), enabled: _('Enabled', 'spike'), supported: _('Supported', 'spike'),
@@ -244,6 +283,8 @@ const coreTemplates = {
 	"profile.ruleset_unfetched": ["{count} remote rule set(s) have not been downloaded", () => _("{count} remote rule set(s) have not been downloaded", 'spike')],
 	"profile.ruleset_invalid": ["Rule set expansion failed with {count} error(s)", () => _("Rule set expansion failed with {count} error(s)", 'spike')],
 	"editor.document_invalid": ["The configuration contains {count} invalid declaration(s) or reference(s)", () => _("The configuration contains {count} invalid declaration(s) or reference(s)", 'spike')],
+	"core.panicked": ["The core hit an internal error and has stopped", () => _("The core hit an internal error and has stopped", 'spike')],
+	"core.poisoned": ["The core stopped after an internal error and the app must be restarted", () => _("The core stopped after an internal error and the app must be restarted", 'spike')],
 	"net.timeout": ["The operation timed out", () => _("The operation timed out", 'spike')],
 	"net.connection_refused": ["The connection was refused", () => _("The connection was refused", 'spike')],
 	"net.connection_reset": ["The connection was reset", () => _("The connection was reset", 'spike')],
@@ -300,6 +341,225 @@ function statusError(record, field = 'error') {
 	return coreError(record?.[field + '_code'], record?.[field + '_args'], record?.[field]);
 }
 
+// Match the worker's fixed messages before generic RPC error classification.
+// A worker error can include a second, independently important recovery outcome.
+function applyReason(text) {
+	switch (text) {
+	case 'Coordinator recovery is required':
+		return _('Finish the pending recovery before changing spike-apply.', 'spike');
+	case 'Core recovery is pending; run spike-apply submit core-rollback':
+	case 'Core recovery is pending; no new transition was started':
+	case 'An interrupted Core transition requires Core rollback first':
+		return _('Roll back the interrupted Core update before continuing.', 'spike');
+	case 'configuration recovery is pending; run spike-apply submit config-recover':
+	case 'Configuration recovery is pending; no new transition was started':
+		return _('Recover the interrupted configuration change before continuing.', 'spike');
+	case 'Profile recovery is pending; run spike-apply submit profile-recover before another transition':
+		return _('Recover the interrupted Profile change before continuing.', 'spike');
+	case 'Reading recovery state failed; no new transition was started':
+		return _('Could not read the recovery state. No new operation was started.', 'spike');
+	case 'No rollback Core is available':
+		return _('No Core rollback is available.', 'spike');
+	case 'The rollback Core is not executable':
+		return _('The saved Core cannot be run.', 'spike');
+	case 'The live Profile does not match the applied snapshot; restore the applied configuration before updating Core':
+		return _('The Profile has changed. Restore the applied configuration before updating Core.', 'spike');
+	case 'The running service has no complete applied snapshot; apply a valid configuration before updating Core':
+		return _('The running service has no complete snapshot. Apply a valid configuration before updating Core.', 'spike');
+	case 'Preparing the candidate configuration failed; no runtime transition was started':
+		return _('Could not prepare the new configuration. The runtime was not changed.', 'spike');
+	case 'Spike could not be stopped for Core host preflight':
+		return _('Could not stop Spike for the Core host check.', 'spike');
+	case 'Candidate Core host preflight failed':
+		return _('The new Core failed the host check.', 'spike');
+	case 'Candidate Core could not be staged':
+	case 'Candidate Core could not be prepared':
+		return _('Could not prepare the new Core.', 'spike');
+	case 'Candidate Core could not be installed':
+		return _('Could not install the new Core.', 'spike');
+	case 'Candidate Core could not start':
+		return _('The new Core could not start.', 'spike');
+	case 'Recording the rollback Core failed':
+	case 'Recording the rollback Core version failed':
+		return _('Could not record the Core rollback version.', 'spike');
+	case 'Recording the Core commit failed':
+		return _('Could not record the Core update.', 'spike');
+	case 'The Core transition completed':
+		return _('The Core change was completed.', 'spike');
+	case 'Core recovery data could not be validated':
+		return _('Core recovery data failed validation.', 'spike');
+	case 'The previous Core was restored, but Spike did not become ready':
+		return _('The previous Core was restored, but Spike is not ready.', 'spike');
+	case 'The interrupted Core transition was recovered, but Spike did not start':
+		return _('Core recovery completed, but Spike did not start.', 'spike');
+	case 'The interrupted Core transition was recovered':
+		return _('Core recovery completed.', 'spike');
+	case 'Core recovery failed; its recovery copy was retained':
+		return _('Core recovery failed. The recovery copy was retained.', 'spike');
+	case 'The completed LuCI transition was finalized':
+		return _('The previous LuCI change was finalized.', 'spike');
+	case 'Update downloaded and checked':
+		return _('Update downloaded and checked.', 'spike');
+	case 'Update check completed':
+		return _('Update check completed.', 'spike');
+	case 'The apply worker exited unexpectedly':
+	case 'The apply worker exited before configuration commit':
+		return _('The apply worker exited unexpectedly.', 'spike');
+	case 'The apply worker could not be started':
+		return _('Could not start the apply worker.', 'spike');
+	case 'Spike did not become ready before the deadline':
+		return _('Timed out waiting for Spike to become ready.', 'spike');
+	case 'Spike did not stop before the deadline':
+	case 'Spike did not stop before the preflight deadline':
+		return _('Timed out waiting for Spike to stop.', 'spike');
+	case 'LuCI restored the previous UCI configuration; the runtime was not changed':
+		return _('LuCI restored the previous UCI configuration. The runtime was not changed.', 'spike');
+	case 'The LuCI UCI apply was not completed; the runtime was not changed':
+		return _('LuCI did not finish applying the UCI configuration. The runtime was not changed.', 'spike');
+	case 'Preparing configuration recovery failed; the runtime was not changed':
+		return _('Could not prepare configuration recovery. The runtime was not changed.', 'spike');
+	case 'Recording configuration mutation intent failed; the runtime was not changed':
+		return _('Could not record the planned configuration change. The runtime was not changed.', 'spike');
+	case 'The configuration was committed but could not be confirmed durable; recovery data was retained':
+		return _('Configuration committed, but persistence is unconfirmed. Recovery data was retained.', 'spike');
+	case 'TCP control requires a loopback address, a valid port and a bearer token':
+		return _('TCP control requires a loopback address, a valid port and a bearer token.', 'spike');
+	case 'Candidate validation failed':
+		return _('The new configuration failed validation.', 'spike');
+	case 'Profile sources changed during candidate preparation':
+		return _('Profile sources changed while preparing the configuration.', 'spike');
+	case 'Subscription schedule validation failed':
+		return _('Subscription schedule validation failed.', 'spike');
+	case 'Reload preview rejected the candidate':
+		return _('Reload preview rejected the new configuration.', 'spike');
+	case 'Spike rejected the runtime reload':
+		return _('Spike rejected the configuration reload.', 'spike');
+	case 'The candidate configuration could not be activated':
+		return _('Could not activate the new configuration.', 'spike');
+	case 'Host preflight failed':
+		return _('The host check failed.', 'spike');
+	case 'Capture preflight failed':
+		return _('The capture check failed.', 'spike');
+	case 'No applied runtime snapshot is available':
+		return _('No applied runtime snapshot is available.', 'spike');
+	case 'Spike could not restart the applied configuration':
+		return _('Spike could not restart with the applied configuration.', 'spike');
+	case 'Spike restarted with the last applied configuration':
+		return _('Spike restarted with the last applied configuration.', 'spike');
+	case 'Spike could not be stopped':
+	case 'Spike could not be stopped for host preflight':
+		return _('Could not stop Spike.', 'spike');
+	case 'Spike could not be started':
+		return _('Could not start Spike.', 'spike');
+	case 'Spike could not restart':
+		return _('Could not restart Spike.', 'spike');
+	case 'The previous runtime configuration was restored':
+		return _('The previous runtime configuration was restored.', 'spike');
+	case 'Configuration recovery completed':
+		return _('Configuration recovery completed.', 'spike');
+	case 'The active Profile cannot be deleted':
+		return _('The active Profile cannot be deleted.', 'spike');
+	case 'Profile exceeds the 2 MiB limit':
+		return _('The Profile exceeds the 2 MiB limit.', 'spike');
+	case 'Profile was not found':
+		return _('Profile not found.', 'spike');
+	case 'The Profile already exists':
+		return _('This Profile already exists.', 'spike');
+	case 'Profile staging did not complete':
+		return _('Profile staging did not complete.', 'spike');
+	case 'The Profile file could not be changed':
+		return _('Could not modify the Profile file.', 'spike');
+	case 'The Profile file could not be created':
+		return _('Could not create the Profile file.', 'spike');
+	case 'Profile was saved without changing the active runtime':
+		return _('Profile saved. The runtime was not changed.', 'spike');
+	case 'The previous Profile and runtime state were restored':
+		return _('The previous Profile and runtime state were restored.', 'spike');
+	case 'Profile recovery outcome could not be recorded; recovery data was retained':
+		return _('Could not record the Profile recovery result. Recovery data was retained.', 'spike');
+	case 'The subscription Profile and cache state were committed':
+		return _('The subscription Profile and cache were saved.', 'spike');
+	case 'The previous subscription state was finalized; the runtime was not applied again':
+		return _('The previous subscription was finalized without reapplying the configuration.', 'spike');
+	case 'The subscription is disabled':
+		return _('This subscription is disabled.', 'spike');
+	case 'No previous subscription Profile is available':
+		return _('No previous subscription Profile is available.', 'spike');
+	case 'The previous subscription Profile is invalid':
+		return _('The previous subscription Profile is invalid.', 'spike');
+	case 'Subscription download failed; the previous Profile and cache were retained':
+		return _('Subscription download failed. The previous Profile and cache were retained.', 'spike');
+	case 'The configuration was applied but subscription state finalization failed; recovery data was retained':
+		return _('Configuration applied, but subscription finalization failed. Recovery data was retained.', 'spike');
+	case 'Multiple subscriptions use the same Profile file':
+		return _('Multiple subscriptions use the same Profile file.', 'spike');
+	case 'The local subscription Profile no longer matches the download':
+		return _('The local subscription Profile no longer matches the download.', 'spike');
+	case 'The subscription Profile is empty':
+		return _('The subscription Profile is empty.', 'spike');
+	case 'Installing the subscription Profile failed':
+		return _('Could not install the subscription Profile.', 'spike');
+	case 'Pending subscription state could not be read; no new transition was started':
+		return _('Could not read the pending subscription. No new operation was started.', 'spike');
+	case 'Pending subscription state finalization failed; no new transition was started':
+		return _('Could not finalize the previous subscription. No new operation was started.', 'spike');
+	case 'Profile validation failed':
+		return _('Profile validation failed');
+	}
+
+	const exit = /^Spike exited before readiness \(exit code (-?\d{1,10})\)$/.exec(text);
+	if (exit) return _('Spike exited before becoming ready (exit code %d).', 'spike').format(Number(exit[1]));
+	return null;
+}
+
+function applyMessage(text) {
+	if (typeof text !== 'string') return null;
+	const exact = applyReason(text);
+	if (exact) return exact;
+
+	const success = /^Core (installed|rolled back) successfully: /.exec(text);
+	if (success) {
+		const result = success[1] === 'installed'
+			? _('Core installed successfully', 'spike') : _('Core rolled back successfully', 'spike');
+		// The binary supplies its own --version output. Never echo an arbitrary banner.
+		const version = /^spike (\d{1,10}\.\d{1,10}\.\d{1,10}(?:-\d{12}(?:\d{2})?-[a-f0-9]{8}|-(?:alpha|beta|rc)[.-]?\d{0,10})?)(?: |$)/.exec(text.slice(success[0].length));
+		return version ? result + ' (' + version[1] + ')' : result;
+	}
+
+	const split = text.lastIndexOf('; ');
+	if (split < 0) return null;
+	let outcome;
+	switch (text.slice(split + 2)) {
+	case 'the previous Core was restored, but Spike did not become ready':
+		outcome = _('The previous Core was restored, but Spike is not ready.', 'spike');
+		break;
+	case 'the previous Core was restored':
+		outcome = _('The previous Core was restored.', 'spike');
+		break;
+	case 'Core rollback failed':
+		outcome = _('Core rollback failed.', 'spike');
+		break;
+	case 'the previous runtime configuration was restored':
+		outcome = _('The previous runtime configuration was restored.', 'spike');
+		break;
+	case 'automatic rollback failed':
+		outcome = _('Automatic rollback failed. Review recovery options.', 'spike');
+		break;
+	case 'the previous Profile was restored':
+		outcome = _('The previous Profile was restored.', 'spike');
+		break;
+	case 'Profile rollback failed':
+		outcome = _('Profile rollback failed.', 'spike');
+		break;
+	case 'the runtime was not changed':
+		return _('The runtime was not changed.', 'spike');
+	default:
+		return null;
+	}
+	const reason = applyReason(text.slice(0, split));
+	return reason ? _('%s %s').format(reason, outcome) : outcome;
+}
+
 function knownMessage(text) {
 	const known = {
 		'Profile source changed': _('The Profile changed. Reload it before retrying.', 'spike'),
@@ -335,15 +595,17 @@ function knownMessage(text) {
 		'Coordinator download or release verification failed': _('spike-apply download or verification failed.', 'spike'),
 		'Coordinator preflight failed': _('spike-apply preflight failed.', 'spike'),
 		'Coordinator activation failed': _('Failed to activate spike-apply.', 'spike'),
-		'Coordinator recovery is required': _('Recover the interrupted spike-apply update before continuing.', 'spike'),
 		'Coordinator rollback is unavailable': _('No spike-apply rollback is available.', 'spike'),
 		'Coordinator installed successfully': _('spike-apply installed successfully', 'spike'),
 		'Coordinator rolled back successfully': _('spike-apply rolled back successfully', 'spike'),
 	};
 	if (Object.hasOwn(known, text)) return known[text];
+	const applied = applyMessage(text);
+	if (applied) return applied;
 	if (/permission denied|access denied/i.test(text)) return _('Permission denied. Check file and service permissions.', 'spike');
 	if (/timed out|timeout|deadline/i.test(text)) return _('The operation timed out. Check the network and retry.', 'spike');
-	if (/runtime.*changed|namespace|generation/i.test(text)) return _('The runtime changed. Refresh its status before retrying.', 'spike');
+	if (/\bruntime (?:was not changed|did not change|is unchanged)\b/i.test(text)) return _('The runtime was not changed.', 'spike');
+	if (/runtime.*\bchanged\b|namespace|generation/i.test(text)) return _('The runtime changed. Refresh its status before retrying.', 'spike');
 	if (/recovery.*pending|recovery.*required|requires recovery/i.test(text)) return _('Recovery is required. Review the operation before continuing.', 'spike');
 	if (/not running|runtime.*unavailable|could not connect|connection refused/i.test(text)) return _('The runtime is unavailable. Check that the service is running.', 'spike');
 	return null;
@@ -357,6 +619,8 @@ function messageText(value, fallback) {
 function operationFailure(operation, fallback) {
 	if (operation?.result !== 'failed')
 		return _('The result of operation %s is unconfirmed. Check the operation history before retrying.').format(operation?.operation_id || '—');
+	const detail = applyMessage(operation.message);
+	if (detail) return detail;
 	if (operation.phase === 'rolled_back')
 		return _('The operation failed and the changes were rolled back.');
 	if (operation.phase === 'rollback_failed')
@@ -408,10 +672,48 @@ function watchTheme() {
 
 return baseclass.extend({
 	stateLabel,
+	changeCountLabel: function (value) {
+		const count = /^(\d+) (entries|fields|rules|configured)( \(modified\))?$/.exec(value);
+		if (!count) return value;
+		if (count[2] === 'fields') return _('%d fields', 'spike').format(count[1]);
+		if (count[2] === 'rules') return _('%d rules', 'spike').format(count[1]);
+		if (count[2] === 'configured') return _('%d configured', 'spike').format(count[1]);
+		return count[3] ? _('%d entries (modified)', 'spike').format(count[1]) : _('%d entries', 'spike').format(count[1]);
+	},
+	selectionBasisLabel: function (basis) {
+		switch (basis) {
+		case 'manual_override':
+		case 'manual_selection': return _('Selected manually');
+		case 'configured_default': return _('Configured default');
+		case 'first_member': return _('First member', 'spike');
+		case 'first_usable_member': return _('First usable member');
+		case 'network_condition': return _('Network condition');
+		case 'first_available_member': return _('First available member');
+		case 'retry_first_member': return _('Retrying in order');
+		case 'url_test_winner': return _('Latency test winner');
+		case 'last_smart_selection': return _('Latest smart choice');
+		case 'per_connection_preview': return _('Chosen per connection');
+		case 'empty_group_substitute': return _('Empty group substitute');
+		case 'cyclic_group_substitute':
+		case 'cycle_substitute': return _('Cycle substitute');
+		case 'unavailable': return _('No usable member');
+		case 'current_health_order': return _('Current health ranking', 'spike');
+		case 'current_url_test_order': return _('Current latency ranking', 'spike');
+		case 'current_smart_order': return _('Current smart ranking', 'spike');
+		case 'existing_host_affinity': return _('Existing host affinity', 'spike');
+		case 'host_hash_preview': return _('Host hash', 'spike');
+		case 'random_candidate_preview': return _('Random candidate', 'spike');
+		default: return '';
+		}
+	},
 	fieldLabel,
 	messageText,
 	eventSummary: function (event) {
 		const labels = {
+			'core.panicked': _('The core hit an internal error and stopped', 'spike'),
+			'capture.tun-stopped': _('Virtual network interface stopped accepting packets', 'spike'),
+			'tailscale.auth-warning': _('Tailscale auth key needs attention', 'spike'),
+			'tailscale.authorized': _('Tailscale node authorized', 'spike'),
 			'runtime.reloaded': _('Runtime configuration reloaded', 'spike'),
 			'runtime.reload-failed': _('Runtime configuration reload failed', 'spike'),
 			'provider.refresh-requested': _('Provider refresh started', 'spike'),

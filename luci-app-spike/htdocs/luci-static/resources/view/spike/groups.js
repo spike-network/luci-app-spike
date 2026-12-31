@@ -77,25 +77,6 @@ function pinIcon() {
   return E("span", { class: "spike-pin-icon", "aria-hidden": "true" });
 }
 
-function selectionBasisLabel(basis) {
-  return (
-    {
-      manual_override: _("Selected manually"),
-      configured_default: _("Configured default"),
-      first_usable_member: _("First usable member"),
-      network_condition: _("Network condition"),
-      first_available_member: _("First available member"),
-      retry_first_member: _("Retrying in order"),
-      url_test_winner: _("Latency test winner"),
-      last_smart_selection: _("Latest smart choice"),
-      per_connection_preview: _("Chosen per connection"),
-      empty_group_substitute: _("Empty group substitute"),
-      cycle_substitute: _("Cycle substitute"),
-      unavailable: _("No usable member"),
-    }[String(basis || "")] || ""
-  );
-}
-
 function hiddenFiltered(groups, mode) {
   if (mode === "show") return groups.slice();
   const byName = new Map(groups.map((group) => [group.name, group]));
@@ -459,7 +440,7 @@ return view.extend({
       const members = group.members || [];
       const memberList = E("div", { class: "spike-member-list" });
       const current = selectedMember(group) || _("No active member");
-      const selectionBasis = selectionBasisLabel(group.selection_basis);
+      const selectionBasis = spike.selectionBasisLabel(group.selection_basis);
       members.forEach((member) => {
         const info = (group.member_info || []).find((item) => item.name === member);
         const selected = group.selected === member || group.override_member === member;
@@ -769,7 +750,7 @@ return view.extend({
       currentNode.title = current;
     }
     const basisNode = card.querySelector(".spike-group-selection-basis");
-    if (basisNode) basisNode.textContent = selectionBasisLabel(group.selection_basis);
+    if (basisNode) basisNode.textContent = spike.selectionBasisLabel(group.selection_basis);
     const overrideBadge = card.querySelector(".spike-override-pill");
     if (overrideBadge) overrideBadge.hidden = !group.override_member;
     const resumeAuto = card.querySelector(".spike-group-auto");

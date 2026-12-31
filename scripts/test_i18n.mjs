@@ -1,30 +1,34 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resources, root, translate, translations } from './i18n_fixture.mjs';
 
-const root = new URL('../', import.meta.url);
-const resources = new URL('luci-app-spike/htdocs/luci-static/resources/', root);
-const translations = JSON.parse(execFileSync('python3', ['-B', '-c', `
-import runpy,json
-m=runpy.run_path('scripts/i18n.py')
-entries=m['catalog'](m['PO'].read_text())
-print(json.dumps({(k[0]+'\\1'+k[1] if isinstance(k,tuple) else k):v for k,v in entries.items()}))
-`], { cwd: root, encoding: 'utf8' }));
 let language = 'zh';
 globalThis._ = (text, context) => language === 'en' ? text
   : !context && ['Source', 'Unmanaged', 'OK', 'No'].includes(text) ? 'mock-conflicting-translation'
-    : translations[(context ? context + '\x01' : '') + text] || text;
-String.prototype.format ??= function (...args) {
-  let index = 0;
-  return this.replace(/%[sd]/g, () => String(args[index++]));
-};
+    : translate(text, context);
 const helperSource = readFileSync(new URL('tools/spike.js', resources), 'utf8');
 let rpcReply = {};
 const helper = new Function('baseclass', 'rpc', helperSource)(
   { extend: value => value }, { declare: () => async () => JSON.parse(JSON.stringify(rpcReply)) },
 );
 const templates = [...helperSource.matchAll(/^\s*"([a-z_.]+)": \[(".*?"), \(\) => _\(/gm)];
-assert.equal(templates.length, 43);
+const codes = templates.map(row => row[1]).sort();
+assert.equal(new Set(codes).size, codes.length, 'duplicate error code');
+// Core tests check this reference against the Rust catalog. LuCI may add
+// context from optional arguments, so only compare stable codes here.
+const coreRoot = process.env.SPIKE_CORE_DIR || fileURLToPath(new URL('../spike-core/', root));
+const reference = resolve(coreRoot, 'docs/reference/error-codes.md');
+if (existsSync(reference) || process.env.SPIKE_CORE_DIR) {
+  const catalog = readFileSync(reference, 'utf8');
+  const expected = [...catalog.matchAll(/^\| `([a-z0-9_.]+)` \|[^|]*\| `/gm)].map(row => row[1]);
+  assert.deepEqual(codes, expected.sort(), 'LuCI translations drifted from the Core error catalog');
+} else {
+  assert.equal(codes.length, 45);
+}
+assert.equal(helper.coreError('core.panicked'), '引擎遇到内部错误，已停止运行。');
+assert.equal(helper.coreError('core.poisoned'), '引擎因内部错误已停止，请重启应用。');
 const placeholders = text => [...text.matchAll(/\{[a-z0-9_]+\}/g)].map(match => match[0]).sort();
 for (const [, code, english] of templates) {
   const source = JSON.parse(english);
