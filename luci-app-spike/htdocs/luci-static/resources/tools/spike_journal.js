@@ -10,6 +10,20 @@ return baseclass.extend({
 	create: function () {
 		return {
 			namespace: '', current: [], frozen: null, floor: 0,
+			update: function (data, field) {
+				const namespace = data?.event_namespace;
+				const known = typeof namespace === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(namespace);
+				if (known && namespace !== this.namespace)
+					this.accept([], namespace);
+				const records = data?.[field];
+				if (!known || data.ok !== true || !Array.isArray(records) ||
+					!records.every(row => Number.isSafeInteger(row?.sequence) && row.sequence > 0 &&
+						(row.event_namespace == null || row.event_namespace === namespace) &&
+						(field === 'events' ? typeof row.kind === 'string' : typeof row.level === 'string')))
+					return false;
+				this.accept(field === 'events' ? records.filter(event => event.kind !== 'log') : records, namespace);
+				return true;
+			},
 			accept: function (records, namespace) {
 				if (namespace && namespace !== this.namespace) {
 					if (this.namespace || this.current.length || this.frozen?.length || this.floor) this.frozen = null;

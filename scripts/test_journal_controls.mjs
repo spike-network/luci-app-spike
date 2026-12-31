@@ -31,9 +31,9 @@ const entry = (sequence, message = 'mock-keep', namespace = 'mock-a') => ({
   sequence, message, summary: message, kind: 'mock-event', severity: 'info', level: 'info',
   occurred_at_unix_ms: sequence * 1000, event_namespace: namespace, fields: { mock: true }, data: { original: 7 }
 });
-let logData = { event_namespace: 'mock-a', entries: [entry(1), entry(2, 'mock-keep drop')] };
-let eventData = { event_namespace: 'mock-a', events: [entry(1), entry(2)] };
-const spike = { ...presentation, decorate() {}, pageHeader() {}, readLog: async () => ({ content: 'mock-service\n' }),
+let logData = { ok: true, event_namespace: 'mock-a', entries: [entry(1), entry(2, 'mock-keep drop')] };
+let eventData = { ok: true, event_namespace: 'mock-a', events: [entry(1), entry(2)] };
+const spike = { ...presentation, decorate() {}, pageHeader() {}, readLog: async () => ({ ok: true, content: 'mock-service\n' }),
   logs: async limit => { assert.equal(limit, 500); return logData; },
   events: async limit => { assert.equal(limit, 500); return eventData; } };
 const loadPage = name => new Function('view', 'poll', 'ui', 'spike', 'journal', 'E', '_', 'L', 'document', read(`view/spike/${name}.js`))(
@@ -59,11 +59,27 @@ logs.exportRecords(true);
 assert.deepEqual((await downloads.at(-1).text()).trim().split('\n').map(JSON.parse), [entry(3)]);
 logs.exportRecords(false);
 assert.match(await downloads.at(-1).text(), /1970-01-01T00:00:03.000Z.*mock-keep.*"mock":true/);
-logData = { event_namespace: 'mock-b', entries: [entry(1, 'mock-new', 'mock-b')] };
+logData = { ok: true, event_namespace: 'mock-b', entries: [entry(1, 'mock-new', 'mock-b')] };
 nodes.get('spike-log-keyword').value = '';
 logs.pauseButton.attrs.click();
 await logs.handleRefresh();
 assert.equal(logs.journal.frozen, null);
+assert.equal(logs.visibleRecords[0].message, 'mock-new');
+
+const savedLogs = logData;
+logData = { ok: false, event_namespace: 'mock-b', entries: [] };
+await logs.handleRefresh();
+assert.match(logs.apiWarning.textContent, /Unable/);
+assert.equal(logs.visibleRecords[0].message, 'mock-new');
+spike.readLog = async () => { throw new Error('unavailable'); };
+logData = { ok: true, event_namespace: 'mock-c', entries: [null] };
+await logs.handleRefresh();
+assert.equal(logs.visibleRecords.length, 0, 'different runtime cannot inherit earlier logs');
+assert.match(logs.fileWarning.textContent, /Unable/);
+assert.equal(logs.fileLogRaw, 'mock-service\n');
+logData = savedLogs;
+await logs.handleRefresh();
+assert.equal(logs.apiWarning.textContent, '');
 assert.equal(logs.visibleRecords[0].message, 'mock-new');
 
 nodes.clear();
@@ -105,9 +121,22 @@ assert.equal(bounded.rows().length, 500);
 let release;
 spike.events = () => new Promise(resolve => { release = resolve; });
 const old = events.refresh();
-spike.events = async () => ({ event_namespace: 'mock-c', events: [entry(1, 'mock-current', 'mock-c')] });
+spike.events = async () => ({ ok: true, event_namespace: 'mock-c', events: [entry(1, 'mock-current', 'mock-c')] });
 await events.refresh();
-release({ event_namespace: 'mock-a', events: [entry(9)] }); await old;
+release({ ok: true, event_namespace: 'mock-a', events: [entry(9)] }); await old;
 assert.equal(events.visibleRecords[0].message, 'mock-current');
+for (const invalid of [{ok: false}, {ok: true, event_namespace: 'mock-c', events: [null]},
+  {ok: true, event_namespace: 'mock-c', events: [entry(1)]}, {ok: true, events: []}]) {
+  spike.events = async () => invalid;
+  await events.refresh();
+  assert.match(events.readWarning.textContent, /Unable/);
+  assert.equal(events.visibleRecords[0].message, 'mock-current');
+}
+spike.events = async () => ({ok: false, event_namespace: 'mock-d'});
+await events.refresh();
+assert.deepEqual(events.visibleRecords, []);
+spike.events = async () => ({ok: true, event_namespace: 'mock-d', events: []});
+await events.refresh();
+assert.equal(events.readWarning.textContent, '');
 delete String.prototype.format;
 console.log('Actual LuCI log/event controls cover frozen clear/resume, combo filters, raw exports, bounded snapshots, namespace adoption, stale reads and safe download errors');

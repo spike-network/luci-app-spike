@@ -52,8 +52,8 @@ try {
       requests.push({ path, body });
       let value;
       if (path === "groups" || path === "context")
-        value = { revision: 7, groups, event_namespace: "mock-runtime" };
-      else if (path === "tasks") value = { tasks: [], task_namespace: "mock-tasks" };
+        value = { ok: true, revision: 7, groups, event_namespace: "mock-runtime" };
+      else if (path === "tasks") value = { ok: true, event_namespace: "mock-runtime", tasks: [], task_namespace: "mock-tasks" };
       else {
         assert.equal(body.namespace, "mock-runtime");
         if (path === "start") {

@@ -210,9 +210,9 @@ const page = new Function(
   },
 );
 const data = () => [
-  { revision: 7, groups },
+  { ok: true, event_namespace: namespace, revision: 7, groups },
   {
-    task_namespace: "mock-tasks", event_namespace: namespace,
+    ok: true, task_namespace: "mock-tasks", event_namespace: namespace,
     tasks: [{ id: 99, task_namespace: "mock-tasks", revision: 7, group: "mock-busy", status: "running", results: [] }],
   },
 ];
@@ -225,6 +225,9 @@ const settle = async (condition) => {
   assert.fail("mock page did not settle");
 };
 try {
+  page.root = page.render([{ok: false}, {ok: false}]);
+  const retry = descendants(page.readWarning).find(node => node.tag === "button");
+  assert.ok(retry, "initial failure offers a read-only retry");
   page.root = page.render(data());
   await settle(() => page.batch.ready);
   assert.ok(

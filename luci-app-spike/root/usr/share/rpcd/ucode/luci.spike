@@ -660,7 +660,7 @@ function observed_api_request(method, path, body, namespace) {
 	if (!expected || current != expected)
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	const result = call_api(method, path, body, true, expected);
-	if (runtime_replaced(runtime_namespace(), expected))
+	if (runtime_replaced(runtime_namespace(), expected) || runtime_replaced(result.event_namespace, expected))
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	result.event_namespace = expected;
 	return result;
@@ -1737,7 +1737,7 @@ const methods = {
 		call: function (request) {
 			let limit = int(req_args(request).limit || 80) || 80;
 			limit = max(1, min(limit, 1000));
-			return call_api('GET', '/spike/logs?limit=' + limit);
+			return observed_api_request('GET', '/spike/logs?limit=' + limit);
 		}
 	},
 
@@ -1757,7 +1757,7 @@ const methods = {
 				path += '&category=' + category;
 			if (severity != '')
 				path += '&severity=' + severity;
-			return call_api('GET', path);
+			return observed_api_request('GET', path);
 		}
 	},
 
@@ -1977,20 +1977,20 @@ const methods = {
 			}
 			const info = lstat(LOG_FILE);
 			if (!info || info.type != 'file')
-				return { content: '' };
+				return { ok: false };
+			if (!info.size)
+				return { ok: true, content: '' };
 			const file = open(LOG_FILE, 'r');
 			if (!file)
-				return { content: '' };
-			let content = '';
+				return { ok: false };
+			let content;
 			try {
 				file.seek(max(0, info.size - bytes), 0);
-				content = nonempty(file.read(bytes), '');
+				content = file.read(bytes);
 			}
-			catch (e) {
-				content = '';
-			}
+			catch (e) {}
 			file.close();
-			return { content };
+			return type(content) == 'string' ? { ok: true, content } : { ok: false };
 		}
 	},
 

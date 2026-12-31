@@ -109,8 +109,8 @@ async function main() {
     groups.find((g) => g.name === group).selected = member;
     return { ok: true };
   };
-  spike.groups = async () => ({ groups });
-  spike.groupTestTasks = async () => ({ tasks: [] });
+  spike.groups = async () => ({ ok: true, event_namespace: "mock-runtime", groups });
+  spike.groupTestTasks = async () => ({ ok: true, event_namespace: "mock-runtime", task_namespace: "mock-tasks", tasks: [] });
   spike.connectionKill = async () => ({ ok: true });
   Object.assign(spike, window.SPIKE_PREVIEW_API || {});
   const name = new URLSearchParams(location.search).get("view") || "status";
@@ -127,6 +127,7 @@ async function main() {
       ? await view.load()
       : name === "connections"
         ? {
+            event_namespace: "mock-runtime",
             live: [connection],
             recent: [
               {

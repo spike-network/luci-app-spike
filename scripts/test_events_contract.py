@@ -10,7 +10,8 @@ assert "events:" in rpc and "/spike/events?limit=" in rpc
 assert "callEvents" in tools and "events: function" in tools
 for field in ("category", "severity", "summary", "action"):
     assert field in view
-assert "event.kind !== 'log'" in view
+journal = (ROOT / "luci-app-spike/htdocs/luci-static/resources/tools/spike_journal.js").read_text()
+assert "event.kind !== 'log'" in journal and "this.journal.update(data, 'events')" in view
 assert "spike-events-table" in view
 assert "No action required" in view
 assert "event.details || event.context || event.data" in view

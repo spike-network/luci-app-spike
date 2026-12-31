@@ -52,7 +52,7 @@ try {
     const url = new URL(route.request().url());
     try {
       assert.equal(url.origin, origin, "unexpected external request");
-      if (url.pathname === "/mock/tasks") return await route.fulfill({ json: { task_namespace: "mock-process", tasks } });
+      if (url.pathname === "/mock/tasks") return await route.fulfill({ json: { ok: true, event_namespace: "mock-runtime", task_namespace: "mock-process", tasks } });
       if (url.pathname === "/mock/select") {
         selected = JSON.parse(route.request().postData()).member;
         return await route.fulfill({ json: { ok: true, member: selected } });
@@ -68,7 +68,7 @@ try {
           await gate.promise;
         }
         try {
-          return await route.fulfill({ status: failed ? 503 : 200, json: { groups } });
+          return await route.fulfill({ status: failed ? 503 : 200, json: { ok: true, event_namespace: "mock-runtime", groups } });
         } finally { active--; }
       }
       const path = resolve(root, `.${url.pathname}`);

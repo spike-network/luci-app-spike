@@ -134,23 +134,19 @@ function settled(result) {
 return view.extend({
   load: function () {
     return Promise.all([
-      spike.readLog(131072).catch(() => ({ content: "" })),
-      spike.logs(500).catch(() => ({ entries: [] })),
+      spike.readLog(FILE_LOG_LIMIT).catch(() => null),
+      spike.logs(500).catch(() => null),
     ]);
   },
 
   render: function (data) {
-    const fileLog = data[0]?.content || "";
-    const apiResponse = data[1] || {};
-    const apiLog = apiResponse.entries || [];
-    this.fileLogRaw = fileLog;
-    this.fileLog = fileLog;
-    this.apiLog = apiLog;
-    this.apiLogSequence = apiSequence(apiResponse);
-    this.apiLogNamespace = apiResponse.event_namespace || "";
+    this.fileLogRaw = this.fileLog = "";
+    this.apiLogSequence = this.apiLogFloor = 0;
     this.journal = journal.create();
-    this.journal.accept(apiLog, this.apiLogNamespace);
     this.viewCleared = false;
+    this.fileWarning = E("p", { role: "status" });
+    this.apiWarning = E("p", { role: "status" });
+    this.updateSnapshots(data);
     const fileNode = E("textarea", {
       id: "spike-file-log",
       class: "spike-log-console",
@@ -164,7 +160,7 @@ return view.extend({
     const countNode = E("span", { id: "spike-log-count", class: "spike-log-count" });
     this.apiLogNode = apiNode;
     this.apiLogCountNode = countNode;
-    fileNode.value = fileLog;
+    fileNode.value = this.fileLog;
     const box = E("div", { class: "cbi-map" }, [
       E("h2", _("Log")),
       E("div", { class: "cbi-page-actions spike-action-row" }, [
@@ -262,6 +258,7 @@ return view.extend({
             ),
           ]),
         ]),
+        this.fileWarning,
         fileNode,
       ]),
       E("div", { class: "cbi-section spike-log-card" }, [
@@ -394,6 +391,7 @@ return view.extend({
             }),
           ]),
         ]),
+        this.apiWarning,
         countNode,
         apiNode,
       ]),
@@ -464,37 +462,36 @@ return view.extend({
     this.pauseButton.textContent = this.journal.frozen === null ? _("Pause observation") : _("Resume observation");
     output.textContent = filtered.length
       ? filtered.map(formatEntry).join("\n")
-      : _("No Control API log entries match the filters.");
+      : this.apiFailed ? _("Unavailable") : _("No Control API log entries match the filters.");
     if (count)
       count.textContent = _("%d of %d entries").format(filtered.length, this.journal.rows().length);
+  },
+
+  updateSnapshots: function ([file, runtime]) {
+    const fileValid = file?.ok === true && typeof file.content === "string";
+    if (fileValid) {
+      this.fileLog = this.viewCleared
+        ? (this.fileLog + appendFileLog(this.fileLogRaw, file.content)).slice(-FILE_LOG_LIMIT)
+        : file.content;
+      this.fileLogRaw = file.content;
+    }
+    this.apiFailed = !this.journal.update(runtime, "entries");
+    if (this.journal.namespace !== this.apiLogNamespace) {
+      this.apiLogNamespace = this.journal.namespace;
+      this.apiLogSequence = 0;
+    }
+    if (!this.apiFailed) this.apiLogSequence = Math.max(this.apiLogSequence, apiSequence(runtime));
+    this.apiLog = this.journal.current;
+    this.apiLogFloor = this.journal.floor;
+    this.fileWarning.textContent = fileValid ? "" : _("Unable to update the service log. Refresh to retry.");
+    this.apiWarning.textContent = this.apiFailed ? _("Unable to update runtime logs. Refresh to retry.") : "";
   },
 
   handleRefresh: function () {
     const read = this.readGeneration = (this.readGeneration || 0) + 1;
     return this.load().then((data) => {
       if (read !== this.readGeneration) return;
-      const nextFileLog = data[0]?.content || "";
-      const apiResponse = data[1] || {};
-      const nextSequence = apiSequence(apiResponse);
-      const namespace = apiResponse.event_namespace || "";
-      if (namespace && namespace !== this.apiLogNamespace) {
-        this.apiLogNamespace = namespace;
-        this.apiLogSequence = 0;
-        this.apiLogFloor = 0;
-      }
-      if (this.viewCleared) {
-        const appended = appendFileLog(this.fileLogRaw, nextFileLog);
-        this.fileLog = (this.fileLog + appended).slice(-FILE_LOG_LIMIT);
-        this.apiLog = (apiResponse.entries || []).filter(
-          (entry) => Number(entry.sequence || 0) > this.apiLogFloor,
-        );
-      } else {
-        this.fileLog = nextFileLog;
-        this.apiLog = apiResponse.entries || [];
-      }
-      this.fileLogRaw = nextFileLog;
-      this.apiLogSequence = Math.max(this.apiLogSequence || 0, nextSequence);
-      this.journal.accept(apiResponse.entries || [], namespace);
+      this.updateSnapshots(data);
       this.handleFilter(true);
     });
   },

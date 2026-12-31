@@ -99,10 +99,20 @@ cat > "$JAIL/etc/group" <<'EOF'
 root:x:0:
 EOF
 printf '%s\n' '[General]' 'http-api = mock-secret@127.0.0.1:6170' > "$JAIL/etc/spike/profiles/mock.conf"
+# The namespace-aware RPC handlers require a valid generation and client file.
+mkdir -p "$JAIL/proc/self"
+cat > "$JAIL/run/spike/service-context.json" <<'EOF'
+{"version":1,"generation":"mock-generation","enabled":1,"gateway_enabled":0,"capture":"none","tun_name":"mock-tun","gateway_interface":"mock-lan"}
+EOF
+cat > "$JAIL/run/spike/control.sock.client.json" <<'EOF'
+{"format":"spike-local-control-client","schema_version":1,"startup_generation":"mock-generation","socket":"/run/spike/control.sock","event_namespace":"mock-runtime","bearer":"mock"}
+EOF
+chmod 600 "$JAIL/run/spike/control.sock.client.json"
 cat > "$JAIL/usr/libexec/spike-api" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "$1" "$2" >> /tmp/api-calls
 printf '{"ok":true,"method":"%s","path":"%s"}\n' "$1" "$2"
+if [ "$SPIKE_API_INCLUDE_STATUS" = 1 ]; then printf '200'; fi
 EOF
 cat > "$JAIL/usr/libexec/spike-apply" <<'EOF'
 #!/bin/sh

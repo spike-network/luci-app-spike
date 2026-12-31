@@ -64,13 +64,13 @@ try {
   else delete String.prototype.format;
 }
 
-let groups = [{ name: "Outer" }, { name: "Dependent" }];
+let groups = [{ name: "Outer", members: [] }, { name: "Dependent", members: [] }];
 let reads = 0;
 let failGroups = false;
 api.groups = async () => {
   reads++;
   if (failGroups) throw new Error("mock unavailable");
-  return { groups };
+  return { ok: true, event_namespace: "runtime", groups };
 };
 api.errorText = (error) => error.message;
 const synced = [];
@@ -91,18 +91,18 @@ failGroups = false;
 let releaseOlder;
 api.groups = () => new Promise((resolve) => { releaseOlder = resolve; });
 const older = mounted.refreshGroups("");
-api.groups = async () => ({ groups });
+api.groups = async () => ({ ok: true, event_namespace: "runtime", groups });
 await mounted.refreshGroups("");
 releaseOlder({ groups: [{ name: "Obsolete" }] });
 assert.equal(await older, false);
 assert.equal(mounted.groups, groups, "late reads cannot resurrect old health");
 
 let taskSnapshot = { id: 8, task_namespace: "mock-process", group: "Outer", status: "running", completed: 0, results: [] };
-api.groupTestTasks = async () => ({ task_namespace: "mock-process", tasks: [taskSnapshot] });
+api.groupTestTasks = async () => ({ ok: true, event_namespace: "runtime", task_namespace: "mock-process", tasks: [taskSnapshot] });
 api.groups = async () => {
   reads++;
   if (failGroups) throw new Error("mock unavailable");
-  return { groups };
+  return { ok: true, event_namespace: "runtime", groups };
 };
 await mounted.refreshTasks();
 const beforeProgress = reads;
@@ -121,4 +121,25 @@ assert.equal(reads, beforeProgress + 2, "unchanged progress does not amplify gro
 taskSnapshot = { ...taskSnapshot, status: "completed", update_sequence: 3 };
 await mounted.refreshTasks();
 assert.equal(reads, beforeProgress + 3);
+const previous = mounted.tasks;
+api.groupTestTasks = async () => ({ ok: false, event_namespace: "runtime", tasks: [] });
+await mounted.refreshTasks();
+assert.equal(mounted.taskReadFailed, true);
+assert.equal(mounted.tasks, previous);
+api.groupTestTasks = async () => ({ ok: true, event_namespace: "runtime", task_namespace: "other", tasks: [taskSnapshot] });
+await mounted.refreshTasks();
+assert.equal(mounted.tasks, previous, "inconsistent task namespace must not replace the last successful list");
+api.groups = async () => ({ ok: false, event_namespace: "runtime", groups: [] });
+await assert.rejects(mounted.refreshGroups(""), /Unable/);
+assert.equal(mounted.groups, groups);
+api.groupTestTasks = async () => ({ ok: true, event_namespace: "new", task_namespace: "next", tasks: [] });
+api.groups = async () => ({ ok: false, event_namespace: "new" });
+await mounted.refreshTasks();
+assert.deepEqual(mounted.groups, []);
+assert.deepEqual(mounted.tasks, []);
+api.groups = async () => ({ ok: true, event_namespace: "new", groups });
+await mounted.refreshTasks();
+assert.equal(mounted.groups, groups);
+assert.equal(mounted.groupReadFailed, false);
+assert.equal(mounted.taskReadFailed, false);
 console.log("current group health authority, refresh ordering and retry passed");

@@ -65,12 +65,13 @@ function eventRow(event) {
 
 return view.extend({
 	load: function () {
-		return spike.events(500);
+		return spike.events(500).catch(() => null);
 	},
 
 	render: function (data) {
 		this.journal = journal.create();
-		this.journal.accept((data?.events || []).filter((event) => event.kind !== 'log'), data?.event_namespace);
+		this.readWarning = E('p', { 'role': 'status' });
+		this.updateSnapshot(data);
 		this.body = E('tbody');
 		this.pauseButton = E('button', { 'class': 'btn', 'click': () => {
 			this.journal.toggle(); this.renderRows();
@@ -79,6 +80,7 @@ return view.extend({
 			spike.pageHeader(_('Observability'), _('Events'),
 				_('A bounded operational timeline classified by the Core. Runtime logs remain on the Log page.')),
 			E('div', { 'class': 'spike-action-row' }, [
+				E('button', { 'class': 'btn', 'click': () => this.refresh() }, _('Refresh')),
 				this.pauseButton,
 				E('button', { 'class': 'btn', 'click': () => { this.journal.clear(); this.renderRows(); } }, _('Clear current view')),
 				E('button', { 'class': 'btn', 'click': () => this.exportRecords(true) }, _('Export JSONL')),
@@ -101,6 +103,7 @@ return view.extend({
 					'id': 'spike-event-order', 'change': L.bind(this.renderRows, this)
 				}, [ E('option', { 'value': 'newest' }, _('Newest first')), E('option', { 'value': 'oldest' }, _('Oldest first')) ]) ])
 			]),
+			this.readWarning,
 			E('div', { 'class': 'table cbi-section' }, E('table', { 'class': 'table spike-events-table' }, [
 				E('thead', E('tr', [ _('Time'), _('Severity'), _('Category'), _('Event'), _('Action') ].map((label) => E('th', label)))),
 				this.body
@@ -112,6 +115,11 @@ return view.extend({
 		return box;
 	},
 
+	updateSnapshot: function (data) {
+		this.readFailed = !this.journal.update(data, 'events');
+		this.readWarning.textContent = this.readFailed ? _('Unable to update events. Refresh to retry.') : '';
+	},
+
 	renderRows: function () {
 		const keyword = (document.getElementById('spike-event-keyword')?.value || '').trim().toLowerCase();
 		const severity = document.getElementById('spike-event-severity')?.value || 'all';
@@ -121,18 +129,18 @@ return view.extend({
 		this.visibleRecords = filtered;
 		this.pauseButton.textContent = this.journal.frozen === null ? _('Pause observation') : _('Resume observation');
 		this.body.replaceChildren(...(filtered.length ? filtered.map(eventRow) : [
-			E('tr', E('td', { 'colspan': 5 }, _('No operational events match the current filter.')))
+			E('tr', E('td', { 'colspan': 5 }, this.readFailed ? _('Unavailable') : _('No operational events match the current filter.')))
 		]));
 	},
 
 	refresh: function () {
 		const read = this.readGeneration = (this.readGeneration || 0) + 1;
-		return spike.events(500).then((data) => {
+		return this.load().then((data) => {
 			if (read !== this.readGeneration) return;
 			const frozen = this.journal.frozen;
-			this.journal.accept((data?.events || []).filter((event) => event.kind !== 'log'), data?.event_namespace);
+			this.updateSnapshot(data);
 			if (this.journal.frozen === null || frozen !== this.journal.frozen) this.renderRows();
-		}).catch(() => null);
+		});
 	},
 
 	exportRecords: function (json) {

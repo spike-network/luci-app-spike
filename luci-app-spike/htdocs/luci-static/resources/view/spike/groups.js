@@ -134,6 +134,29 @@ function terminal(status) {
   return ["completed", "failed", "cancelled"].includes(status);
 }
 
+function runtimeOf(result) {
+  const value = result?.event_namespace;
+  return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value) ? value : "";
+}
+
+function validGroups(result) {
+  return result?.ok === true && runtimeOf(result) && Array.isArray(result.groups) &&
+    result.groups.every(group => typeof group?.name === "string" && Array.isArray(group.members) &&
+      group.members.every(member => typeof member === "string") &&
+      (group.member_info == null || (Array.isArray(group.member_info) &&
+        group.member_info.every(info => typeof info?.name === "string"))));
+}
+
+function validTasks(result) {
+  const valid = task => Number.isSafeInteger(task?.id) && task.id > 0 &&
+    task.task_namespace === result.task_namespace && typeof task.group === "string" &&
+    typeof task.status === "string" && (task.results == null || (Array.isArray(task.results) &&
+      task.results.every(item => typeof item?.member === "string")));
+  return result?.ok === true && runtimeOf(result) && typeof result.task_namespace === "string" &&
+    result.task_namespace && Array.isArray(result.tasks) && result.tasks.every(valid) &&
+    (result.active_tasks == null || (Array.isArray(result.active_tasks) && result.active_tasks.every(valid)));
+}
+
 function taskSnapshots(result) {
   const snapshots = [...(result?.tasks || []), ...(result?.active_tasks || [])];
   const byId = new Map();
@@ -269,8 +292,8 @@ function paintLatency(button, result, info, pending) {
 return view.extend({
   load: function () {
     return Promise.all([
-      spike.groups().catch(() => ({ groups: [] })),
-      spike.groupTestTasks(100).catch(() => ({ tasks: [] })),
+      spike.groups().catch(() => null),
+      spike.groupTestTasks(100).catch(() => null),
     ]);
   },
 
@@ -278,17 +301,19 @@ return view.extend({
     this.batch?.dispose();
     this.batch = null;
     this.batchRevision = null;
-    this.groups = data[0]?.groups || [];
-    this.tasks = taskSnapshots(data[1]);
-    this.eventNamespace = data[0]?.event_namespace || data[1]?.event_namespace;
+    this.eventNamespace = runtimeOf(data[1]) || runtimeOf(data[0]);
+    this.groupReadFailed = !validGroups(data[0]) || runtimeOf(data[0]) !== this.eventNamespace;
+    this.taskReadFailed = !validTasks(data[1]);
+    this.groups = this.groupReadFailed ? [] : data[0].groups;
+    this.tasks = this.taskReadFailed ? [] : taskSnapshots(data[1]);
     this.testTargets = new Map();
     this.submittingTests = new Set();
     this.submittingSelections = new Set();
-    this.taskNamespace = String(data[1]?.task_namespace || "");
+    this.taskNamespace = this.taskReadFailed ? "" : data[1].task_namespace;
     this.taskRefresh = null;
     this.taskMonitorFailed = false;
-    this.groupHealthRefreshNeeded = false;
-    this.groupReadSequence = 0;
+    this.groupHealthRefreshNeeded = this.groupReadFailed;
+    this.groupReadSequence = (this.groupReadSequence || 0) + 1;
     rememberTaskTargets(this.testTargets, this.tasks);
     this.hiddenMode = storageChoice(HIDDEN_MODE_KEY, ["hide", "smart", "show"], "hide");
     this.expandMode = storageChoice(
@@ -396,6 +421,9 @@ return view.extend({
     ]);
     box.appendChild(controls);
 
+    this.readWarning = E("div", { role: "status" });
+    box.appendChild(this.readWarning);
+    this.showReadWarning();
     this.batchBox = E("div", {
       class: "cbi-section spike-group-batch",
       "aria-label": _("Cross-group tests"),
@@ -404,7 +432,7 @@ return view.extend({
 
     this.groupBox = E("div", { class: "spike-group-list" });
     box.appendChild(this.groupBox);
-    this.setupBatch(data[0]?.revision);
+    this.setupBatch(this.groupReadFailed ? undefined : data[0].revision);
     this.renderGroups();
     poll.add(L.bind(this.refreshTasks, this));
     return box;
@@ -625,7 +653,7 @@ return view.extend({
       return details;
     });
     this.groupBox.replaceChildren(
-      ...(cards.length ? cards : [E("p", _("No matching policy groups."))]),
+      ...(cards.length ? cards : [E("p", this.groupReadFailed ? _("Unavailable") : _("No matching policy groups."))]),
     );
   },
 
@@ -636,17 +664,65 @@ return view.extend({
     this.renderGroups();
   },
 
+  showReadWarning: function () {
+    if (!this.readWarning) return;
+    const warnings = [];
+    if (this.groupReadFailed) warnings.push(E("p", _("Unable to update policy groups.")));
+    if (this.taskReadFailed) warnings.push(E("p", _("Unable to update group test progress")));
+    if (warnings.length)
+      warnings.push(E("button", { class: "btn", click: async () => {
+        if (this.groupReadFailed) {
+          const applied = await this.refreshGroups().catch(() => false);
+          if (applied) this.groupHealthRefreshNeeded = false;
+        }
+        return this.refreshTasks();
+      } }, _("Retry")));
+    this.readWarning.replaceChildren(...warnings);
+  },
+
+  adoptRuntime: function (result) {
+    const namespace = runtimeOf(result);
+    if (!namespace || namespace === this.eventNamespace) return false;
+    const changed = !!this.eventNamespace;
+    this.eventNamespace = namespace;
+    if (!changed) return false;
+    this.groupReadSequence++;
+    this.groups = [];
+    this.tasks = [];
+    this.testTargets.clear();
+    this.taskNamespace = "";
+    this.groupReadFailed = this.taskReadFailed = this.groupHealthRefreshNeeded = true;
+    this.setupBatch(undefined);
+    this.renderGroups();
+    this.showReadWarning();
+    return true;
+  },
+
   refreshGroups: function (groupName) {
     const sequence = (this.groupReadSequence = (this.groupReadSequence || 0) + 1);
     return spike.groups().then((result) => {
       if (sequence !== this.groupReadSequence) return false;
-      this.groups = result?.groups || [];
-      this.setupBatch(result?.revision);
-      if (groupName != null) {
+      const changed = this.adoptRuntime(result);
+      if (!validGroups(result)) {
+        this.groupReadFailed = this.groupHealthRefreshNeeded = true;
+        this.showReadWarning();
+        throw new Error(_("Unable to update policy groups."));
+      }
+      const redraw = changed || this.groupReadFailed || this.batchRevision !== result.revision;
+      this.groupReadFailed = false;
+      this.showReadWarning();
+      this.groups = result.groups;
+      this.setupBatch(result.revision);
+      if (groupName != null && !redraw) {
         this.groups.forEach((group) => this.syncGroupSelection(group.name));
         this.syncTestState();
       } else this.renderGroups();
       return true;
+    }, (error) => {
+      if (sequence !== this.groupReadSequence) return false;
+      this.groupReadFailed = this.groupHealthRefreshNeeded = true;
+      this.showReadWarning();
+      throw error;
     });
   },
 
@@ -702,20 +778,25 @@ return view.extend({
 
   refreshTasks: function () {
     if (this.taskRefresh) return this.taskRefresh;
+    const observed = this.eventNamespace;
+    let tasksRead = false;
     this.taskRefresh = spike
       .groupTestTasks(100)
       .then((result) => {
-        const namespace = String(result?.task_namespace || "");
+        if (observed !== this.eventNamespace) return;
+        const changed = this.adoptRuntime(result);
+        if (!validTasks(result)) throw new Error(_("Unable to update group test progress"));
+        tasksRead = true;
+        this.taskReadFailed = false;
+        this.showReadWarning();
+        const namespace = result.task_namespace;
         const previousTasks = this.tasks || [];
-        const namespaceChanged =
-          (namespace && this.taskNamespace && namespace !== this.taskNamespace) ||
-          (result?.event_namespace && result.event_namespace !== this.eventNamespace);
-        if (result?.event_namespace) this.eventNamespace = result.event_namespace;
+        const namespaceChanged = changed || (this.taskNamespace && namespace !== this.taskNamespace);
         if (namespaceChanged) {
           this.testTargets.clear();
           this.tasks = [];
         }
-        if (namespace) this.taskNamespace = namespace;
+        this.taskNamespace = namespace;
         const previouslyActive = new Set(
           (this.tasks || []).filter((task) => !terminal(task.status)).map((task) => task.id),
         );
@@ -745,6 +826,8 @@ return view.extend({
         return null;
       })
       .catch((error) => {
+        if (!tasksRead) this.taskReadFailed = true;
+        this.showReadWarning();
         if (!this.taskMonitorFailed) {
           this.taskMonitorFailed = true;
           this.groupBox?.setAttribute("data-task-monitor-error", "true");
@@ -984,6 +1067,7 @@ return view.extend({
             session.dispose();
             return;
           }
+          if (task.event_namespace !== this.eventNamespace) return;
           if (
             task.task_namespace &&
             this.taskNamespace &&
