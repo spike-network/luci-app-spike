@@ -126,7 +126,18 @@ recover_capture_locked() {
 	probe_is_current || return 1
 	gateway_enabled || return 1
 	[ -x "$PROG" ] || return 0
-	[ -f "$EFFECTIVE_PROFILE" ] || return 0
+	local profile legacy="" result=0
+	case "$EFFECTIVE_PROFILE" in
+	*/profiles/.spike-effective) legacy="${EFFECTIVE_PROFILE%/profiles/.spike-effective}/effective.conf" ;;
+	esac
+	for profile in "$legacy" "$EFFECTIVE_PROFILE"; do
+		[ -f "$profile" ] && [ ! -L "$profile" ] || continue
+		recover_profile "$profile" || result=2
+	done
+	return "$result"
+}
+
+recover_profile() {
 	mkdir -p "$(dirname "$LOG_FILE")"
 	rotate_log
 	if (umask 077; "$PROG" \
@@ -134,7 +145,7 @@ recover_capture_locked() {
 		--state-dir "$STATE_DIR" \
 		--runtime-dir "$RUNTIME_DIR" \
 		capture-recover \
-		--file "$EFFECTIVE_PROFILE" \
+		--file "$1" \
 		--json >>"$LOG_FILE" 2>&1); then
 		return 0
 	fi

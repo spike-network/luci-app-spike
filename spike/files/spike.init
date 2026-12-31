@@ -704,17 +704,26 @@ stop_service() {
 }
 
 service_stopped() {
-	local effective_profile="$SPIKE_ETC/profiles/.spike-effective"
+	local profile
+	# Capture journals are keyed by canonical profile path. An interrupted
+	# upgrade can leave ownership under either path, even when both exist.
+	if [ -x "$PROG" ]; then
+		for profile in "$SPIKE_ETC/effective.conf" "$SPIKE_ETC/profiles/.spike-effective"; do
+			[ -f "$profile" ] && [ ! -L "$profile" ] || continue
+			recover_stopped_profile "$profile"
+		done
+	fi
+	rm -f "$STOPPING_FILE"
+}
+
+recover_stopped_profile() {
+	local effective_profile="$1"
 	# procd can invoke this callback after the shortest-lived instance exits,
 	# while the main runtime is still draining within its 20-second term_timeout.
 	# Keep owner-lock retries beyond that deadline, but fail immediately for
 	# malformed state or any other non-transient recovery error.
 	local output="$RUNTIME_DIR/capture-recover.$$" attempts=25 recovered=0
 
-	if [ ! -x "$PROG" ] || [ ! -f "$effective_profile" ]; then
-		rm -f "$STOPPING_FILE"
-		return 0
-	fi
 
 	mkdir -p "$(dirname "$LOG_FILE")"
 	while [ "$attempts" -gt 0 ]; do
@@ -736,7 +745,7 @@ service_stopped() {
 	done
 	rotate_log
 	(umask 077; cat "$output" >>"$LOG_FILE" 2>/dev/null) || true
-	rm -f "$output" "$STOPPING_FILE"
+	rm -f "$output"
 	if [ "$recovered" -ne 1 ]; then
 		log "capture recovery failed; inspect $LOG_FILE"
 	fi

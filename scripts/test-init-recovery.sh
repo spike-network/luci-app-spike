@@ -66,6 +66,14 @@ grep -F '{"ok":true}' "$LOG_FILE" >/dev/null
 : >"$LOG_FILE"
 : >"$FAKE_LOGGER_FILE"
 touch "$STOPPING_FILE"
+# Both journal identities survive an interrupted layout upgrade.
+touch "$SPIKE_ETC/effective.conf"
+FAKE_SUCCESS_ATTEMPT=1
+service_stopped
+[ "$(cat "$FAKE_COUNT_FILE")" -eq 2 ]
+rm "$SPIKE_ETC/effective.conf"
+: >"$FAKE_COUNT_FILE"
+touch "$STOPPING_FILE"
 FAKE_FAILURE_MODE=nonowner
 export FAKE_FAILURE_MODE
 service_stopped
