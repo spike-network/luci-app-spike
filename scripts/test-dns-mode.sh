@@ -23,6 +23,7 @@ config_get() {
 # shellcheck disable=SC1090
 . "$ROOT/spike/files/spike.init"
 
+SPIKE_APPLY="${SPIKE_APPLY_TEST_BIN:?}"
 SPIKE_ETC="$TMP/etc"
 PROFILE_DIR="$SPIKE_ETC/profiles"
 CACHE_DIR="$TMP/cache"
@@ -65,6 +66,21 @@ if grep -qi '^[[:space:]]*always-real-ip[[:space:]]*=' "$TMP/frozen.conf"; then
 fi
 
 cmp "$SOURCE" "$TMP/source.before"
+
+printf 'rules:\n  - MATCH,DIRECT\n' > "$TMP/yaml.conf"
+cp "$TMP/yaml.conf" "$TMP/yaml.before"
+prepare_run_profile "$TMP/yaml.conf" mock-auth none "$TMP/rendered.conf" >/dev/null
+cmp "$TMP/yaml.conf" "$TMP/yaml.before"
+grep -Fx 'FINAL,DIRECT' "$TMP/rendered.conf" >/dev/null
+printf '[General]\nhttp-listen = 192.0.2.1:80\n[Proxy]\nhttp-listen = direct\n[Rule]\nFINAL,http-listen\n' > "$TMP/ini.conf"
+prepare_run_profile "$TMP/ini.conf" mock-auth none "$TMP/rendered.conf" >/dev/null
+grep -Fx 'http-listen = direct' "$TMP/rendered.conf" >/dev/null
+! grep -F '192.0.2.1:80' "$TMP/rendered.conf" >/dev/null || exit 1
+printf 'rules: [mock-invalid\n' > "$TMP/yaml.conf"
+if prepare_run_profile "$TMP/yaml.conf" mock-auth none "$TMP/invalid.conf" >/dev/null 2>&1; then
+	exit 1
+fi
+[ ! -e "$TMP/invalid.conf" ]
 
 # The renderer is called in conditionals; a failed source read must not become
 # a successful General-only candidate through the last process in a pipeline.

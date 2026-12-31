@@ -44,6 +44,7 @@ DIGEST='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 cat > "$TMP/fake-apply" <<EOF
 #!/bin/sh
 case "\$1" in
+profile-text) exec "\${SPIKE_APPLY_TEST_BIN:?}" "\$@" ;;
 client-policy-version) printf '0\n' ;;
 client-policy-publish)
 	[ -f "\$2" ] || exit 1

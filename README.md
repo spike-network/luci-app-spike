@@ -121,6 +121,8 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 渲染必须成功读取原始 Profile；源文件丢失、不是普通文件或读取失败时，操作明确失败，
 不会把只有默认 General 设置的残缺候选当作成功结果。
 
+上传和订阅保留原文。启动和应用时，协调器先按 Core 的格式识别规则将 YAML 转成私有 INI 副本，再仅在 General 中覆盖监听、LAN 和 DNS 设置。其他分区的同名策略保持不变。
+
 **设置 → 常规 → 高级**可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/effective.conf`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
 
 ### Capture

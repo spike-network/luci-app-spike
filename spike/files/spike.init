@@ -277,7 +277,7 @@ build_client_policy_module() (
 prepare_run_profile() {
 	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
 	local strip_re inject_lan=1 inject_dns=0 dns_mode=profile overrides="$RUNTIME_DIR/general-overrides.$$"
-	local client_policy_count client_policy_digest directory
+	local client_policy_count client_policy_digest directory normalized
 
 	[ -f "$src" ] && [ -r "$src" ] || return 1
 	prepare_dirs
@@ -309,6 +309,12 @@ prepare_run_profile() {
 		log "invalid or duplicate General override"
 		return 1
 	}
+
+	normalized="$overrides.profile"
+	if ! "$SPIKE_APPLY" profile-text "$src" "$normalized"; then
+		rm -f "$overrides" "$normalized"
+		return 1
+	fi
 
 	if ! awk -v strip_re="$strip_re" -v inject_lan="$inject_lan" -v inject_dns="$inject_dns" -v dns_mode="$dns_mode" -v dns_hijack_port="$DNS_HIJACK_PORT" -v override_file="$overrides" '
 			function emit_general(    i, lower) {
@@ -348,7 +354,7 @@ prepare_run_profile() {
 				}
 				close(override_file)
 			}
-			tolower($0) ~ strip_re { next }
+			in_general == 1 && tolower($0) ~ strip_re { next }
 			/^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
 				if (in_general == 1)
 					emit_general()
@@ -374,11 +380,11 @@ prepare_run_profile() {
 					emit_general()
 				}
 			}
-		' "$src" > "$dest"; then
-		rm -f "$overrides" "$dest"
+		' "$normalized" > "$dest"; then
+		rm -f "$overrides" "$normalized" "$dest"
 		return 1
 	fi
-	rm -f "$overrides"
+	rm -f "$overrides" "$normalized"
 	if [ "$client_policy_count" -gt 0 ]; then
 		local client_policy_version client_policy_store
 		client_policy_version="$("$SPIKE_APPLY" client-policy-version)" || return 1
