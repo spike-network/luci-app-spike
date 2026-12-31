@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import time
 import unittest
 
@@ -17,6 +18,42 @@ PACKAGE = Path(__file__).resolve().parents[1] / "luci-app-spike"
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_retry_only_reuses_an_exact_tag_and_cleans_own_failed_draft(self):
+        workflow = (PACKAGE.parent / ".github/workflows/release.yml").read_text()
+        publish = textwrap.dedent(workflow.rsplit("        run: |\n", 1)[1])
+        # Exercise the actual publish step without invoking any GitHub command.
+        stubs = """
+        sha256sum() { return 0; }
+        gh() {
+            case "$1 $2" in
+            'release view') if [[ "$*" == *isDraft* ]]; then echo true; else test "$MOCK" = exists; fi ;;
+            'release create') echo created ;;
+            'release upload') echo uploaded; test "$MOCK" != upload ;;
+            'release edit') echo published ;;
+            'release delete') echo removed >> events ;;
+            'api repos/mock-repo/git/refs') return 1 ;;
+            'api repos/mock-repo/git/ref/tags/'*)
+                if [[ "$MOCK" == moved && -e checked ]]; then echo changed
+                elif [[ "$MOCK" == collision ]]; then echo changed
+                else touch checked; echo "refs/tags/$TAG $COMMIT"; fi ;;
+            *) return 1 ;;
+            esac
+        }
+        """
+        for case, events in {
+            "retry": ["created", "uploaded", "published"], "collision": [], "exists": [],
+            "upload": ["created", "uploaded", "removed"], "moved": ["created", "uploaded", "removed"],
+        }.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                run = subprocess.run(["bash", "-eo", "pipefail", "-c", stubs + publish],
+                                     cwd=tmp, text=True, capture_output=True,
+                                     env=dict(self.env, MOCK=case, GH_REPO="mock-repo", MODE="dev",
+                                              TAG="v0.1.0-20261231195930-" + self.sha[:8],
+                                              TAG_OBJECT=self.sha, COMMIT=self.sha))
+                self.assertEqual(run.returncode == 0, case == "retry", run.stderr)
+                log = Path(tmp) / "events"
+                self.assertEqual(run.stdout.splitlines() + (log.read_text().splitlines() if log.exists() else []), events)
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

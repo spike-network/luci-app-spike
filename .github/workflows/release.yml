@@ -125,17 +125,32 @@ jobs:
             exit 1
           fi
           if [[ "$MODE" == dev ]]; then
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" >/dev/null
+            test "$TAG_OBJECT" = "$COMMIT"
+            if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" >/dev/null; then
+              echo "Checking for a matching tag from a previous attempt" >&2
+            fi
           fi
           verify_ref() {
-            test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$TAG_OBJECT"
+            local ref
+            ref="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '[.ref, .object.sha] | join(" ")')"
+            test "$ref" = "refs/tags/$TAG $TAG_OBJECT"
           }
           verify_ref
           flags=()
           if [[ "$TAG" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          gh release create "$TAG" --draft --verify-tag --generate-notes --title "LuCI $TAG" \
-            "${flags[@]}" "luci-app-spike-$TAG-all.tar.gz" RELEASE-MANIFEST.json SHA256SUMS
+          cleanup_release() {
+            local draft
+            if draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')" && [[ "$draft" == true ]]; then
+              gh release delete "$TAG" --yes >/dev/null || echo "Could not remove draft $TAG" >&2
+            fi
+          }
+          gh release create "$TAG" --draft --verify-tag --generate-notes --title "LuCI $TAG" "${flags[@]}"
+          trap cleanup_release EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          gh release upload "$TAG" "luci-app-spike-$TAG-all.tar.gz" RELEASE-MANIFEST.json SHA256SUMS
           verify_ref
           gh release edit "$TAG" --draft=false "${flags[@]}"
+          trap - EXIT INT TERM
