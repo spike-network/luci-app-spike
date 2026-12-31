@@ -149,11 +149,18 @@ console.log("Read-only provider inventory redaction passed");
 
 let moduleResponse = {
   ok: true,
+  event_namespace: "engine-a",
+  declarations_inspected: true,
+  profile_path: "/etc/spike/profiles/.spike-effective",
   modules: [
     {
       name: "mock-overlay",
-      source: "remote",
+      source: "installed",
+      file: "mock-overlay.sgmodule",
       enabled: true,
+      effective_enabled: false,
+      shadowed: true,
+      profile_declared: false,
       url: "https://mock-user:mock-pass@example.test/modules/mock-secret.sgmodule?token=mock-secret#frag",
       sections: ["[General]", "[Rule]"],
       arguments: { token: "mock-secret" },
@@ -163,38 +170,57 @@ let moduleResponse = {
       profile_path: "/etc/spike/profiles/mock-secret.conf",
     },
     {
-      name: "local-overlay",
+      name: "mock-overlay",
+      file: "nested/mock-overlay.sgmodule",
       source: "local",
       enabled: false,
+      effective_enabled: true,
+      profile_declared: true,
       url: null,
       sections: ["[Rule]"],
       source_path: "/etc/spike/modules/local.sgmodule",
     },
   ],
 };
-const modulesHandler = handler("modules", {
-  type: ucodeType,
+const moduleBindings = {
+  type: value => typeof value === "boolean" ? "bool" : ucodeType(value),
   length: (value) => value.length,
   push: (list, item) => list.push(item),
+  match: ucodeMatch,
+  index: (s, needle) => s.indexOf(needle), chr: String.fromCharCode,
   redact_provider_source: redact,
-  call_api: (method, path) => {
+  observed_api_request: (method, path) => {
     assert.deepEqual([method, path], ["GET", "/spike/modules"]);
     return moduleResponse;
   },
-});
+};
+const moduleHelpers = new Function(...Object.keys(moduleBindings),
+  source.slice(source.indexOf("function module_file("), redactEnd) + "\nreturn { module_file, module_inventory };"
+)(...Object.values(moduleBindings));
+const modulesHandler = handler("modules", moduleHelpers);
 const moduleInventory = modulesHandler();
 assert.equal(moduleInventory.ok, true);
 assert.deepEqual(moduleInventory.modules, [
   {
     name: "mock-overlay",
-    source: "remote",
+    source: "installed",
+    file: "mock-overlay.sgmodule",
     enabled: true,
+    effective_enabled: false,
+    shadowed: true,
+    profile_declared: false,
+    editable: true,
     url: "https://example.test/REDACTED?REDACTED",
   },
   {
-    name: "local-overlay",
+    name: "mock-overlay",
+    file: "nested/mock-overlay.sgmodule",
     source: "local",
     enabled: false,
+    effective_enabled: true,
+    profile_declared: true,
+    shadowed: false,
+    editable: false,
     url: null,
   },
 ]);
@@ -205,6 +231,44 @@ for (const entry of moduleInventory.modules) {
 }
 assert.ok(!JSON.stringify(moduleInventory.modules[0].url).includes("mock-"), "read-only modules URL must not expose credentials");
 assert.ok(!JSON.stringify(moduleInventory).includes("mock-secret"), "read-only modules inventory must not expose secrets or metadata");
+assert.equal(moduleInventory.profile_ref, "effective");
+assert.equal(Object.hasOwn(moduleInventory, "profile_path"), false);
+const localCalls = [];
+const startLocal = handler("module_update_start", {
+  ...moduleBindings, ...moduleHelpers,
+  req_args: request => request,
+  observed_api_request: (...args) => { localCalls.push(args); return { ok: true }; },
+});
+const target = {
+  source: "local", file: "nested/mock-overlay.sgmodule", enabled: true,
+  profile_ref: "effective", event_namespace: "engine-a",
+};
+function submitLocal(extra = {}) {
+  return startLocal({ id: "mock-task", task_namespace: "task-a", changes: { ...target, ...extra } });
+}
+assert.equal(submitLocal().http_status, 409, "profile declarations are read-only");
+moduleResponse.modules[1].profile_declared = false;
+for (const file of ["/tmp/private.sgmodule", "../file.sgmodule", ".spike-client-policies-v1/tmp.sgmodule", "dir/.hidden.sgmodule"]) {
+  moduleResponse.modules[1].file = file;
+  assert.equal(modulesHandler().modules[1].editable, false);
+  assert.equal(submitLocal({ file }).http_status, 400);
+}
+moduleResponse.modules[1].file = target.file;
+moduleResponse.modules[1].source_path = "/etc/spike/.spike-client-policies/managed.sgmodule";
+assert.equal(submitLocal().http_status, 409, "an alias must not allow editing a hidden managed file");
+moduleResponse.modules[1].source_path = "/etc/spike/" + target.file;
+assert.equal(submitLocal({ event_namespace: "engine-b" }).http_status, 409);
+assert.equal(submitLocal({ file: "mock-overlay.sgmodule" }).http_status, 409, "installed file is not a local target");
+moduleResponse.profile_path = "/tmp/mock-secret.conf";
+assert.equal(submitLocal().http_status, 409);
+assert.doesNotMatch(JSON.stringify(modulesHandler()), /mock-secret/);
+moduleResponse.profile_path = "/etc/spike/profiles/.spike-effective";
+assert.deepEqual(localCalls, []);
+assert.equal(submitLocal({ uninstall: "mock-overlay", content: "mock-secret" }).ok, true);
+assert.deepEqual(localCalls, [["POST", "/spike/module-updates", {
+  id: "mock-task", task_namespace: "task-a",
+  changes: { source: "local", file: target.file, enabled: true, profile_path: "/etc/spike/profiles/.spike-effective" },
+}, "engine-a"]]);
 moduleResponse = { ok: false, error: "runtime unavailable" };
-assert.deepEqual(modulesHandler(), { ok: false, error: "runtime unavailable" });
+assert.deepEqual(modulesHandler(), { ok: false, error: "module inventory unavailable" });
 console.log("Read-only module inventory projection and redaction passed");

@@ -266,7 +266,15 @@ test("a delayed response cannot overwrite another tab reference", async () => {
 
 test("module view disables mutations, preserves inventory and offers read-only recovery", async () => {
   const f = fixture();
-  f.api.modules = async () => ({ modules: [{ name: "mock-module", enabled: true }] });
+  f.api.modules = async () => ({
+    event_namespace: "engine-a", profile_ref: "effective",
+    modules: [
+      { name: "mock-module", source: "installed", enabled: true, editable: true },
+      { name: "mock-module", source: "local", file: "nested/mock-module.sgmodule", enabled: false, editable: true },
+      { name: "declared", source: "local", profile_declared: true, enabled: false, effective_enabled: true, editable: false },
+      { name: "url", source: "installed", enabled: true, editable: true },
+    ],
+  });
   String.prototype.format ??= function (...values) {
     let i = 0;
     return this.replace(/%[sd]/g, () => String(values[i++]));
@@ -349,7 +357,24 @@ test("module view disables mutations, preserves inventory and offers read-only r
     submittedChanges = request.changes;
     return origStart(request);
   };
-  await page.handleToggle("url", false);
+  const rows = page.listBox.children.at(-1).children.slice(1);
+  const actions = row => row.children.at(-1).children.filter(node => node?.tag === "button");
+  assert.deepEqual(actions(rows[0]).map(node => node.children[0]), ["Disable", "Uninstall"]);
+  assert.deepEqual(actions(rows[1]).map(node => node.children[0]), ["Enable"]);
+  assert.match(JSON.stringify(rows[2]), /Enabled · Declared by profile/);
+  assert.deepEqual(actions(rows[2]), []);
+  await actions(rows[1])[0].attrs.click();
+  assert.deepEqual(submittedChanges, {
+    source: "local", file: "nested/mock-module.sgmodule", enabled: true,
+    profile_ref: "effective", event_namespace: "engine-a",
+  });
+  f.context.tasks.at(-1).status = "succeeded";
+  await page.observeTask();
+  await page.handleToggle(page.modules[0]);
+  assert.deepEqual(submittedChanges, { name: "mock-module", enabled: false });
+  f.context.tasks.at(-1).status = "succeeded";
+  await page.observeTask();
+  await page.handleToggle(page.modules[3]);
   assert.deepEqual(
     submittedChanges,
     { name: "url", enabled: false },

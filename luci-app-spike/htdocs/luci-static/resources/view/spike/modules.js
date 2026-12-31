@@ -39,6 +39,8 @@ return view.extend({
 
   render: function (data) {
     this.modules = data?.modules || [];
+    this.profileRef = data?.profile_ref;
+    this.namespace = data?.event_namespace;
     this.listError = !Array.isArray(data?.modules) || !!data?.error;
     this.installButton = E(
       "button",
@@ -197,37 +199,50 @@ return view.extend({
   },
 
   renderModules: function () {
-    const rows = this.modules.map((module, index) =>
-      E("tr", { class: "tr cbi-rowstyle-%d".format((index % 2) + 1) }, [
+    const rows = this.modules.map((module, index) => {
+      const local = module.source === "local";
+      const installed = module.source === "installed";
+      const editable = module.editable && (installed || (local && this.profileRef && this.namespace && this.updates.namespace));
+      const effective = module.effective_enabled ?? module.enabled;
+      const state = [
+        effective ? _("Enabled") : _("Disabled", "spike"),
+        module.profile_declared ? _("Declared by profile") : "",
+        module.shadowed ? _("Shadowed by profile") : "",
+        module.shadowed && module.enabled ? _("Configured as enabled") : "",
+      ].filter(Boolean).join(" · ");
+      return E("tr", { class: "tr cbi-rowstyle-%d".format((index % 2) + 1) }, [
         E("td", { class: "td" }, module.name),
-        E("td", { class: "td" }, module.source || "—"),
-        E("td", { class: "td" }, module.enabled ? _("Enabled") : _("Disabled", 'spike')),
-        E("td", { class: "td" }, module.url || "—"),
         E("td", { class: "td" }, [
+          installed ? _("Installed") : local ? _("Local") : _("Unknown"),
+          module.file ? E("div", module.file) : "",
+        ]),
+        E("td", { class: "td" }, state),
+        E("td", { class: "td" }, module.url || "—"),
+        E("td", { class: "td" }, editable ? [
           E(
             "button",
             {
               class: "btn cbi-button-action",
               disabled: this.locked() ? "" : null,
-              click: ui.createHandlerFn(this, "handleToggle", module.name, !module.enabled),
+              click: ui.createHandlerFn(this, "handleToggle", module),
             },
             module.enabled ? _("Disable", 'spike') : _("Enable"),
           ),
           " ",
-          E(
+          installed ? E(
             "button",
             {
               class: "btn cbi-button-negative",
               disabled: this.locked() ? "" : null,
-              click: ui.createHandlerFn(this, "handleUninstall", module.name),
+              click: ui.createHandlerFn(this, "handleUninstall", module),
             },
             _("Uninstall"),
-          ),
-        ]),
-      ]),
-    );
+          ) : "",
+        ] : _("Read only")),
+      ]);
+    });
     this.listBox.replaceChildren(
-      E("h3", _("Installed modules")),
+      E("h3", _("Modules")),
       E(
         "button",
         {
@@ -266,6 +281,8 @@ return view.extend({
         if (!Array.isArray(next?.modules) || next?.error)
           throw new Error("Invalid module inventory");
         this.modules = next.modules;
+        this.profileRef = next.profile_ref;
+        this.namespace = next.event_namespace;
         this.listError = false;
       })
       .catch(() => {
@@ -285,11 +302,24 @@ return view.extend({
     return this.submit({ name, url }, () => spike.moduleInstall(name, url));
   },
 
-  handleToggle: function (name, enabled) {
-    return this.submit({ name, enabled: !!enabled }, () => spike.moduleToggle(name, enabled));
+  handleToggle: function (module) {
+    if (!module.editable || !this.modules.includes(module)) return;
+    const enabled = !module.enabled;
+    if (module.source === "local") {
+      if (!module.file || !this.profileRef || !this.namespace || !this.updates.namespace) return;
+      return this.submit({
+        source: "local", file: module.file, enabled,
+        profile_ref: this.profileRef, event_namespace: this.namespace,
+      }, async () => ({ ok: false, error: _("Local module updates are unavailable.") }));
+    }
+    if (module.source !== "installed") return;
+    const name = module.name;
+    return this.submit({ name, enabled }, () => spike.moduleToggle(name, enabled));
   },
 
-  handleUninstall: function (name) {
+  handleUninstall: function (module) {
+    if (module.source !== "installed" || !module.editable || !this.modules.includes(module)) return;
+    const name = module.name;
     return ui.showModal(_("Uninstall module"), [
       E("p", _("Remove %s and reload the active Profile?").format(name)),
       E("p", _("The module source must be installed again before it can be re-enabled.")),
@@ -302,7 +332,8 @@ return view.extend({
             class: "btn cbi-button-negative",
             click: ui.createHandlerFn(this, function () {
               ui.hideModal();
-              return this.submit({ uninstall: name }, () => spike.moduleUninstall(name));
+              if (this.modules.includes(module))
+                return this.submit({ uninstall: name }, () => spike.moduleUninstall(name));
             }),
           },
           _("Uninstall"),

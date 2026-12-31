@@ -854,6 +854,49 @@ function redact_provider_source(source) {
 	return url[1] + host + path + (url[4] ? '?REDACTED' : '');
 }
 
+// Expose only relative module identifiers. Hidden paths include the managed
+// client-policy store and must never become local toggle targets.
+function module_file(file) {
+	if (type(file) != 'string' || !match(file, /\.sgmodule$/) || match(file, /(^|\/)\.|^\/|\/\/|[\\\r\n]/) || index(file, chr(0)) >= 0)
+		return null;
+	return file;
+}
+
+function module_inventory() {
+	const result = observed_api_request('GET', '/spike/modules');
+	if (result?.ok != true || type(result.modules) != 'array')
+		return { ok: false, error: 'module inventory unavailable' };
+	const modules = [];
+	const managed = result.profile_path == '/etc/spike/profiles/.spike-effective';
+	for (let i = 0; i < length(result.modules); i++) {
+		const item = result.modules[i];
+		if (type(item) != 'object')
+			continue;
+		const file = module_file(item.file);
+		const hidden = type(item.source_path) == 'string' && index(item.source_path, '/.') >= 0;
+		const installed = item.source == 'installed';
+		const local = item.source == 'local';
+		push(modules, {
+			name: item.name,
+			source: item.source,
+			file,
+			enabled: item.enabled,
+			effective_enabled: item.effective_enabled,
+			profile_declared: item.profile_declared,
+			shadowed: item.shadowed == true,
+			editable: file != null && !hidden && result.declarations_inspected == true && item.profile_declared === false &&
+				(installed || (local && managed && !item.source_error)),
+			url: redact_provider_source(item.url)
+		});
+	}
+	return {
+		ok: true,
+		modules,
+		event_namespace: result.event_namespace,
+		profile_ref: managed ? 'effective' : null
+	};
+}
+
 const methods = {
 	version: {
 		call: function () {
@@ -1330,23 +1373,7 @@ const methods = {
 
 	modules: {
 		call: function () {
-			const result = call_api('GET', '/spike/modules');
-			if (type(result) == 'object' && type(result.modules) == 'array') {
-				const projected = [];
-				for (let i = 0; i < length(result.modules); i++) {
-					const item = result.modules[i];
-					if (type(item) != 'object')
-						continue;
-					push(projected, {
-						name: item.name,
-						source: item.source,
-						enabled: item.enabled,
-						url: redact_provider_source(item.url)
-					});
-				}
-				result.modules = projected;
-			}
-			return result;
+			return module_inventory();
 		}
 	},
 
@@ -1362,6 +1389,23 @@ const methods = {
 			const args = req_args(request);
 			if (!match(args.id || '', /^[A-Za-z0-9-]{1,64}$/) || !args.task_namespace || type(args.changes) != 'object')
 				return { ok: false, http_status: 400, error: 'invalid module task request' };
+			const changes = args.changes;
+			if (changes.source == 'local') {
+				if (changes.profile_ref != 'effective' || !changes.event_namespace || !module_file(changes.file) || type(changes.enabled) != 'bool')
+					return { ok: false, http_status: 400, error: 'invalid local module target' };
+				const current = module_inventory();
+				if (current.ok && current.profile_ref == changes.profile_ref && current.event_namespace == changes.event_namespace) {
+					for (let i = 0; i < length(current.modules); i++) {
+						const item = current.modules[i];
+						if (item.source == 'local' && item.file == changes.file && item.editable)
+							return observed_api_request('POST', '/spike/module-updates', {
+								id: args.id, task_namespace: args.task_namespace,
+								changes: { source: 'local', file: item.file, enabled: changes.enabled, profile_path: '/etc/spike/profiles/.spike-effective' }
+							}, current.event_namespace);
+					}
+				}
+				return { ok: false, http_status: 409, error: 'local module target changed' };
+			}
 			return call_api('POST', '/spike/module-updates', {
 				id: args.id, task_namespace: args.task_namespace, changes: args.changes
 			}, true);
