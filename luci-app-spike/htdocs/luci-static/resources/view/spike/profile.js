@@ -59,11 +59,27 @@ function waitProfileOperation(result, fallback, onAccepted) {
 		return Promise.reject(new Error(spike.errorText(result, fallback) || fallback));
 	if (onAccepted)
 		onAccepted(id);
-	return spike.waitApply(id).then((operation) => {
-		if (operation?.operation_id !== id)
-			throw new Error(_('The operation response does not match this request.'));
-		return operation;
-	});
+	return spike.waitApply(id).catch(() => null).then(operation => spike.operationOutcome(operation, id));
+}
+
+function subscriptionOutcome(operation) {
+	if (operation.result !== 'succeeded')
+		return ui.addNotification(null, E('p', spike.operationFailure(operation, _('Subscription update failed'))), 'danger');
+	const result = operation.subscription_result;
+	if (result === 'disabled')
+		return ui.addNotification(null, E('p', _('Subscription disabled. No download was attempted.')), 'info');
+	if (result === 'replayed')
+		return ui.addNotification(null, E('p', _('Previous subscription changes finalized. No new update was performed.')), 'info');
+	const message = result === 'updated' ? _('Subscription downloaded and saved.')
+		: result === 'unchanged' ? _('Subscription content is unchanged.')
+		: result === 'rolled_back' ? _('Previous subscription version restored.') : null;
+	if (!message)
+		return ui.addNotification(null, E('p', _('Subscription operation completed. The content change is unconfirmed.')), 'warning');
+	const runtime = operation.action_taken === 'none' ? _('The runtime did not change.')
+		: operation.action_taken === 'stop' ? _('Spike stopped.')
+		: ['start', 'restart', 'reload'].includes(operation.action_taken) ? _('The active configuration was applied.')
+		: _('The runtime change is unconfirmed.');
+	ui.addNotification(null, E('p', _('%s %s').format(message, runtime)), 'info');
 }
 
 return view.extend({
@@ -142,12 +158,7 @@ return view.extend({
 					_('Unable to queue subscription update'),
 					() => ui.addNotification(null, E('p', _('Subscription update is running…')), 'info')
 				))
-				.then((operation) => {
-					if (operation?.result === 'succeeded')
-						ui.addNotification(null, E('p', _('Subscription downloaded and applied.')), 'info');
-					else
-						ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription update failed'))), 'danger');
-				})
+				.then(subscriptionOutcome)
 				.catch((error) => {
 					ui.addNotification(null, E('p', spike.messageText(error?.message)), 'danger');
 				});
@@ -199,10 +210,9 @@ return view.extend({
 							return spike.subscriptionRollback(sectionId)
 								.then((result) => waitProfileOperation(result, _('Unable to queue subscription rollback')))
 								.then((operation) => {
-									if (operation?.result === 'succeeded')
+									subscriptionOutcome(operation);
+									if (operation.result === 'succeeded' && operation.subscription_result === 'rolled_back')
 										window.location.reload();
-									else
-										ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Subscription rollback failed'))), 'danger');
 								})
 								.catch((error) => {
 									ui.addNotification(null, E('p', spike.messageText(error?.message)), 'danger');
@@ -218,7 +228,7 @@ return view.extend({
 			E('div', { 'class': 'spike-section-heading' }, [
 				E('div', [
 					E('h3', _('Profile editor')),
-					E('p', _('Validate the current draft before saving. Saving replaces the file and applies it immediately.'))
+					E('p', _('Check the draft before saving. Only changes to the active profile can affect the running service.'))
 				]),
 				E('span', { 'id': 'spike-profile-state', 'class': 'spike-editor-state' }, _('Loading profile…'))
 			]),
@@ -240,7 +250,7 @@ return view.extend({
 					'id': 'spike-profile-save-button',
 					'class': 'btn cbi-button-save important',
 					'click': ui.createHandlerFn(this, 'handleSaveEditor')
-				}, _('Save and apply'))
+				}, _('Save profile'))
 			]),
 			E('textarea', {
 				'id': 'spike-profile-text',
@@ -406,28 +416,35 @@ return view.extend({
 		if (!this.editorLoaded || !select || select.value !== this.editorName)
 			return ui.addNotification(null, E('p', _('Load the selected Profile before saving.')), 'warning');
 		this.setEditorBusy(true);
-		this.setEditorState(_('Saving and applying…'));
+		this.setEditorState(_('Saving profile…'));
 		const name = select.value;
 		const content = textarea.value;
 		return spike.writeProfile(name, content)
 			.then((result) => waitProfileOperation(result, _('Unable to queue Profile save')))
 			.then((operation) => {
-			if (operation.result === 'succeeded') {
+				if (operation.result !== 'succeeded') {
+					const state = operation.result === 'unconfirmed' ? _('Save result unconfirmed')
+						: operation.phase === 'rolled_back' ? _('Rolled back') : _('Save failed');
+					this.setEditorState(state, operation.result === 'unconfirmed' ? 'is-warn' : 'is-bad');
+					ui.addNotification(null, E('p', spike.operationFailure(operation, _('Profile save failed'))), 'danger');
+					return;
+				}
+				const applied = ['start', 'restart', 'reload'].includes(operation.action_taken);
+				const state = applied ? _('Saved and applied') : _('Profile saved');
 				if (this.editorName === name && select.value === name) {
 					this.editorOriginal = content;
 					this.editorDirty = textarea.value !== content;
-					this.setEditorState(this.editorDirty ? _('Unsaved changes') : _('Saved and applied'), this.editorDirty ? 'is-warn' : 'is-good');
+					this.setEditorState(this.editorDirty ? _('Unsaved changes') : state, this.editorDirty ? 'is-warn' : 'is-good');
 				}
-				ui.addNotification(null, E('p', _('Profile saved and applied.')), 'info');
-			}
-			else {
+				const message = applied ? _('Profile saved and applied.')
+					: operation.action_taken === 'stop' ? _('Profile saved. Spike stopped.')
+					: operation.action_taken === 'none' ? _('Profile saved. The runtime did not change.')
+					: _('Profile saved. The runtime change is unconfirmed.');
+				ui.addNotification(null, E('p', message), 'info');
+			}).catch((error) => {
 				this.setEditorState(_('Save failed'), 'is-bad');
-				ui.addNotification(null, E('p', spike.messageText(operation.message, _('Profile save failed'))), 'danger');
-			}
-		}).catch((error) => {
-			this.setEditorState(_('Save failed'), 'is-bad');
-			ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');
-		}).finally(() => this.setEditorBusy(false));
+				ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');
+			}).finally(() => this.setEditorBusy(false));
 	},
 
 	handleCreate: function () {
@@ -449,7 +466,7 @@ return view.extend({
 					}
 				}
 				else
-					ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Profile creation failed'))), 'danger');
+					ui.addNotification(null, E('p', spike.operationFailure(operation, _('Profile creation failed'))), 'danger');
 			}).catch((error) => ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger'));
 	},
 
@@ -476,7 +493,7 @@ return view.extend({
 									}
 								}
 								else
-									ui.addNotification(null, E('p', spike.messageText(operation?.message, _('Profile deletion failed'))), 'danger');
+									ui.addNotification(null, E('p', spike.operationFailure(operation, _('Profile deletion failed'))), 'danger');
 							}).catch((error) => {
 								ui.hideModal();
 								ui.addNotification(null, E('p', spike.messageText(error.message)), 'danger');

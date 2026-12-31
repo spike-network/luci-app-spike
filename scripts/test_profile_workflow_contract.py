@@ -18,7 +18,8 @@ assert "editorDirty" in view
 assert "editorLoaded" in view
 assert "select.value !== this.editorName" in view
 assert "Profile unavailable" in view
-assert "Save and apply" in view
+assert "Save profile" in view
+assert "Save and apply" not in view
 rendered_body = view.split("const body = E('div', { 'class': 'cbi-map' }", 1)[1]
 assert rendered_body.index("editor,") < rendered_body.index("settingsNode")
 

@@ -258,10 +258,115 @@ for (const action of ["subscription-update", "subscription-rollback"]) {
     assert.ok(!f.notifications.some(({ body }) => body.children === "Subscription downloaded and applied."));
   }
   const ok = await subscriptionFixture();
+  ok.setCompletion({
+    operation_id: "123-456", result: "succeeded", action_taken: "reload",
+    subscription_result: action === "subscription-update" ? "updated" : "rolled_back",
+  });
   await ok.run(action);
   assert.deepEqual(ok.waits, ["123-456"]);
   assert.equal(ok.reloads(), action === "subscription-rollback" ? 1 : 0);
   if (action === "subscription-update")
-    assert.ok(ok.notifications.some(({ level, body }) => level === "info" && body.children === "Subscription downloaded and applied."));
+    assert.ok(ok.notifications.some(({ level, body }) => level === "info" && /downloaded and saved.*active configuration was applied/.test(body.children)));
 }
 console.log("Profile save/create/delete and subscription admission, operation identity and draft protection passed");
+
+for (const [subscription_result, expected] of [
+  ["disabled", /disabled.*No download/],
+  ["unchanged", /unchanged/],
+  ["updated", /downloaded and saved.*did not change/],
+  ["replayed", /No new update/],
+  [undefined, /unconfirmed/],
+]) {
+  const f = await subscriptionFixture();
+  f.setCompletion({ operation_id: "123-456", result: "succeeded", action_taken: "none", subscription_result });
+  await f.run("subscription-update");
+  const final = f.notifications.at(-1).body.children;
+  assert.match(final, expected);
+  assert.doesNotMatch(final, /applied/i);
+}
+for (const [outcome, expected, dirty] of [
+  [{ result: "succeeded", action_taken: "none" }, /saved.*did not change/, false],
+  [{ result: "succeeded", action_taken: "restart" }, /saved and applied/, false],
+  [{ result: "succeeded", action_taken: "stop" }, /Spike stopped/, false],
+  [{ result: "failed", phase: "rolled_back" }, /rolled back/, true],
+  [{ result: "failed", phase: "rollback_failed" }, /rollback failed/, true],
+  [{ result: "idle" }, /unconfirmed/, true],
+  [{ result: "succeeded", operation_id: "999-999" }, /unconfirmed/, true],
+]) {
+  const f = fixture();
+  f.setCompletion({ operation_id: "123-456", message: "mock-secret", ...outcome });
+  await f.run("save");
+  assert.equal(f.page.editorDirty, dirty);
+  assert.match(f.notifications.at(-1).body.children, expected);
+  assert.doesNotMatch(JSON.stringify(f.notifications), /mock-secret/);
+}
+
+// Exercise the public form handler and polling loop with real RPC declarations.
+const toolsSource = readFileSync(new URL("../luci-app-spike/htdocs/luci-static/resources/tools/spike.js", import.meta.url), "utf8");
+function saveApplyFixture({ busy = false, noChanges = false, confirmation, failUci = false } = {}) {
+  const id = "123-456";
+  const calls = [], notices = [], listeners = new Map();
+  const completion = Promise.withResolvers();
+  const document = {
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    removeEventListener: (name, handler) => { if (listeners.get(name) === handler) listeners.delete(name); },
+  };
+  const ui = {
+    changes: { apply(checked) {
+      calls.push(["apply", checked]);
+      if (failUci) throw new Error("mock-secret");
+      listeners.get("uci-applied")?.();
+    } },
+    addNotification: (_, body, level) => notices.push([body.children, level]),
+  };
+  let checks = 0;
+  const rpc = { declare: ({ method }) => async (...args) => {
+    calls.push([method, ...args]);
+    if (method === "apply_reserve") return { ok: true, busy, operation_id: id };
+    if (method === "apply_confirm") return confirmation || { ok: true, operation_id: id };
+    assert.equal(method, "apply_status");
+    assert.deepEqual(args, [id]);
+    if (++checks === 1) return { operation_id: id, result: "running" };
+    return completion.promise;
+  } };
+  const tools = new Function("baseclass", "rpc", "uci", "ui", "_", "E", "window", "document", toolsSource)(
+    { extend: x => x }, rpc, { changes: async () => noChanges ? {} : { spike: [{}] } },
+    ui, x => x, E, { setTimeout: fn => queueMicrotask(fn) }, document,
+  );
+  const pending = tools.handleSaveApply({ handleSave: async () => {} }, {}, "0");
+  return { completion, pending, calls, notices, listeners };
+}
+
+for (const [outcome, text, options] of [
+  [{ result: "succeeded", action_taken: "restart" }, /Configuration applied/],
+  [{ result: "succeeded", action_taken: "none" }, /did not change/],
+  [{ result: "failed", phase: "rolled_back" }, /rolled back/],
+  [{ result: "failed", phase: "rollback_failed" }, /rollback failed/],
+  [{ result: "failed" }, /apply failed/, { confirmation: { ok: false, error: "mock-secret" } }],
+  [{ result: "failed" }, /apply failed/, { failUci: true }],
+  [{ operation_id: "432-123", result: "succeeded" }, /unconfirmed/],
+  [null, /unconfirmed/],
+]) {
+  const f = saveApplyFixture(options);
+  let settled = false;
+  f.pending.then(() => { settled = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false, "reservation alone must not complete a save");
+  assert.deepEqual(f.calls.filter(([method]) => method === "apply_confirm"),
+    options?.failUci ? [] : [["apply_confirm", "123-456"]]);
+  if (options) assert.equal(f.notices[0][1], "warning");
+  if (outcome) f.completion.resolve({ operation_id: "123-456", ...outcome });
+  else f.completion.reject(new Error("mock-secret"));
+  await f.pending;
+  assert.equal(f.listeners.size, 0);
+  assert.match(f.notices.at(-1)[0], text);
+  assert.doesNotMatch(JSON.stringify(f.notices), /mock-secret/);
+}
+const busy = saveApplyFixture({ busy: true });
+await busy.pending;
+assert.deepEqual(busy.calls, [["apply_reserve"]]);
+assert.equal(busy.notices[0][1], "danger");
+const other = saveApplyFixture({ noChanges: true });
+await other.pending;
+assert.deepEqual(other.calls, [["apply", true]]);
+console.log("Profile outcomes and operation-bound UCI confirmation, rollback and failure handling passed");

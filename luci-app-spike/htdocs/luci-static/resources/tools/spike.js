@@ -303,6 +303,25 @@ function messageText(value, fallback) {
 	return knownMessage(text) ?? (fallback || _('Request failed', 'spike'));
 }
 
+function operationFailure(operation, fallback) {
+	if (operation?.result !== 'failed')
+		return _('The result of operation %s is unconfirmed. Check the operation history before retrying.').format(operation?.operation_id || '—');
+	if (operation.phase === 'rolled_back')
+		return _('The operation failed and the changes were rolled back.');
+	if (operation.phase === 'rollback_failed')
+		return _('The operation and automatic rollback failed. Review recovery options.');
+	if (operation.phase === 'finalize_failed')
+		return _('Changes were committed but finalization failed. Check the operation history.');
+	return messageText(operation.message, fallback);
+}
+
+function operationOutcome(operation, id) {
+	if (operation?.operation_id !== id || operation.ok === false || operation.error ||
+		!['succeeded', 'failed'].includes(operation.result))
+		return { operation_id: id, result: 'unconfirmed' };
+	return operation;
+}
+
 function syncTheme() {
 	const root = document.documentElement;
 	const explicit = root.dataset.darkmode;
@@ -445,39 +464,63 @@ return baseclass.extend({
 	coreStatus: function () { return callCoreStatus(); },
 	coreInstall: function (version) { return callCoreInstall(version || ''); },
 	coreRollback: function () { return callCoreRollback(); },
-	waitApply: function (id, interval) {
-		const delay = interval || 750;
-		return new Promise((resolve, reject) => {
-			const check = () => callApplyStatus(id || '').then((operation) => {
-				if (operation && operation.result === 'running') {
-					window.setTimeout(check, delay);
-					return;
-				}
-				resolve(operation);
-			}).catch(reject);
-			check();
-		});
+	operationFailure,
+	operationOutcome,
+	waitApply: async function (id, interval) {
+		while (true) {
+			const operation = await callApplyStatus(id).catch(() => null);
+			if (operation?.operation_id !== id || operation.result !== 'running' || operation.ok === false || operation.error)
+				return operationOutcome(operation, id);
+			await new Promise(resolve => window.setTimeout(resolve, interval || 750));
+		}
 	},
-	handleSaveApply: function (view, ev, mode) {
-		return view.handleSave(ev).then(() => uci.changes()).then((changes) => {
-			if (!changes.spike || changes.spike.length === 0) {
-				ui.changes.apply(mode == '0');
-				return;
-			}
-			return callApplyReserve().then((operation) => {
-				if (!operation || operation.ok === false)
-					throw new Error(operation?.error || _('Unable to reserve the Spike apply transaction'));
-				const id = operation.operation_id;
-				const confirm = () => callApplyConfirm(id).catch((error) => {
-					console.warn('Unable to confirm Spike UCI apply operation', error);
-				});
-				const cleanup = () => document.removeEventListener('uci-applied', confirm);
-				document.addEventListener('uci-applied', confirm, { once: true });
-				this.waitApply(id).then(cleanup, cleanup);
-				ui.changes.apply(mode == '0');
-				return operation;
+	handleSaveApply: async function (view, ev, mode) {
+		await view.handleSave(ev);
+		const changes = await uci.changes();
+		if (!changes.spike?.length)
+			return ui.changes.apply(mode == '0');
+
+		const notify = (message, level) => ui.addNotification(null, E('p', message), level);
+		const reservation = await callApplyReserve().catch(() => null);
+		const id = reservation?.operation_id;
+		if (reservation?.ok !== true || reservation.busy || typeof id !== 'string' || !/^[0-9-]+$/.test(id)) {
+			notify(reservation?.busy ? _('Another operation is running. This request was not submitted.')
+				: _('Unable to reserve the Spike apply transaction'), 'danger');
+			return;
+		}
+
+		let confirmation;
+		const confirm = () => {
+			confirmation = callApplyConfirm(id).catch(() => null).then(reply => {
+				if (reply?.ok !== true || reply.operation_id !== id)
+					notify(_('Could not confirm UCI changes for operation %s. Checking its final status.').format(id), 'warning');
 			});
-		});
+		};
+		document.addEventListener('uci-applied', confirm, { once: true });
+		try {
+			try {
+				await ui.changes.apply(mode == '0');
+			}
+			catch {
+				notify(_('LuCI could not confirm the changes. Checking operation %s.').format(id), 'warning');
+			}
+			const operation = operationOutcome(await this.waitApply(id).catch(() => null), id);
+			await confirmation;
+			if (operation.result !== 'succeeded')
+				notify(operationFailure(operation, _('Configuration apply failed.')), 'danger');
+			else if (operation.action_taken === 'none')
+				notify(_('Configuration saved. The runtime did not change.'), 'info');
+			else if (operation.action_taken === 'stop')
+				notify(_('Configuration saved. Spike stopped.'), 'info');
+			else if (['reload', 'restart', 'start'].includes(operation.action_taken))
+				notify(_('Configuration applied.'), 'info');
+			else
+				notify(_('Configuration saved. The runtime change is unconfirmed.'), 'warning');
+			return operation;
+		}
+		finally {
+			document.removeEventListener('uci-applied', confirm);
+		}
 	},
 
 	version: function () { return callVersion(); },
