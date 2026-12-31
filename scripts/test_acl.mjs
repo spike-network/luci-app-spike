@@ -131,21 +131,30 @@ const ucodeMatch = (value, pattern) => value.match(pattern);
     submit_apply,
   );
   const dev = "0.1.0-20261231195930-3dc506c7";
+  const updatesView = read(resources + "view/spike/core.js");
+  const versionError = new Function("_", updatesView.slice(0, updatesView.indexOf("return view.extend(")) +
+    "\nreturn versionError;")(text => text);
   for (const product of ["core", "luci"]) {
     for (const action of ["prepare", "install"]) {
       const submit = handler(product + "_" + action, { submit_release });
       for (const [channel, allowed, disallowed] of [
         ["stable", ["0.1.0"], ["0.1.0-beta.2", "0.1.0+build", dev]],
-        ["beta", ["0.1.0-beta.2", "0.1.0"], ["0.1.0+build", dev]],
+        ["beta", ["0.1.0-beta.2", "0.1.0", "1.2.3--rc--.0.-", "1.2.3-01-rc"], ["0.1.0+build", dev]],
         ["dev", [dev, "0.1.0-202612311959-3dc506c7"], ["0.1.0-beta.2", "0.1.0", dev + "+build"]],
-        ["manual", ["0.1.0+build", dev], []],
+        ["manual", ["0.1.0+build", "1.2.3--rc-.0+--.001.build--", "1.2.3+01.-", dev], []],
         ["unknown", [], ["0.1.0", dev]],
       ]) {
         channels[product + "_release_channel"] = channel;
-        for (const version of [...disallowed, "", "0.1", "prepared:0.1.0", "1.2.3;mock", "v1.2.3", 42, {}])
+        for (const version of [...disallowed, "", "0.1", "prepared:0.1.0", "1.2.3;mock", "v1.2.3",
+          "1.02.3", "01.0.0", "0.0.00", "1.2.3-01", "1.2.3-a.00+foo", "1.2.3-a..b", "1.2.3+.", "1.2.3+foo..bar",
+          "1.2.3-" + "a".repeat(91), 42, {}]) {
           assert.equal(submit({ version }).ok, false, String(version));
+          if (typeof version === "string" && channel !== "unknown")
+            assert.ok(versionError(version, channel), version);
+        }
         assert.deepEqual(calls, [], "invalid versions must not reach the apply worker");
         for (const version of allowed) {
+          assert.equal(versionError(version, channel), undefined, version);
           assert.equal(submit({ version }).ok, true);
           assert.deepEqual(calls.shift(), [product + "-" + action, action === "install" ? "prepared:" + version : version]);
         }

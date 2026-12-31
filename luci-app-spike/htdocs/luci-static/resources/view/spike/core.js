@@ -37,7 +37,10 @@ function checkSummary(info) {
 }
 
 function versionError(version, channel) {
-	if (version.length > 96 || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(version))
+	const parts = version.length <= 96 &&
+		version.match(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/);
+	// Only numeric prerelease identifiers forbid leading zeros. Build metadata may contain them.
+	if (!parts || /(^-|\.)0[0-9]+(\.|$)/.test(parts[4] || ''))
 		return _('Enter a canonical semantic version.');
 	const dev = /^[0-9]+\.[0-9]+\.[0-9]+-[0-9]{12}([0-9]{2})?-[0-9a-f]{8}$/.test(version);
 	if (channel === 'stable' && /[-+]/.test(version))

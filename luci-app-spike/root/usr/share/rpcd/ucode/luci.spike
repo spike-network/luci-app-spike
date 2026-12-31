@@ -737,8 +737,10 @@ function submit_apply(action, argument) {
 
 function submit_release(product, step, request) {
 	const version = req_args(request).version;
-	if (type(version) != 'string' || length(version) > 96 ||
-		!match(version, /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$/))
+	const parts = type(version) == 'string' && length(version) <= 96 &&
+		match(version, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/);
+	// Check numeric identifiers in the prerelease only, excluding build metadata.
+	if (!parts || match(parts[4] || '', /(^-|\.)0[0-9]+(\.|$)/))
 		return { ok: false, error: product == 'core' ? 'invalid Core version' : 'invalid LuCI version' };
 	const uci = cursor();
 	uci.load('spike');
