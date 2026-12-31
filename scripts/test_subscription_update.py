@@ -282,6 +282,20 @@ class SubscriptionUpdateTests(unittest.TestCase):
         self.assertEqual(json.loads(receipt.read_text())["source_action"], "subscription")
         self.assertEqual((self.root / "actions").read_bytes(), actions)
 
+    def test_replaced_body_or_changed_origin_cannot_validate_a_304(self):
+        for operation, body, scenario in [
+                ("1000", "changed-profile\n", "304-no-validators"),
+                ("2000", "old-profile\n", "304-changed-url")]:
+            self.dest.write_text(body)
+            result, status = self.worker(operation=operation, scenario=scenario)
+            self.assertEqual(result.returncode, 1, status)
+            args = json.loads((self.root / "curl-args.json").read_text())
+            self.assertFalse(any(arg.startswith("If-") for arg in args))
+            self.assertEqual(self.dest.read_text(), body)
+            self.assert_old_cache()
+            self.assertEqual(self.snapshot.read_bytes(), self.old_snapshot)
+            self.assertEqual((self.root / "actions").read_text(), "")
+
     def test_unchanged_download_keeps_previous_profile_and_last_success(self):
         result, status = self.worker(scenario="304-no-validators")
         self.assertEqual(result.returncode, 0, result.stderr)

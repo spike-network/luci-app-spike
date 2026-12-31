@@ -19,6 +19,7 @@ URL_AUTHORITY=""
 DOWNLOAD_PART=""
 DOWNLOAD_HEADERS=""
 DOWNLOAD_UNCHANGED=0
+DOWNLOAD_REDIRECTED=0
 STATE_DIR=""
 READ_STATE_DIR=""
 STAGE="${SPIKE_SUBSCRIPTION_STAGE:-}"
@@ -274,8 +275,15 @@ resolve_public_ips() {
 	return 0
 }
 
+matches_committed_body() {
+	local digest
+	[ -n "$1" ] && [ -f "$dest" ] && [ ! -L "$dest" ] && [ -s "$dest" ] || return 1
+	digest="$(sha256sum < "$dest")" || return 1
+	[ "${digest%% *}" = "$1" ]
+}
+
 download_https() {
-	local url="$1" output="$2" redirects=0 addresses ip resolve code location part headers downloaded etag modified header_bytes body_bytes
+	local conditional=0 url="$1" output="$2" redirects=0 addresses ip resolve code location part headers downloaded etag modified header_bytes body_bytes
 	umask 077
 	if [ -n "$STAGE" ]; then
 		part="$STAGE/.download.$$.part"
@@ -293,9 +301,11 @@ download_https() {
 			--connect-timeout 15 --max-time 60 --max-filesize "$MAX_PROFILE_BYTES" \
 			--proto '=https' --proto-redir '=https' --max-redirs 0 \
 			--dump-header "$headers" --output "$part" --write-out '%{http_code}'
-		if [ "$redirects" -eq 0 ] && [ -n "$STATE_DIR" ] && [ -s "$dest" ]; then
+		# The worker supplies a digest only for the frozen section, URL and target.
+		if [ "$redirects" -eq 0 ] && matches_committed_body "${SPIKE_SUBSCRIPTION_SHA256:-}"; then
 			etag="$(read_cached_value etag)" || return 1
 			modified="$(read_cached_value last_modified)" || return 1
+			[ -z "$etag$modified" ] || conditional=1
 			[ -z "$etag" ] || set -- "$@" --header "If-None-Match: $etag"
 			[ -z "$modified" ] || set -- "$@" --header "If-Modified-Since: $modified"
 		fi
@@ -329,6 +339,7 @@ download_https() {
 			return 0
 			;;
 		304)
+			[ "$conditional" -eq 1 ] && [ "$redirects" -eq 0 ] || return 1
 			rm -f "$part"
 			DOWNLOAD_HEADERS="$headers"
 			DOWNLOAD_UNCHANGED=1
@@ -343,6 +354,7 @@ download_https() {
 			/*) url="https://$URL_AUTHORITY$location" ;;
 			*) return 1 ;;
 			esac
+			DOWNLOAD_REDIRECTED=1
 			redirects=$((redirects + 1))
 			;;
 		*) return 1 ;;
@@ -397,6 +409,7 @@ record_response_metadata() {
 	local value userinfo key number
 	UPDATE_ERROR="state_write_failed"
 	value="$(header_value etag)"
+	[ "$DOWNLOAD_REDIRECTED" -eq 0 ] || value=""
 	if [ -n "$value" ]; then
 		write_state_value etag "$value" || return 1
 	elif [ "$DOWNLOAD_UNCHANGED" -eq 0 ]; then
@@ -406,6 +419,7 @@ record_response_metadata() {
 		write_state_value etag "$value" || return 1
 	fi
 	value="$(header_value last-modified)"
+	[ "$DOWNLOAD_REDIRECTED" -eq 0 ] || value=""
 	if [ -n "$value" ]; then
 		write_state_value last_modified "$value" || return 1
 	elif [ "$DOWNLOAD_UNCHANGED" -eq 0 ]; then
@@ -496,7 +510,7 @@ https://*) ;;
 	;;
 esac
 
-safe_name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_' )"
+safe_name="$(printf '%s' "$name" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' )"
 [ -n "$safe_name" ] || safe_name="$SECTION"
 dest="$PROFILE_DIR/${safe_name}.conf"
 tmp="$dest.tmp.$$"
@@ -509,7 +523,7 @@ fi
 
 if [ "$DOWNLOAD_UNCHANGED" -eq 1 ]; then
 	# A 304 carries no Profile. Do not acknowledge it without a usable local body.
-	if [ ! -s "$dest" ] || ! "$SPIKE_CTL" check -f "$dest" >/dev/null 2>&1; then
+	if ! matches_committed_body "$SPIKE_SUBSCRIPTION_SHA256" || ! "$SPIKE_CTL" check -f "$dest" >/dev/null 2>&1; then
 		UPDATE_ERROR="validation_failed"
 		log "subscription $SECTION rejected: unchanged response has no valid local profile"
 		exit 1
@@ -538,7 +552,7 @@ if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
 	record_response_metadata
 	UPDATE_RESULT="unchanged"
 	UPDATE_ERROR=""
-	rm -f "$tmp"
+	mv "$tmp" "$STAGE/identical.conf"
 	log "subscription $SECTION content is unchanged"
 	exit 0
 fi

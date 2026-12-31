@@ -2,6 +2,7 @@
 """Execute the updater with isolated network/validation and filesystem faults."""
 
 import os
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -39,7 +40,8 @@ class SubscriptionDownloadTests(unittest.TestCase):
             "expire": "200",
             "last_success": "99",
             "size_bytes": "12",
-            "sha256": "old-digest",
+            "sha256": hashlib.sha256(self.dest.read_bytes()).hexdigest(),
+            "validator_key": hashlib.sha256(b"fixture\0fixture.conf\0https://subscription.example.test/profile").hexdigest(),
         }.items():
             (self.state / name).write_text(value + "\n")
         self.original = {p.name: p.read_bytes() for p in self.state.iterdir()}
@@ -47,6 +49,7 @@ class SubscriptionDownloadTests(unittest.TestCase):
                         FIXTURE_ROOT=str(self.root), PROFILE_DIR=str(self.profiles),
                         SUBSCRIPTION_STATE_ROOT=str(self.root / "state"),
                         SPIKE_SUBSCRIPTION_STAGE=str(self.stage),
+                        SPIKE_SUBSCRIPTION_SHA256=self.original["sha256"].decode().strip(),
                         SPIKE_APPLY_MANAGED="1", SPIKE_CTL=str(self.bin / "ctl"),
                         LOG_FILE=str(self.root / "log"), SCENARIO="valid")
         # Stub DNS at its function boundary; curl never opens a socket. The rest
@@ -69,7 +72,9 @@ printf() {
 key = sys.argv[-1].rsplit('.', 1)[-1]
 scenario = os.environ.get('SCENARIO', 'valid')
 url = 'https://subscription.example.test/profile'
-if scenario == 'empty-url':
+if scenario == '304-changed-url':
+    url += '/changed'
+elif scenario == 'empty-url':
     url = ''
 elif scenario == 'http-url':
     url = 'http://subscription.example.test/profile'
@@ -86,6 +91,8 @@ config_text = pathlib.Path(config_path).read_text()
 output = pathlib.Path(args[args.index('--output') + 1])
 headers = pathlib.Path(args[args.index('--dump-header') + 1])
 scenario = os.environ['SCENARIO']
+if scenario == '304-race':
+    (root / 'profiles/fixture.conf').write_text('changed')
 if scenario == 'redirect-proto-relative':
     output.write_text('')
     headers.write_text('HTTP/1.1 302 Found\\r\\nLocation: //evil.example.test/profile\\r\\n\\r\\n')
@@ -214,6 +221,20 @@ os.execv({real_chmod!r}, [{real_chmod!r}] + args)
         self.assertEqual((self.stage / "state/last_result").read_text().strip(), "unchanged")
         args = json.loads((self.root / "curl-args.json").read_text())
         self.assertIn("If-None-Match: old-etag", args)
+
+    def test_304_requires_the_same_body_before_and_after_download(self):
+        result = self.run_updater("304-race")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.dest.read_text(), "changed")
+        for body in ("changed", "old-profile\n"):
+            self.dest.write_text(body)
+            if body == "old-profile\n":
+                (self.state / "etag").unlink()
+                (self.state / "last_modified").unlink()
+            result = self.run_updater("304-no-validators")
+            self.assertEqual(result.returncode, 1)
+            args = json.loads((self.root / "curl-args.json").read_text())
+            self.assertFalse(any(arg.startswith("If-") for arg in args))
 
     def test_304_rejects_invalid_local_body(self):
         result = self.run_updater("304-invalid")
