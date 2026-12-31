@@ -81,7 +81,7 @@ const task = handler("group_test_task", {
   req_args: (request) => request,
   sprintf: (format, value) => { assert.equal(format, "%s"); return String(value); },
   match: (value, pattern) => value.match(pattern),
-  call_api: (method, path) => { forwarded.push({ method, path }); return { ok: true }; },
+  observed_api_request: (method, path) => { forwarded.push({ method, path }); return { ok: true }; },
 });
 for (const id of ["", "../modules", "1/../../modules", "1?limit=99", "1#other", "one"]) {
   assert.equal(task({ id }).ok, false);
