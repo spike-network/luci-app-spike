@@ -57,7 +57,7 @@ function resultPanel(result) {
 
 return view.extend({
 	load: function () {
-		return spike.dnsCache().catch(() => ({ error: _('Request failed') }));
+		return dnsActions.readCache();
 	},
 
 	render: function (data) {
@@ -93,16 +93,22 @@ return view.extend({
 	},
 
 	handleRefresh: function () {
-		return spike.dnsCache().then((result) => {
-			if (!Array.isArray(result?.dnsCache)) throw new Error('Invalid DNS cache response');
-			this.cacheBox.replaceChildren(E('h3', _('DNS cache')), cacheTable(result?.dnsCache || []));
+		const box = this.cacheBox;
+		return dnsActions.readCache().then((result) => {
+			if (!result || box !== this.cacheBox || box.isConnected === false) return;
+			if (result.error) {
+				if (result.code === 'runtime_changed') box.replaceChildren(E('h3', _('DNS cache')));
+				return this.setResult(result);
+			}
+			box.replaceChildren(E('h3', _('DNS cache')), cacheTable(result.dnsCache));
 			this.resultBox.replaceChildren();
-		}).catch(() => this.setResult({ error: _('Request failed') }));
+		});
 	},
 
 	handleFlush: function () {
 		let flushed;
 		return dnsActions.confirmFlush({
+			root: this.cacheBox,
 			onFlushed: (result) => {
 				flushed = result;
 				this.setResult(result);
@@ -113,6 +119,7 @@ return view.extend({
 				this.setResult(flushed);
 			},
 			onError: (result, retry) => {
+				if (result.code === 'runtime_changed') this.cacheBox.replaceChildren(E('h3', _('DNS cache')));
 				this.setResult(result);
 				if (retry) this.resultBox.appendChild(E('button', { class: 'btn', click: retry }, _('Refresh cache')));
 			}

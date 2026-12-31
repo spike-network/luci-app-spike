@@ -372,6 +372,7 @@ return view.extend({
     const out = document.getElementById("diag-dns-out");
     let flush;
     return dnsActions.confirmFlush({
+      root: out,
       onFlushed: (result) => { flush = result; out.replaceChildren(pre({ flush, cache: null })); },
       onCache: (cache) => out.replaceChildren(pre({ flush, cache })),
       onError: (result, retry) => {

@@ -4,9 +4,26 @@
 "require tools.spike as spike";
 
 let flushing = false;
-let flushSequence = 0;
+let cacheSequence = 0;
+if (typeof window !== "undefined")
+  window.addEventListener("pagehide", () => { cacheSequence++; });
+
+// Manual refresh, initial load and post-flush retries share one ordering.
+async function readCache(sequence, namespace) {
+  const cache = await spike.dnsCache().catch(() => null);
+  if (sequence !== cacheSequence) return;
+  if (cache?.code === "runtime_changed" || (namespace && cache && cache.event_namespace !== namespace))
+    return { error: _("The runtime changed. Refresh the cache."), code: "runtime_changed" };
+  if (!Array.isArray(cache?.dnsCache) || cache.ok === false || cache.error)
+    return { error: _("Request failed") };
+  return cache;
+}
 
 return baseclass.extend({
+  readCache: async function () {
+    if (!flushing) return readCache(++cacheSequence);
+  },
+
   confirmFlush: function (handlers) {
     let submitted = false;
     return ui.showModal(_("Flush DNS cache"), [
@@ -29,48 +46,31 @@ return baseclass.extend({
               if (flushing)
                 return handlers.onError({ error: _("A DNS cache flush is already in progress.") });
               flushing = true;
-              const sequence = ++flushSequence;
-              let confirmed = false;
-              let reading = false;
-              const readCache = async () => {
-                if (reading || sequence !== flushSequence) return;
-                reading = true;
-                try {
-                  const cache = await spike.dnsCache();
-                  if (sequence !== flushSequence) return;
-                  if (!Array.isArray(cache?.dnsCache) || cache.error)
-                    throw new Error("Invalid DNS cache response");
-                  handlers.onCache(cache);
-                } catch {
-                  if (sequence === flushSequence)
-                    handlers.onError(
-                      {
-                        error: _(
-                          "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry.",
-                        ),
-                      },
-                      readCache,
-                    );
-                } finally {
-                  reading = false;
-                }
-              };
+              const sequence = ++cacheSequence;
+              const current = () => sequence === cacheSequence && handlers.root?.isConnected !== false;
               try {
-                const result = await spike.dnsFlush();
-                if (result?.ok !== true || result.error) throw new Error("Unconfirmed DNS flush");
-                confirmed = true;
+                const result = await spike.dnsFlush().catch(() => null);
+                if (!current()) return;
+                if (result?.ok !== true || result.error)
+                  return handlers.onError({
+                    code: result?.code,
+                    error: _("Unable to confirm DNS cache flush. Check the current runtime state before retrying."),
+                  });
                 handlers.onFlushed(result);
-                await readCache();
-              } catch {
-                handlers.onError({
-                  error: confirmed
-                    ? _(
-                        "DNS cache was cleared, but its current contents could not be read. Refresh cache to retry.",
-                      )
-                    : _(
-                        "Unable to confirm DNS cache flush. Check the current runtime state before retrying.",
-                      ),
-                });
+                let reading = false;
+                const retry = async () => {
+                  if (reading || !current()) return;
+                  reading = true;
+                  const cache = await readCache(sequence, result.event_namespace);
+                  reading = false;
+                  if (!current()) return;
+                  if (cache.code === "runtime_changed") return handlers.onError(cache);
+                  if (!cache.error) return handlers.onCache(cache);
+                  handlers.onError({
+                    error: _("DNS cache was cleared, but its current contents could not be read. Refresh cache to retry."),
+                  }, retry);
+                };
+                await retry();
               } finally {
                 flushing = false;
               }

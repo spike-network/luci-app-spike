@@ -29,7 +29,7 @@ const descendants = (node) =>
   !node || typeof node !== "object" ? [] : [node, ...(node.children || []).flatMap(descendants)];
 function fixture() {
   const state = { posts: 0, reads: 0, failFlush: false, failCache: false, cache: null };
-  let modal;
+  let modal, hidePage;
   const ui = {
     showModal: (_title, children) => {
       modal = E("div", {}, children);
@@ -45,6 +45,7 @@ function fixture() {
         : {
             ok: true,
             revision: 3,
+            event_namespace: "current",
             cache_entries_removed: 1,
             fake_ip_entries_removed: 0,
             real_ip_mappings_removed: 0,
@@ -54,18 +55,19 @@ function fixture() {
       state.reads++;
       if (state.failCache) throw new Error("mock-secret must not be displayed");
       return (
-        state.cache || { dnsCache: [{ domain: "mock-new.example.test", address: "192.0.2.1" }] }
+        state.cache || { event_namespace: "current", dnsCache: [{ domain: "mock-new.example.test", address: "192.0.2.1" }] }
       );
     },
   };
   const actions = new Function(
+    "window",
     "baseclass",
     "ui",
     "spike",
     "E",
     "_",
     readFileSync(new URL("tools/spike_dns.js", resources), "utf8"),
-  )({ extend: (value) => value }, ui, api, E, (value) => value);
+  )({ addEventListener: (_, cb) => { hidePage = cb; } }, { extend: (value) => value }, ui, api, E, (value) => value);
   const output = E("div", {}, "mock-old.example.test");
   function page(name) {
     const view = new Function(
@@ -85,6 +87,7 @@ function fixture() {
     state,
     page,
     output,
+    hidePage,
     modal: () => modal,
     click: (label) =>
       descendants(modal)
@@ -114,7 +117,7 @@ for (const name of ["dns", "diagnostics"]) {
     );
     await f.click("Flush");
     assert.equal(f.state.posts, 1, "one confirmation cannot be submitted twice");
-    cache.resolve({ dnsCache: [{ domain: "mock-new.example.test", address: "192.0.2.1" }] });
+    cache.resolve({ event_namespace: "current", dnsCache: [{ domain: "mock-new.example.test", address: "192.0.2.1" }] });
     await pending;
     assert.match(current(), /mock-new.example.test/);
     assert.equal(f.state.reads, 1);
@@ -170,7 +173,7 @@ test("a late cache retry cannot replace a later confirmed flush snapshot", async
     (node) => node.tag === "button" && node.children.includes("Refresh cache"),
   );
   const previous = retry.attrs.click();
-  f.state.cache = { dnsCache: [{ domain: "mock-latest.example.test", address: "192.0.2.2" }] };
+  f.state.cache = { event_namespace: "current", dnsCache: [{ domain: "mock-latest.example.test", address: "192.0.2.2" }] };
   page.handleFlush();
   await f.click("Flush");
   oldCache.resolve({ dnsCache: [{ domain: "mock-stale.example.test", address: "192.0.2.1" }] });
@@ -178,4 +181,49 @@ test("a late cache retry cannot replace a later confirmed flush snapshot", async
   assert.match(JSON.stringify(page.cacheBox), /mock-latest.example.test/);
   assert.doesNotMatch(JSON.stringify(page.cacheBox), /mock-stale.example.test/);
   assert.equal(f.state.posts, 2);
+});
+
+test("a manual DNS read cannot restore rows after a successful flush", async () => {
+  const f = fixture(), page = f.page("dns");
+  const old = Promise.withResolvers();
+  f.state.cache = old.promise;
+  const pending = page.handleRefresh();
+  page.handleFlush();
+  f.state.cache = { event_namespace: "current", dnsCache: [] };
+  await f.click("Flush");
+  old.resolve({ event_namespace: "current", dnsCache: [{ domain: "mock-stale" }] });
+  await pending;
+  assert.match(JSON.stringify(page.cacheBox), /DNS cache is empty/);
+  assert.doesNotMatch(JSON.stringify(page.cacheBox), /mock-stale/);
+  assert.equal(f.state.posts, 1);
+});
+
+test("a replacement runtime invalidates prior reads and cannot confirm a flush snapshot", async () => {
+  const f = fixture(), page = f.page("dns");
+  const old = Promise.withResolvers();
+  f.state.cache = old.promise;
+  const pending = page.handleRefresh();
+  f.state.cache = { ok: false, code: "runtime_changed" };
+  await page.handleRefresh();
+  old.resolve({ dnsCache: [{ domain: "mock-stale" }] });
+  await pending;
+  assert.doesNotMatch(JSON.stringify(page.cacheBox), /mock-/);
+  page.handleFlush();
+  f.state.cache = { event_namespace: "replacement", dnsCache: [{ domain: "mock-other" }] };
+  await f.click("Flush");
+  assert.doesNotMatch(JSON.stringify(page.cacheBox), /mock-other/);
+  assert.match(JSON.stringify(f.output), /runtime changed/);
+  await page.handleRefresh();
+  assert.match(JSON.stringify(page.cacheBox), /mock-other/);
+});
+
+test("leaving the page invalidates manual cache reads", async () => {
+  const f = fixture(), page = f.page("dns");
+  const old = Promise.withResolvers();
+  f.state.cache = old.promise;
+  const pending = page.handleRefresh();
+  f.hidePage();
+  old.resolve({ dnsCache: [] });
+  await pending;
+  assert.match(JSON.stringify(page.cacheBox), /mock-old/);
 });

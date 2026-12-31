@@ -35,11 +35,14 @@ const providers = { observeActivations: () => new Map(), refreshState: () => 'id
 const moduleUpdates = { create: () => ({
   check: async () => ({}), state: () => ({ locked: false }),
 }) };
+const dnsActions = new Function('baseclass', 'spike', '_',
+  readFileSync(new URL('../luci-app-spike/htdocs/luci-static/resources/tools/spike_dns.js', import.meta.url), 'utf8')
+)({ extend: x => x }, api, text => text);
 function load(name) {
   const source = readFileSync(new URL(`../luci-app-spike/htdocs/luci-static/resources/view/spike/${name}.js`, import.meta.url), 'utf8');
-  return new Function('view', 'poll', 'ui', 'spike', 'taskState', 'providerView', 'E', '_', 'L', 'setTimeout', 'clearTimeout', 'moduleUpdates', source)(
+  return new Function('view', 'poll', 'ui', 'spike', 'taskState', 'providerView', 'E', '_', 'L', 'setTimeout', 'clearTimeout', 'moduleUpdates', 'dnsActions', source)(
     { extend: (value) => value }, { add() {} }, { createHandlerFn: () => () => {} },
-    api, tasks, providers, E, (text) => text, { url: (path) => path, bind: (fn, self) => fn.bind(self) }, () => 1, () => {}, moduleUpdates,
+    api, tasks, providers, E, (text) => text, { url: (path) => path, bind: (fn, self) => fn.bind(self) }, () => 1, () => {}, moduleUpdates, dnsActions,
   );
 }
 for (const [name, refresh, box, empty, row] of [

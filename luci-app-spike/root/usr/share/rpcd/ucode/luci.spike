@@ -1433,13 +1433,13 @@ const methods = {
 
 	dns_flush: {
 		call: function () {
-			return call_api('POST', '/spike/dns/flush');
+			return observed_api_request('POST', '/spike/dns/flush');
 		}
 	},
 
 	dns_cache: {
 		call: function () {
-			return call_api('GET', '/spike/dns/cache');
+			return observed_api_request('GET', '/spike/dns/cache');
 		}
 	},
 
