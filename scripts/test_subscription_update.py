@@ -32,7 +32,7 @@ class SubscriptionUpdateTests(unittest.TestCase):
         shutil.move(self.fixture.state, self.cache)
         self.original = self.fixture.original
         self.dest = self.etc / "profiles/fixture.conf"
-        self.effective = self.etc / "effective.conf"
+        self.effective = self.etc / "profiles/.spike-effective"
         self.effective.write_bytes(self.dest.read_bytes())
         self.runtime = self.root / "runtime.conf"
         self.runtime.write_bytes(self.dest.read_bytes())

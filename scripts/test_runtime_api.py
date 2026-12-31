@@ -199,7 +199,7 @@ sys.exit(result.returncode)
     def start_reload_operation(self):
         etc = self.root / "etc"
         (etc / "profiles").mkdir(parents=True)
-        self.effective = etc / "effective.conf"
+        self.effective = etc / "profiles/.spike-effective"
         self.effective.write_text("[Rule]\nFINAL,DIRECT\n")
         self.desired = "[Rule]\nDOMAIN,example.test,REJECT\nFINAL,DIRECT\n"
         (etc / "profiles/example.conf").write_text(self.desired)

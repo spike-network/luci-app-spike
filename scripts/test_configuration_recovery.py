@@ -92,7 +92,7 @@ case "$1" in
     start|restart)
         [ "$MOCK_FAULT" != config-restart ]
         echo 1 > "$MOCK_ROOT/running"
-        cp "$SPIKE_ETC/effective.conf" "$MOCK_ROOT/runtime.conf" ;;
+        cp "$SPIKE_ETC/profiles/.spike-effective" "$MOCK_ROOT/runtime.conf" ;;
     stop) echo 0 > "$MOCK_ROOT/running" ;;
 esac
 case "$MOCK_MODE/$1" in
@@ -116,7 +116,7 @@ case "$2" in
         printf '%s\n' '{"ok":true,"restart_required":[]}' ;;
     /spike/reload)
         echo reload >> "$MOCK_ROOT/actions"
-        cp "$SPIKE_ETC/effective.conf" "$MOCK_ROOT/runtime.conf"
+        cp "$SPIKE_ETC/profiles/.spike-effective" "$MOCK_ROOT/runtime.conf"
         if [ "$MOCK_MODE" = reload ] && [ ! -e "$MOCK_ROOT/injected" ]; then
             snapshot_fault
             touch "$MOCK_ROOT/injected"
@@ -158,7 +158,7 @@ esac
             (self.root / name).unlink(missing_ok=True)
         (self.root / "etc/profiles").mkdir()
         (self.root / "etc/profiles/example.conf").write_text("mock-profile\n")
-        (self.root / "etc/effective.conf").write_text("effective-old\n")
+        (self.root / "etc/profiles/.spike-effective").write_text("effective-old\n")
         (self.root / "config").write_text("config-old\n")
         (self.root / "runtime.conf").write_text("effective-old\n")
         (self.root / "actions").write_text("")
@@ -208,7 +208,7 @@ esac
         paths = {
             "config-restore-rename": self.root / "config",
             "config-restore-copy": self.journal / "baseline/active.effective.conf",
-            "config-restore-mode": self.root / "etc/effective.conf",
+            "config-restore-mode": self.root / "etc/profiles/.spike-effective",
         }
         blocked = paths.get(fault)
         if blocked is None:
@@ -235,7 +235,7 @@ esac
 
     def assert_restored(self, running="1", saved="config-new\n"):
         self.assertEqual((self.root / "config").read_text(), saved)
-        self.assertEqual((self.root / "etc/effective.conf").read_text(), "effective-old\n")
+        self.assertEqual((self.root / "etc/profiles/.spike-effective").read_text(), "effective-old\n")
         self.assertEqual((self.root / "running").read_text().strip(), running)
         if running == "1":
             self.assertEqual((self.root / "runtime.conf").read_text(), "effective-old\n")
@@ -290,7 +290,7 @@ esac
         self.crash("effective-kill")
         for name in ("mutation-intent", "runtime-intent"):
             (self.journal / name).unlink()
-        (self.root / "etc/effective.conf").write_text("effective-old\n")
+        (self.root / "etc/profiles/.spike-effective").write_text("effective-old\n")
         self.assertFalse((self.journal / "mutation-intent").exists())
         result = self.recover()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -350,13 +350,13 @@ esac
     def test_first_start_recovery_removes_uncommitted_effective_file(self):
         self.prepare("start")
         (self.root / "state/active.snapshot").unlink()
-        (self.root / "etc/effective.conf").unlink()
+        (self.root / "etc/profiles/.spike-effective").unlink()
         result = self.worker(mode="start", fault="runtime-kill")
         self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
         self.assertEqual((self.journal / "baseline/active.uci").read_text(), "config-new\n")
         result = self.recover()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse((self.root / "etc/effective.conf").exists())
+        self.assertFalse((self.root / "etc/profiles/.spike-effective").exists())
         self.assertFalse((self.root / "state/active.snapshot").exists())
         self.assertEqual((self.root / "running").read_text().strip(), "0")
         self.assertFalse(self.journal.exists())

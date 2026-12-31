@@ -21,13 +21,13 @@ class CandidateConfigTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="spike-candidate-config-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        for name in ("desired", "delta", "override", "etc", "state/control"):
+        for name in ("desired", "delta", "override", "etc/profiles", "state/control"):
             (self.root / name).mkdir(parents=True)
         self.original = "config spike 'main'\n option capture 'tun'\n option enabled '1'\n"
         self.newer = "config spike 'main'\n option capture 'tproxy'\n option enabled '0'\n"
         (self.root / "desired/spike").write_text(self.original)
         (self.root / "newer").write_text(self.newer)
-        (self.root / "etc/effective.conf").write_text("[General]\n")
+        (self.root / "etc/profiles/.spike-effective").write_text("[General]\n")
         self.env = dict(os.environ, TEST_ROOT=str(self.root), TEST_UCI=UCI,
                         SPIKE_CONFIG=str(self.root / "desired/spike"),
                         SPIKE_ETC=str(self.root / "etc"), SPIKE_RUN=str(self.root / "run"),
@@ -54,7 +54,6 @@ class CandidateConfigTests(unittest.TestCase):
     def native_apply_tools(self, render_hook="", sync_hook="", start_hook=""):
         bindir = self.root / "bin"
         bindir.mkdir()
-        (self.root / "etc/profiles").mkdir()
         (self.root / "etc/profiles/example.conf").write_text("[Rule]\nFINAL,DIRECT\n")
         runtime = self.root / "runtime"
         runtime.mkdir()
@@ -222,7 +221,7 @@ procd_append_param() { printf '%s\\n' "$*" >> "$TEST_ROOT/trace"; }
 sync_subscription_cron() { [ "$loaded_capture" = tun ]; }
 log() { :; }
 start_service
-cmp "$SPIKE_CANDIDATE_PROFILE" "$SPIKE_ETC/effective.conf"
+cmp "$SPIKE_CANDIDATE_PROFILE" "$SPIKE_ETC/profiles/.spike-effective"
 ''',
         )
         outcome = self.run_worker("apply")

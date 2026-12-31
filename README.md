@@ -121,9 +121,11 @@ OpenWrt 目标一般是 musl。不要把 macOS 或 glibc 主机二进制塞进�
 渲染必须成功读取原始 Profile；源文件丢失、不是普通文件或读取失败时，操作明确失败，
 不会把只有默认 General 设置的残缺候选当作成功结果。
 
+启动、预检和回滚均从 `/etc/spike/profiles/` 解析相对引用。草稿和候选用临时私有文件，正式生效文件为 `.spike-effective`，不会出现在可选 Profile 中。旧快照在重新应用或重启时按新路径恢复。旧版本的 `/etc/spike/effective.conf` 不再用于启动。
+
 上传和订阅保留原文。启动和应用时，协调器先按 Core 的格式识别规则将 YAML 转成私有 INI 副本，再仅在 General 中覆盖监听、LAN 和 DNS 设置。其他分区的同名策略保持不变。
 
-**设置 → 常规 → 高级**可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/effective.conf`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
+**设置 → 常规 → 高级**可以添加有序的 `key=value` 列表。覆盖只写入 `/etc/spike/profiles/.spike-effective`，不会修改上传或订阅得到的原始 Profile；同名原始键会被替换，未知或非法值由 `spike check` 在事务提交前拒绝。listener 相关键由专用 UCI 字段管理，LAN 限制与 DNS 劫持在对应安全/capture 模式启用时优先于通用覆盖。
 
 ### Capture
 
@@ -198,14 +200,14 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 ### 配置生效模型
 
 LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 Profile、
-本地 include 或 module 文件被写入就自行重载；`/etc/spike/effective.conf` 只由
+本地 include 或 module 文件被写入就自行重载；`/etc/spike/profiles/.spike-effective` 只由
 `spike-apply` 事务生成、校验和提交。
 
 - **概览 → 应用配置**会合并当前 Profile 与已保存的 LuCI 选项，校验候选配置，
   然后按 Core 的 reload preview 选择热重载或完整重启。
 - Profile 编辑器的**保存并应用**、LuCI 的**保存并应用**以及已启用的定时订阅更新，
   都通过同一个事务入口；定时订阅属于用户预先授权的自动应用。
-- **重启服务**只让 procd 以最后一次成功应用的命令行和 `effective.conf` 重建进程，
+- **重启服务**只让 procd 以最后一次成功应用的命令行和 `.spike-effective` 重建进程，
   不会顺带应用待处理的 Profile 变更。
 - LAN 接口事件只协调网关防火墙，不生成配置或重载 Core。
 
@@ -216,7 +218,7 @@ LuCI 管理的 Core 实例固定使用 `--no-profile-watch`。Core 不会因为 
 `enabled` 暂存修改仍会撤销。旧版本遗留的恢复记录继续按其原合同恢复 UCI，
 新版本配置与 Profile 恢复记录使用版本 2，跨进程恢复同样保留已保存选项。
 
-Core 更新有完整已应用快照时，预检使用该快照的 UCI，并在原 `effective.conf`
+Core 更新有完整已应用快照时，预检使用该快照的 UCI，并在原 `.spike-effective`
 位置校验同一份 Profile，以保留相对依赖的解析位置，不重新渲染待应用的 Profile。
 若 live 文件已偏离快照，更新明确失败；需先恢复已应用配置再重试。
 运行中的服务缺少完整快照时拒绝更新，需先成功应用配置；首次安装且服务未运行时，
@@ -296,7 +298,7 @@ JSON 写入使用 OpenWrt `jshn`，正式包和直接上传都检查该依赖。
 Core 必须提供 `local_client_config: 1` 和 `runtime_precondition: 1` 能力；启动和
 Core 安装/回滚的候选校验会拒绝不支持的二进制。服务显式启用 Core 的私有客户端
 配置输出，并传入相同启动代号。HTTP helper 与 LuCI 原生 CLI 调用使用其中实际解析的
-认证和 socket，不再解析可能已改变的 `effective.conf`。请求携带 Core 进程 namespace；
+认证和 socket，不再解析可能已改变的 `.spike-effective`。请求携带 Core 进程 namespace；
 重启后旧 namespace 返回 `412`，不自动重放到新进程或默认 TCP 地址。
 热重载事务在激活候选前固定启动代号和进程 namespace，预览、reload 与补偿
 reload 均使用这一身份，并在请求前后重新核对。进程被替换或进入 stopping 时，
@@ -437,7 +439,7 @@ Core 仓库的 `cargo test -p spike-apply` 在临时目录启动 Rust worker，
 /usr/bin/spike
 /etc/config/spike
 /etc/spike/profiles/*.conf
-/etc/spike/effective.conf
+/etc/spike/profiles/.spike-effective
 /etc/init.d/spike
 /usr/libexec/spike-ctl
 /usr/libexec/spike-api

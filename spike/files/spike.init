@@ -85,7 +85,7 @@ safe_profile_name() {
 	[ -n "${1:-}" ] || return 1
 	name="$(basename -- "$1" | tr -d '\n\r\t')" || return 1
 	case "$name" in
-	""|.|..|*/*) return 1 ;;
+	""|.*|*/*) return 1 ;;
 	esac
 	printf '%s\n' "$name"
 }
@@ -94,7 +94,7 @@ profile_path() {
 	local name
 	name="$(safe_profile_name "$1")" || return 1
 	case "$name" in
-	""|.|..|*/*) return 1 ;;
+	""|.*|*/*) return 1 ;;
 	esac
 	printf '%s\n' "$PROFILE_DIR/$name"
 }
@@ -160,7 +160,7 @@ cleanup_applied_state() {
 
 restore_applied_effective() (
 	local source="$APPLIED_STATE_DIR/active.effective.conf"
-	local target="$SPIKE_ETC/effective.conf" module="$APPLIED_STATE_DIR/active.client-policy.sgmodule"
+	local target="$SPIKE_ETC/profiles/.spike-effective" module="$APPLIED_STATE_DIR/active.client-policy.sgmodule"
 	trap 'cleanup_applied_state' EXIT
 	[ -f "$source" ] || return 1
 	SPIKE_ETC="$SPIKE_ETC" "$SPIKE_APPLY" client-policy-activate "$source" "$module" || return 1
@@ -275,7 +275,7 @@ build_client_policy_module() (
 # Always strip colliding HTTP/SOCKS binds. Inject LAN restriction unless
 # proxy-auth is set. Inject the dedicated redirected DNS listener for capture.
 prepare_run_profile() {
-	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/effective.conf}"
+	local src="$1" auth="$2" capture="$3" dest="${4:-/etc/spike/profiles/.spike-effective}"
 	local strip_re inject_lan=1 inject_dns=0 dns_mode=profile overrides="$RUNTIME_DIR/general-overrides.$$"
 	local client_policy_count client_policy_digest directory normalized
 
@@ -446,7 +446,7 @@ prepare_startup_profile() (
 	trap - EXIT
 	flock -u 6 || result=1
 	[ "$result" = 0 ] || return "$result"
-	printf '%s\n' "$SPIKE_ETC/effective.conf"
+	printf '%s\n' "$SPIKE_ETC/profiles/.spike-effective"
 )
 
 run_check() {
@@ -562,7 +562,7 @@ start_service() {
 		[ -f "$SPIKE_CANDIDATE_PROFILE" ] && [ ! -L "$SPIKE_CANDIDATE_PROFILE" ] || return 1
 		SPIKE_ETC="$SPIKE_ETC" "$SPIKE_APPLY" client-policy-activate "$SPIKE_CANDIDATE_PROFILE" \
 			"${SPIKE_CANDIDATE_PROFILE%/*}/.client-policy.current.sgmodule" || return 1
-		run_file="$SPIKE_ETC/effective.conf"
+		run_file="$SPIKE_ETC/profiles/.spike-effective"
 	elif [ "$STARTUP_CONFIG_SOURCE" = "applied" ]; then
 		run_file="$(restore_applied_effective)" || {
 			log "failed to restore the applied runtime profile"
@@ -625,7 +625,7 @@ start_service() {
 	append_if_set "$log_format" --log-format "$log_format"
 	append_if_set "$log_level" --log-level "$log_level"
 	# LuCI owns configuration activation through the transactional spike-apply
-	# path. Never let the managed Core reload effective.conf independently.
+	# path. Never let the managed Core reload .spike-effective independently.
 	procd_append_param command --no-profile-watch
 
 	case "$capture" in
@@ -704,7 +704,7 @@ stop_service() {
 }
 
 service_stopped() {
-	local effective_profile="$SPIKE_ETC/effective.conf"
+	local effective_profile="$SPIKE_ETC/profiles/.spike-effective"
 	# procd can invoke this callback after the shortest-lived instance exits,
 	# while the main runtime is still draining within its 20-second term_timeout.
 	# Keep owner-lock retries beyond that deadline, but fail immediately for

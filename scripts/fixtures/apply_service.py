@@ -98,7 +98,7 @@ case "$2" in
                 cache-last_modified) rm "$cache/last_modified"; mkdir "$cache/last_modified" ;;
             esac
         fi
-        cp "$SPIKE_ETC/effective.conf" "$FIXTURE_ROOT/runtime.conf"
+        cp "$SPIKE_ETC/profiles/.spike-effective" "$FIXTURE_ROOT/runtime.conf"
         if [ "$MOCK_FAULT" = runtime-kill ]; then kill -KILL "$(worker_pid)"; fi
         printf '%s\n' '{"ok":true}' ;;
     *) exit 1 ;;
@@ -126,7 +126,7 @@ case "$1" in
     stop) echo 0 > "$FIXTURE_ROOT/running" ;;
     start|restart)
         echo 1 > "$FIXTURE_ROOT/running"
-        cp "$SPIKE_ETC/effective.conf" "$FIXTURE_ROOT/runtime.conf"
+        cp "$SPIKE_ETC/profiles/.spike-effective" "$FIXTURE_ROOT/runtime.conf"
         case "$MOCK_FAULT/$1" in
             status/*) block_status ;;
             restore-after-start/start) block_restore; exit 1 ;;

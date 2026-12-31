@@ -24,7 +24,7 @@ class _ProfileFixture(unittest.TestCase):
         self.dest = self.root / "etc/profiles/fixture.conf"
         self.dest.parent.mkdir(parents=True)
         self.dest.write_text("old-profile\n")
-        self.effective = self.root / "etc/effective.conf"
+        self.effective = self.root / "etc/profiles/.spike-effective"
         self.effective.write_bytes(self.dest.read_bytes())
         self.runtime = self.root / "runtime.conf"
         self.runtime.write_bytes(self.dest.read_bytes())

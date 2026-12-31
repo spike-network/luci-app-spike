@@ -469,7 +469,7 @@ return view.extend({
             "p",
             { class: "spike-control-note" },
             _(
-              "Apply configuration builds and validates effective.conf from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process.",
+              "Apply configuration builds and validates the runtime configuration from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process.",
             ),
           ),
         ]),

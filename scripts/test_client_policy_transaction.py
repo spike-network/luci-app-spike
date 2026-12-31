@@ -97,7 +97,7 @@ prepare_run_profile "$FIXTURE_ROOT/source.conf" mock-auth none "$1"
         candidate = self.render("old", [("192.0.2.8/32", "DIRECT"), ("192.0.2.0/24", "REJECT")])
         self.activate(candidate)
         self.archive_current()
-        return self.active_module.read_bytes(), (self.etc / "effective.conf").read_bytes()
+        return self.active_module.read_bytes(), (self.etc / "profiles/.spike-effective").read_bytes()
 
     def archive_current(self, *, expected_result="succeeded"):
         return self.run_apply(expected_result=expected_result)
@@ -185,7 +185,7 @@ esac
     def test_leased_versions_reclaim_beyond_capacity_and_restore_archived_body(self):
         self.enable_leases()
         old_module, old_profile = self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
+        cache = self.etc / "profiles/.spike-client-policies-v1"
         old_path = next(cache.glob("*.sgmodule"))
         for index in range(70):
             candidate = self.render(f"leased-{index}", [(f"192.0.2.{index + 1}/32", "REJECT")])
@@ -195,7 +195,7 @@ esac
         self.assertFalse(old_path.exists(), "retired baseline should have been collected")
         self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
         self.assertEqual(old_path.read_bytes(), old_module)
 
     def test_startup_render_failure_preserves_live_main_and_module(self):
@@ -209,12 +209,12 @@ awk() { return 1; }
 if command -v prepare_startup_profile >/dev/null; then
     prepare_startup_profile "$FIXTURE_ROOT/source.conf" mock-auth none
 else
-    prepare_run_profile "$FIXTURE_ROOT/source.conf" mock-auth none "$SPIKE_ETC/effective.conf"
+    prepare_run_profile "$FIXTURE_ROOT/source.conf" mock-auth none "$SPIKE_ETC/profiles/.spike-effective"
 fi
 '''
         result = subprocess.run(["sh", "-c", script], env=self.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertFalse((self.root / "runtime/startup-profile").exists())
 
@@ -228,11 +228,11 @@ prepare_startup_profile "$FIXTURE_ROOT/source.conf" mock-auth none
 '''
         result = subprocess.run(["sh", "-c", script], env=self.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), str(self.etc / "effective.conf"))
+        self.assertEqual(result.stdout.strip(), str(self.etc / "profiles/.spike-effective"))
         self.assertIn(b"SRC-IP,192.0.2.9/32,REJECT", self.active_module.read_bytes())
         digest = hashlib.sha256(self.active_module.read_bytes()).hexdigest()
-        self.assertIn(digest, (self.etc / "effective.conf").read_text())
-        self.assertEqual((self.etc / f".spike-client-policies-v1/{digest}.sgmodule").read_bytes(), self.active_module.read_bytes())
+        self.assertIn(digest, (self.etc / "profiles/.spike-effective").read_text())
+        self.assertEqual((self.etc / f"profiles/.spike-client-policies-v1/{digest}.sgmodule").read_bytes(), self.active_module.read_bytes())
         self.assertFalse((self.root / "runtime/startup-profile").exists())
 
     def test_missing_profile_during_render_preserves_live_configuration(self):
@@ -247,14 +247,14 @@ prepare_startup_profile "$FIXTURE_ROOT/source.conf" mock-auth none
         result = subprocess.run(["sh", "-c", script], env=self.env,
                                 capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
         self.assertEqual(self.active_module.read_bytes(), old_module)
         self.assertFalse((self.root / "runtime/startup-profile").exists())
 
     def test_reader_lease_defers_collection_until_reader_exits(self):
         self.enable_leases()
         self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
+        cache = self.etc / "profiles/.spike-client-policies-v1"
         old_path = next(cache.glob("*.sgmodule"))
         with (cache / "readers.lock").open("rb") as reader:
             fcntl.flock(reader, fcntl.LOCK_SH)
@@ -302,7 +302,7 @@ awk() {
             os.killpg(process.pid, signal.SIGKILL)
             process.communicate(timeout=10)
             self.assertEqual(process.returncode, -signal.SIGKILL)
-            self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+            self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
             self.assertEqual(self.active_module.read_bytes(), old_module)
             self.assertEqual(list(runtime.glob("general-overrides.*")), [], "startup leaked an override file outside its owned stage")
             self.assertEqual(len(list(runtime.glob("startup-profile"))), 1)
@@ -364,12 +364,12 @@ awk() {
         self.assertEqual(process.returncode, 1, output)
         self.assertEqual((self.root / "outside/unowned").read_text(), "preserve\n")
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_old_running_binary_disables_leased_generation_and_collection(self):
         self.enable_leases()
         self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
+        cache = self.etc / "profiles/.spike-client-policies-v1"
         candidates = [self.render(f"new-{i}", [(f"192.0.2.{i + 1}/32", "REJECT")]) for i in range(3)]
         old = self.root / "proc/123/exe"
         old.parent.mkdir(parents=True)
@@ -391,7 +391,7 @@ awk() {
         self.enable_leases()
         old_module, old_profile = self.baseline()
         candidate = self.render("candidate", [("192.0.2.1/32", "REJECT")])
-        cache = self.etc / ".spike-client-policies-v1"
+        cache = self.etc / "profiles/.spike-client-policies-v1"
         for name in ("readers.lock", ".publisher.lock"):
             with self.subTest(lock=name):
                 lock_path = cache / name
@@ -401,7 +401,7 @@ awk() {
                     self.activate(candidate, expected=1)
                     self.assertFalse(lock_path.exists(), "must not substitute a new lock inode")
                     self.assertEqual(self.active_module.read_bytes(), old_module)
-                    self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                    self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
                 lock_path.touch()
 
     def start_activation(self, candidate, module=None):
@@ -429,7 +429,7 @@ awk() {
         empty = self.render("empty", [])
         self.activate(legacy)
         self.activate(self.root / "old/candidate.conf")
-        store = self.etc / ".spike-client-policies-v1/.publisher.lock"
+        store = self.etc / "profiles/.spike-client-policies-v1/.publisher.lock"
         writer = self.etc / ".spike-publication/writer.lock"
         archive = self.root / "archived-pair"
         archive.mkdir()
@@ -460,14 +460,14 @@ awk() {
                     try:
                         with self.assertRaises(subprocess.TimeoutExpired):
                             later.communicate(timeout=0.25)
-                        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
                         self.assertEqual(self.active_module.read_bytes(), old_module)
                     finally:
                         fcntl.flock(held, fcntl.LOCK_UN)
                 for process in (first, later):
                     output = process.communicate(timeout=15)
                     self.assertEqual(process.returncode, 0, output)
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), second.read_bytes())
+                self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), second.read_bytes())
                 if module.exists():
                     self.assertEqual(self.active_module.read_bytes(), module.read_bytes())
                 else:
@@ -485,18 +485,18 @@ awk() {
                 if boundary == "module":
                     (staged / ".pending-module").write_bytes(module.read_bytes())
                 elif boundary == "main":
-                    self.coordinator("client-policy-publish", module, self.etc, "1")
+                    self.coordinator("client-policy-publish", module, self.etc / "profiles", "1")
                     self.active_module.write_bytes(module.read_bytes())
                     (staged / ".pending-main").write_bytes(candidate.read_bytes())
                 else:
                     self.active_module.unlink()
                     (staged / ".pending-main").write_bytes(empty.read_bytes())
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
                 self.restore_archive()
                 self.assertEqual(self.active_module.read_bytes(), old_module)
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+                self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
                 self.assertEqual(list(staged.glob(".pending-*")), [])
-                self.assertLessEqual(len(list((self.etc / ".spike-client-policies-v1").glob("*.sgmodule"))), 2)
+                self.assertLessEqual(len(list((self.etc / "profiles/.spike-client-policies-v1").glob("*.sgmodule"))), 2)
 
     def test_missing_common_lock_is_not_replaced_for_an_empty_candidate(self):
         self.enable_leases()
@@ -509,14 +509,14 @@ awk() {
             self.activate(candidate, expected=1)
             self.assertFalse(lock.exists(), "must not replace the common lock inode")
             self.assertEqual(self.active_module.read_bytes(), old_module)
-            self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+            self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_empty_candidate_does_not_create_a_client_policy_store(self):
         candidate = self.render("empty", [])
         self.activate(candidate)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), candidate.read_bytes())
-        self.assertFalse((self.etc / ".spike-client-policies").exists())
-        self.assertFalse((self.etc / ".spike-client-policies-v1").exists())
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), candidate.read_bytes())
+        self.assertFalse((self.etc / "profiles/.spike-client-policies").exists())
+        self.assertFalse((self.etc / "profiles/.spike-client-policies-v1").exists())
         self.assertFalse(self.active_module.exists())
         self.assertEqual(list((self.etc / ".spike-publication").glob(".pending-*")), [])
 
@@ -556,7 +556,7 @@ awk() {
         candidate.write_text(candidate.read_text() + 'Extra = .spike-client-policies-v1/extra.sgmodule\n')
         self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_legacy_store_reference_must_match_the_archived_module(self):
         old_module, old_profile = self.baseline()
@@ -568,7 +568,7 @@ awk() {
         candidate.write_text(candidate.read_text().replace(reference, ".spike-client-policies/" + "f" * 64 + ".sgmodule"))
         self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
 
     def test_operation_cleanup_removes_only_its_own_generated_store(self):
@@ -583,7 +583,7 @@ awk() {
         self.assertFalse((operation / "candidate.conf").exists())
         self.assertTrue((operation / "state.json").is_file())
         self.assertTrue(generated.is_dir())
-        self.assertTrue((self.etc / generated.name).is_dir())
+        self.assertTrue((self.etc / "profiles" / generated.name).is_dir())
 
     def wait_for_file(self, path, process):
         deadline = time.monotonic() + 5
@@ -595,23 +595,23 @@ awk() {
 
     def test_interrupted_publisher_staging_is_recovered(self):
         old_module, old_profile = self.baseline()
-        cache = self.etc / ".spike-client-policies"
+        cache = self.etc / "profiles/.spike-client-policies"
         (cache / ".publish.pending").write_bytes(b"mock-partial")
-        self.coordinator("client-policy-publish", self.active_module, self.etc)
+        self.coordinator("client-policy-publish", self.active_module, self.etc / "profiles")
         self.assertEqual(list(cache.glob(".publish.*")), [])
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_oversize_publication_does_not_change_completed_versions(self):
         old_module, old_profile = self.baseline()
         source = self.root / "oversize.sgmodule"
         source.write_bytes(b"x" * 1048577)
-        self.coordinator("client-policy-publish", source, self.etc, expected=1)
-        cache = self.etc / ".spike-client-policies"
+        self.coordinator("client-policy-publish", source, self.etc / "profiles", expected=1)
+        cache = self.etc / "profiles/.spike-client-policies"
         self.assertEqual(len(list(cache.glob("*.sgmodule"))), 1)
         self.assertEqual(list(cache.glob(".publish.*")), [])
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_content_source_order_and_last_rule_changes_require_reload(self):
         self.baseline()
@@ -626,7 +626,7 @@ awk() {
                 candidate = self.render(f"new-{index}", rows)
                 result = self.run_apply(candidate)
                 self.assertEqual(result["action_taken"], "reload")
-                self.assertEqual((self.etc / "effective.conf").read_bytes(), candidate.read_bytes())
+                self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), candidate.read_bytes())
                 module = candidate.parent / MODULE
                 if module.exists():
                     self.assertEqual(self.active_module.read_bytes(), module.read_bytes())
@@ -639,7 +639,7 @@ awk() {
         old_module, old_profile = self.baseline()
         self.render("invalid", [("192.0.2.8/32", "REJECT")], valid=False)
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_identical_rules_do_not_force_a_reload(self):
         self.baseline()
@@ -660,19 +660,19 @@ awk() {
         (candidate.parent / MODULE).write_text("[Rule]\nSRC-IP,192.0.2.8/32,DIRECT\n")
         self.activate(candidate, expected=1)
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_activation_failure_restores_module_and_main_file_from_one_snapshot(self):
         old_module, old_profile = self.baseline()
         candidate = self.render("next", [("192.0.2.8/32", "REJECT")])
-        effective = self.etc / "effective.conf"
+        effective = self.etc / "profiles/.spike-effective"
         effective.unlink()
         effective.mkdir()
         self.activate(candidate, expected=1)
         effective.rmdir()
         self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_last_rule_removal_can_restore_the_previous_module(self):
         old_module, old_profile = self.baseline()
@@ -681,11 +681,11 @@ awk() {
         self.assertFalse(self.active_module.exists())
         self.restore_archive()
         self.assertEqual(self.active_module.read_bytes(), old_module)
-        self.assertEqual((self.etc / "effective.conf").read_bytes(), old_profile)
+        self.assertEqual((self.etc / "profiles/.spike-effective").read_bytes(), old_profile)
 
     def test_failed_restore_cleans_its_configuration_staging(self):
         self.baseline()
-        effective = self.etc / "effective.conf"
+        effective = self.etc / "profiles/.spike-effective"
         effective.unlink()
         effective.mkdir()
         self.restore_archive(expected=1)
@@ -702,7 +702,7 @@ awk() {
         legacy = self.root / "core-state/modules/Spike-LAN-Client-Policies.sgmodule"
         legacy.parent.mkdir(parents=True)
         legacy.write_bytes(self.active_module.read_bytes())
-        profile = self.etc / "effective.conf"
+        profile = self.etc / "profiles/.spike-effective"
         profile.write_text("\n".join(
             "Spike-LAN-Client-Policies = Spike-LAN-Client-Policies.sgmodule"
             if line.startswith("Spike-LAN-Client-Policies-") else line
@@ -715,7 +715,7 @@ awk() {
         process = subprocess.Popen([
             os.environ["SPIKE_TEST_BIN"], "--cache-dir", str(self.root / "core-cache"),
             "--state-dir", str(self.root / "core-state"), "--runtime-dir", str(self.root / "core-run"),
-            "run", "--file", str(self.etc / "effective.conf"), "--listen", "127.0.0.1",
+            "run", "--file", str(self.etc / "profiles/.spike-effective"), "--listen", "127.0.0.1",
             "--mixed-port", "0", "--api-socket", str(endpoint), "--no-profile-watch",
         ], env={key: value for key, value in os.environ.items() if not key.startswith("SPIKE_")},
             stdout=log, stderr=log)
@@ -816,7 +816,7 @@ awk() {
         self.enable_leases()
         self.env["SPIKE_BINARY"] = os.environ["SPIKE_TEST_BIN"]
         self.baseline()
-        cache = self.etc / ".spike-client-policies-v1"
+        cache = self.etc / "profiles/.spike-client-policies-v1"
         old_path = next(cache.glob("*.sgmodule"))
         arrived, release = threading.Event(), threading.Event()
         listener = socket.socket()
@@ -849,9 +849,9 @@ awk() {
             self.assertFalse(thread.is_alive())
 
         self.addCleanup(stop_server)
-        preview = self.etc / "preview.conf"
+        preview = self.etc / "profiles/preview.conf"
         preview.write_text(f"[Host]\n#!include http://127.0.0.1:{listener.getsockname()[1]}/hosts.conf\n"
-                           + (self.etc / "effective.conf").read_text())
+                           + (self.etc / "profiles/.spike-effective").read_text())
         reader = subprocess.Popen([
             os.environ["SPIKE_TEST_BIN"], "--cache-dir", str(self.root / "reader-cache"),
             "--state-dir", str(self.root / "reader-state"), "--runtime-dir", str(self.root / "reader-run"),

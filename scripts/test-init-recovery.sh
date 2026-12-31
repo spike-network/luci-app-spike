@@ -6,7 +6,7 @@ ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-mkdir -p "$TMP/bin" "$TMP/cache" "$TMP/runtime" "$TMP/state" "$TMP/etc" "$TMP/log"
+mkdir -p "$TMP/bin" "$TMP/cache" "$TMP/runtime" "$TMP/state" "$TMP/etc/profiles" "$TMP/log"
 cat >"$TMP/bin/spike" <<'EOF'
 #!/bin/sh
 count="$(cat "$FAKE_COUNT_FILE" 2>/dev/null || echo 0)"
@@ -52,7 +52,7 @@ export PATH="$TMP/bin:$PATH:$ROOT/scripts/fixtures"
 export FAKE_COUNT_FILE="$TMP/count"
 export FAKE_LOGGER_FILE="$TMP/logger.log"
 SPIKE_APPLY="${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN to a local Rust spike-apply binary}"
-touch "$SPIKE_ETC/effective.conf" "$STOPPING_FILE" "$FAKE_LOGGER_FILE"
+touch "$SPIKE_ETC/profiles/.spike-effective" "$STOPPING_FILE" "$FAKE_LOGGER_FILE"
 
 FAKE_SUCCESS_ATTEMPT=8
 export FAKE_SUCCESS_ATTEMPT
@@ -92,8 +92,8 @@ load_startup_config
 case "$(cat "$TMP/config-package")" in /proc/self/fd/3|/dev/fd/3) ;; *) exit 1 ;; esac
 [ -f "$APPLIED_STATE_DIR/spike" ]
 printf '%s\n' '# newer applied effective' > "$STATE_DIR/control/active.effective.conf"
-[ "$(restore_applied_effective)" = "$SPIKE_ETC/effective.conf" ]
-grep -F '# applied effective' "$SPIKE_ETC/effective.conf" >/dev/null
+[ "$(restore_applied_effective)" = "$SPIKE_ETC/profiles/.spike-effective" ]
+grep -F '# applied effective' "$SPIKE_ETC/profiles/.spike-effective" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
 
 SPIKE_STARTUP_CONFIG=desired load_startup_config
@@ -115,7 +115,7 @@ printf '%s\n' '# archive generation two' > "$TMP/snapshot/active.effective.conf"
 tar -cf "$STATE_DIR/control/.next" -C "$TMP/snapshot" active.uci active.effective.conf active.fingerprint active.source.fingerprint
 mv "$STATE_DIR/control/.next" "$STATE_DIR/control/active.snapshot"
 restore_applied_effective >/dev/null
-grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
+grep -Fx '# archive generation one' "$SPIKE_ETC/profiles/.spike-effective" >/dev/null
 grep -Fx '# module generation one' "$SPIKE_ETC/.client-policy.current.sgmodule" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
 load_startup_config
@@ -128,9 +128,9 @@ if restore_applied_effective >/dev/null; then
 fi
 rmdir "$lock"
 mv "$TMP/writer.lock" "$lock"
-grep -Fx '# archive generation one' "$SPIKE_ETC/effective.conf" >/dev/null
+grep -Fx '# archive generation one' "$SPIKE_ETC/profiles/.spike-effective" >/dev/null
 [ ! -e "$APPLIED_STATE_DIR" ]
-for stage in "$SPIKE_ETC"/.effective.conf.*; do [ ! -e "$stage" ]; done
+for stage in "$SPIKE_ETC"/profiles/.spike-check-*; do [ ! -e "$stage" ]; done
 printf '%s\n' broken > "$STATE_DIR/control/active.snapshot"
 if load_startup_config 2>/dev/null; then
 	echo 'startup fell back to desired/legacy after snapshot corruption' >&2

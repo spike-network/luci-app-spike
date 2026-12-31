@@ -85,7 +85,7 @@ assert "font-size: clamp(" not in css
 assert '"btn-restart"' in status
 assert 'navLink("troubleshooting/operations", _("Activity")' in status
 assert '_("Apply configuration")' in status
-assert "Apply configuration builds and validates effective.conf" in status
+assert "Apply configuration builds and validates the runtime configuration" in status
 assert '_("Restart service")' in status
 assert "table-layout: fixed" in css
 assert "min-width: 760px" not in css

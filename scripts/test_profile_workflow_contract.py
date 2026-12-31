@@ -8,7 +8,7 @@ view = (ROOT / "luci-app-spike/htdocs/luci-static/resources/view/spike/profile.j
 
 assert "check_content:" in rpc
 check_content = rpc.split("\tcheck_content:", 1)[1].split("\n\tlist_profiles:", 1)[0]
-assert "mktemp /tmp/spike-profile-check.XXXXXX" in check_content
+assert "mktemp /etc/spike/profiles/.spike-check-XXXXXX" in check_content
 assert "unlink(path)" in check_content
 assert "submit_apply" not in check_content
 assert "callCheckContent" in tools and "checkContent:" in tools
