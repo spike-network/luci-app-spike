@@ -40,13 +40,32 @@ migrate() {
 		SPIKE_LEGACY_CACHE_DIR="$TMP/legacy/cache" SPIKE_CACHE_DIR="$TMP/etc/cache" \
 		sh "$ROOT/spike/files/spike-state-migrate"
 }
-mkdir -p "$TMP/legacy/control/core" "$TMP/legacy/control/configuration-recovery" "$TMP/legacy/cache/remote-generations"
-echo journal > "$TMP/legacy/control/core/journal"
+activate() {
+	SPIKE_RUN="$TMP/run" SPIKE_STATE_ROOT="$TMP/legacy" SPIKE_STATE="$TMP/etc/control" \
+		"${SPIKE_APPLY_TEST_BIN:?set SPIKE_APPLY_TEST_BIN}" activate-coordinator "$TMP/active" >/dev/null
+}
+# Both postinst and upload activate before calling the migration helper.
+mkdir -p "$TMP/legacy/control/core/recovery" "$TMP/legacy/cache/remote-generations"
+echo legacy > "$TMP/legacy/cache/remote-cache.json"
+echo older > "$TMP/legacy/control/core/spike.rollback"
+if activate; then fail 'activation ignored a pending recovery'; else [ "$?" = 4 ] || fail 'unexpected refusal'; fi
+[ ! -e "$TMP/etc/control/core/spike.rollback" ] || fail 'pending recovery changed rollback state'
+rmdir "$TMP/legacy/control/core/recovery"
+activate
+migrate
+[ "$(cat "$TMP/etc/control/core/spike.rollback")" = older ] || fail 'missing legacy rollback binary'
+[ ! -e "$TMP/legacy/control/core/spike.rollback" ] || fail 'legacy binary remained after migration'
+echo another > "$TMP/legacy/control/core/spike.rollback"
+activate
+migrate
+[ "$(cat "$TMP/etc/control/core/spike.rollback")" = older ] || fail 'existing rollback binary was replaced'
+[ "$(cat "$TMP/legacy/control/core/spike.rollback")" = another ] || fail 'conflicting legacy state was removed'
+mkdir -p "$TMP/legacy/control/configuration-recovery"
+echo journal > "$TMP/legacy/control/configuration-recovery/journal"
 echo legacy > "$TMP/legacy/control/active.snapshot"
 echo partial > "$TMP/legacy/control/active.uci"
-echo legacy > "$TMP/legacy/cache/remote-cache.json"
-mkdir -p "$TMP/etc/control/.core.next"
-echo stale > "$TMP/etc/control/.core.next/stale"
+mkdir -p "$TMP/etc/control/.configuration-recovery.next"
+echo stale > "$TMP/etc/control/.configuration-recovery.next/stale"
 echo current > "$TMP/etc/control/active.snapshot"
 # A dangling symlink in the destination must not be replaced or followed.
 mkdir -p "$TMP/legacy/control/profile-recovery"
@@ -55,11 +74,8 @@ ln -s "$TMP/missing-target" "$TMP/etc/control/profile-recovery"
 migrate
 [ "$(cat "$TMP/etc/control/active.snapshot")" = current ] || fail 'migration replaced newer applied state'
 [ -f "$TMP/legacy/control/active.snapshot" ] || fail 'migration dropped legacy state it did not move'
-[ -d "$TMP/etc/control/core" ] && [ ! -e "$TMP/legacy/control/core" ] || fail 'migration did not move Core state'
-[ -f "$TMP/etc/control/core/journal" ] || fail 'migration lost Core journal contents'
-[ ! -e "$TMP/etc/control/core/core" ] || fail 'interrupted .next directory caused nested core/core'
-[ ! -e "$TMP/etc/control/core/stale" ] || fail 'stale .next contents survived migration'
-[ -d "$TMP/etc/control/configuration-recovery" ] || fail 'migration did not move the recovery journal'
+[ -f "$TMP/etc/control/configuration-recovery/journal" ] || fail 'migration lost journal contents'
+[ ! -e "$TMP/etc/control/configuration-recovery/stale" ] || fail 'stale .next contents survived migration'
 [ -L "$TMP/etc/control/profile-recovery" ] && [ ! -e "$TMP/missing-target" ] \
 	&& [ -f "$TMP/legacy/control/profile-recovery/marker" ] \
 	|| fail 'migration overwrote or followed a dangling symlink'

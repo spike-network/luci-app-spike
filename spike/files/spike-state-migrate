@@ -14,7 +14,9 @@ chmod 0700 "$control" "$cache"
 # baseline would survive the next boot and admit a startup without its
 # rendered Profile.
 if [ -d "$legacy" ] && [ ! -L "$legacy" ]; then
-	for entry in active.snapshot configuration-recovery profile-recovery core; do
+	# activate-coordinator imports core/spike.rollback under its lease.
+	# Never move that directory (including any recovery journal) here.
+	for entry in active.snapshot configuration-recovery profile-recovery; do
 		if [ -e "$legacy/$entry" ] && [ ! -L "$legacy/$entry" ] \
 			&& [ ! -e "$control/$entry" ] && [ ! -L "$control/$entry" ]; then
 			rm -rf "${control:?}/.$entry.next"

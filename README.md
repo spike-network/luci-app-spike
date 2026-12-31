@@ -409,6 +409,10 @@ Profile 校验使用合成桩。
 
 **Core** 页面接受精确的 SemVer 版本，并根据路由器架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl` release。升级先从 GitHub 获取 `RELEASE-MANIFEST.json`，校验归档 SHA-256、目录结构、可执行架构和版本，再进入停止、替换、readiness 与自动回滚阶段。成功后保留一个旧 binary，**Roll back Core** 会以同样的预检和 readiness 流程换回。
 
+安装包和开发上传都会先激活协调器。持有生命周期锁且确认没有未完成的恢复时，
+协调器将旧版的回退文件迁移到 `/etc/spike/control/core/spike.rollback`。
+已有回退文件会保留，后续迁移脚本不会覆盖它或移动 Core 恢复日志。
+
 替换前会在 `/etc/spike/control/core/recovery` 保存一个受限权限的恢复日志，
 包括原 binary 和原运行状态。自动回滚失败时保留该日志，不随操作历史清理；
 存在待恢复日志时拒绝新的安装，Core 页面提供 **Recover Core** 入口重试。
