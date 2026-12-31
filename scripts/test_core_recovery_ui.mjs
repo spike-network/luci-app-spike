@@ -170,7 +170,7 @@ console.log("Core recovery RPC status, page controls and confirmation passed; rp
 async function updateView(options = {}) {
   const calls = [], notifications = [], inputs = {};
   const values = { ...defaults, ...options.values };
-  const info = { ...core, auto_check: values.update_auto_check === "1", release_channel: values.core_release_channel };
+  const info = { ...core, auto_check: values.update_auto_check === "1", release_channel: values.core_release_channel, ...options.core };
   const data = options.updates === null ? null : {
     ok: true,
     core: { channel: info.release_channel, ...options.updates?.core },
@@ -185,7 +185,7 @@ async function updateView(options = {}) {
     coreStatus: async () => info, updateStatus: async () => data,
     applyStatus: async () => options.operation || { phase: "idle", result: "idle" },
   };
-  for (const method of ["checkUpdates", "corePrepare", "luciPrepare", "coreInstall", "luciInstall", "luciRollback"])
+  for (const method of ["checkUpdates", "corePrepare", "luciPrepare", "coreInstall", "luciInstall", "coreRollback", "luciRollback"])
     spike[method] = stub(method);
   let modal = null;
   const ui = {
@@ -196,7 +196,7 @@ async function updateView(options = {}) {
   };
   const page = new Function("view", "form", "uci", "poll", "ui", "spike", "document", "location", "E", "_", "window", source)(
     { extend: value => value }, mockForm(values),
-    { ...uciStub, changes: async () => options.pending || {} }, { add() {} }, ui, spike,
+    { ...uciStub, changes: options.changes || (async () => options.pending || {}) }, { add() {} }, ui, spike,
     { createTextNode: value => ({ text: value }), getElementById: id => inputs[id] },
     { reload() {} }, E, text => text, { sessionStorage: options.storage },
   );
@@ -260,6 +260,26 @@ const release = {
   await dirty.modalButton("Install").click();
   assert.equal(dirty.calls.length, 0, "pending UCI changes block installation");
 }
+for (const [product, name] of [["core", "Core"], ["luci", "LuCI"]]) {
+  const pending = { spike: [["set", "main", "update_auto_check", "1"]] };
+  for (const recovery_pending of [false, true]) {
+    const state = { recovery_pending, rollback_available: true };
+    const options = product === "core" ? { core: state } : { updates: { luci: state } };
+    const label = (recovery_pending ? "Recover " : "Roll back ") + name;
+    for (const dirty of ["pending", "edited", "unreadable"]) {
+      const view = await updateView({ ...options,
+        pending: dirty === "pending" ? pending : {},
+        changes: dirty === "unreadable" ? async () => { throw new Error("uci unavailable"); } : undefined,
+      });
+      if (dirty === "edited") view.values.core_download_source = "direct";
+      await view.button(label).click();
+      await view.modalButton(label).click();
+      assert.deepEqual(view.calls, recovery_pending ? [[product + "Rollback"]] : [],
+        label + " with " + dirty + " settings");
+      assert.equal(view.notifications.length, recovery_pending ? 0 : 1);
+    }
+  }
+}
 {
   const old = await updateView({ updates: null });
   assert.equal(old.button("Check for updates").disabled, "");
@@ -278,6 +298,12 @@ const release = {
     storage: { getItem: () => checked, setItem: (_key, value) => { checked = value; } } };
   assert.deepEqual((await updateView({ ...auto, operation: { result: "running" } })).calls, []);
   assert.deepEqual((await updateView({ ...auto, updates: { core: { checked_at: Date.now() / 1000 } } })).calls, []);
+  assert.deepEqual((await updateView({ ...auto, pending: { spike: [["set"]] } })).calls, []);
+  assert.equal(checked, undefined, "pending changes must not consume the daily check");
+  assert.deepEqual((await updateView({ ...auto, changes: async () => { throw new Error("uci unavailable"); } })).calls, []);
+  assert.equal(checked, undefined, "failed UCI reads must not consume the daily check");
+  assert.deepEqual((await updateView({ ...auto, updates: { luci: { channel: "stable" } } })).calls, []);
+  assert.equal(checked, undefined, "unsaved settings must not consume the daily check");
   assert.deepEqual((await updateView(auto)).calls, [["checkUpdates"]]);
   assert.deepEqual((await updateView(auto)).calls, [], "missing timestamp after reload does not loop");
 }

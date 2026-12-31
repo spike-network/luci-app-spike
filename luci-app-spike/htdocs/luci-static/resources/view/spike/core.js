@@ -6,6 +6,8 @@
 'require ui';
 'require tools.spike as spike';
 
+const CHECK_INTERVAL_SECONDS = 86400;
+
 function text(value) {
 	return document.createTextNode(value == null || value === '' ? '—' : String(value));
 }
@@ -239,48 +241,50 @@ return view.extend({
 	},
 
 	checkIfDue: function () {
-		const day = 86400;
 		const now = Date.now() / 1000;
 		if (![this.updates.core, this.updates.luci].some(info =>
-			info.channel !== 'manual' && now - Number(info.checked_at || 0) >= day))
+			info.channel !== 'manual' && now - Number(info.checked_at || 0) >= CHECK_INTERVAL_SECONDS))
 			return;
-		// Also throttle failed/rejected checks without a coordinator timestamp.
-		try {
-			const key = 'spike-update-check';
-			if (now - Number(window.sessionStorage.getItem(key) || 0) < day)
-				return;
-			window.sessionStorage.setItem(key, String(now));
-		} catch {
-			return;
-		}
-		return this.submit(() => spike.checkUpdates(), false, true);
+		return this.submit(() => spike.checkUpdates(), { automatic: true });
 	},
 
-	submit: async function (request, restoring, automatic) {
+	submit: async function (request, { rollback, automatic } = {}) {
 		if (this.busy || this.submitting)
 			return;
-		if (!restoring && (this.recovery || !this.updates)) {
+		const recovering = rollback === 'core' ? this.core.recovery_pending : rollback && this.updates?.[rollback]?.recovery_pending;
+		if (!recovering && (this.recovery || (!this.updates && rollback !== 'core'))) {
 			notice(_('Recovery is required. Review the operation before continuing.', 'spike'));
 			return;
 		}
 		this.submitting = true;
 		try {
-			const pending = await uci.changes();
-			const changed = this.coreChannel.formvalue('main') !== this.core.release_channel ||
-				this.luciChannel.formvalue('main') !== (this.updates?.luci.channel || uci.get('spike', 'main', 'luci_release_channel') || 'stable') ||
-				this.downloadSource.formvalue('main') !== this.core.download_source ||
-				(this.githubToken.formvalue('main') || '') !== (uci.get('spike', 'main', 'core_github_token') || '') ||
-				(this.autoCheck.formvalue('main') === '1') !== !!this.core.auto_check;
-			if (changed || pending.spike?.length) {
+			if (!recovering && await this.hasChanges()) {
 				if (!automatic) notice(_('Save and apply any changes before checking for or installing updates.'));
 				return;
 			}
+			if (automatic) {
+				// Throttle attempted checks even when a rejection leaves no coordinator timestamp.
+				const now = Date.now() / 1000;
+				const key = 'spike-update-check';
+				if (now - Number(window.sessionStorage.getItem(key) || 0) < CHECK_INTERVAL_SECONDS)
+					return;
+				window.sessionStorage.setItem(key, String(now));
+			}
 			await this.runOperation(request());
 		} catch {
-			notice(_('Operation submission failed'), 'danger');
+			if (!automatic) notice(_('Operation submission failed'), 'danger');
 		} finally {
 			this.submitting = false;
 		}
+	},
+
+	hasChanges: async function () {
+		const pending = await uci.changes();
+		return pending.spike?.length || this.coreChannel.formvalue('main') !== this.core.release_channel ||
+			this.luciChannel.formvalue('main') !== (this.updates?.luci.channel || uci.get('spike', 'main', 'luci_release_channel') || 'stable') ||
+			this.downloadSource.formvalue('main') !== this.core.download_source ||
+			(this.githubToken.formvalue('main') || '') !== (uci.get('spike', 'main', 'core_github_token') || '') ||
+			(this.autoCheck.formvalue('main') === '1') !== !!this.core.auto_check;
 	},
 
 	runOperation: function (promise) {
@@ -324,7 +328,7 @@ return view.extend({
 			return this.confirm(recovery ? _('Recover LuCI') : _('Roll back LuCI', 'spike'),
 				recovery ? _('Recover the interrupted LuCI update?') : _('Restore the previous LuCI interface?'),
 				_('This replaces the LuCI interface only. Reload the page after rpcd restarts.'),
-				recovery ? _('Recover LuCI') : _('Roll back LuCI', 'spike'), () => this.submit(() => spike.luciRollback(), true));
+				recovery ? _('Recover LuCI') : _('Roll back LuCI', 'spike'), () => this.submit(() => spike.luciRollback(), { rollback: product }));
 		}
 		const recovering = this.core.recovery_pending;
 		return this.confirm(recovering ? _('Recover Spike Core') : _('Roll back Spike Core'),
@@ -332,7 +336,7 @@ return view.extend({
 				: _('Replace the installed Core with the single rollback version %s?').format(this.core.rollback || '—'),
 			recovering ? _('Recovery restores the previous binary and running state, or finalizes an already committed transition.')
 				: _('Spike will restart if the rollback passes validation.'),
-			recovering ? _('Recover Core') : _('Roll back Core'), () => this.submit(() => spike.coreRollback(), true));
+			recovering ? _('Recover Core') : _('Roll back Core'), () => this.submit(() => spike.coreRollback(), { rollback: product }));
 	},
 
 	confirm: function (title, question, detail, label, confirm) {
