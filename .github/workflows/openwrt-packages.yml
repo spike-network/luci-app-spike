@@ -35,11 +35,13 @@ jobs:
     env:
       OPENWRT_VERSION: ${{ inputs.openwrt_version }}
       SPIKE_REPOSITORY: spike-network/spike
-      GH_TOKEN: ${{ secrets.SPIKE_RELEASE_TOKEN || github.token }}
+      RUST_TARGET: ${{ matrix.rust_target }}
 
     steps:
       - name: Check out packaging repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Validate requested release
         shell: bash
@@ -55,21 +57,73 @@ jobs:
             exit 1
           fi
 
+      - name: Read pinned Spike source revision
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="$(sed -n 's/^SPIKE_CORE_REVISION:=//p' spike/Makefile)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Check out pinned Spike source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SPIKE_REPOSITORY }}
+          ref: ${{ steps.pin.outputs.revision }}
+          token: ${{ secrets.SPIKE_RELEASE_TOKEN || github.token }}
+          persist-credentials: false
+          path: spike-source
+
       - name: Install build prerequisites
         shell: bash
         run: |
           set -euo pipefail
-          prerequisites_missing=false
-          for package in gawk libncurses-dev zstd; do
-            if ! dpkg-query --show --showformat='${db:Status-Abbrev}' "$package" \
-              2>/dev/null | grep -q '^ii '; then
-              prerequisites_missing=true
+          packages=(gawk libncurses-dev zstd binutils musl-tools qemu-user python3)
+          for package in "${packages[@]}"; do
+            if [[ "$(dpkg-query --show --showformat='${db:Status-Abbrev}' "$package" 2>/dev/null)" != 'ii '* ]]; then
+              sudo flock /var/lock/spike-openwrt-packages-apt.lock \
+                sh -c 'apt-get update && apt-get install --yes --no-install-recommends "$@"' sh "${packages[@]}"
+              break
             fi
           done
-          if [[ "$prerequisites_missing" == "true" ]]; then
-            sudo flock /var/lock/spike-openwrt-packages-apt.lock \
-              sh -c 'apt-get update && apt-get install --yes gawk libncurses-dev zstd'
-          fi
+
+      - name: Set up Node for the embedded dashboard
+        uses: actions/setup-node@e51e5fe84fc33b4c73ebe40526b2694712b5b858 # v4
+        with:
+          node-version: 26
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.14.1
+
+      - name: Cross-build both executables from the same source
+        id: core
+        shell: bash
+        env:
+          REVISION: ${{ steps.pin.outputs.revision }}
+          SPIKE_SRC: ${{ github.workspace }}/spike-source
+          SPIKE_OUT_DIR: ${{ github.workspace }}/core-build/bin
+          CARGO_TARGET_DIR: ${{ github.workspace }}/core-build/target
+        run: |
+          set -euo pipefail
+          test "$(git -C "$SPIKE_SRC" rev-parse HEAD)" = "$REVISION"
+          test -z "$(git -C "$SPIKE_SRC" status --porcelain)"
+          . "$SPIKE_SRC/scripts/ci-ensure-rustup.sh"
+          rustup toolchain install 1.100.1 --profile minimal --target "$RUST_TARGET"
+          export RUSTUP_TOOLCHAIN=1.100.1
+          cargo install --locked cargo-zigbuild --version 0.23.0 --root "$GITHUB_WORKSPACE/core-build/tools"
+          export PATH="$GITHUB_WORKSPACE/core-build/tools/bin:$PATH"
+          SPIKE_TARGET="$RUST_TARGET" ./scripts/cross-build.sh
+          cd "$SPIKE_OUT_DIR"
+          sha256sum spike spike-apply > SHA256SUMS
+          {
+            echo "spike-path=$SPIKE_OUT_DIR/spike"
+            echo "apply-path=$SPIKE_OUT_DIR/spike-apply"
+            echo "spike-sha256=$(awk '$2 == "spike" {print $1}' SHA256SUMS)"
+            echo "apply-sha256=$(awk '$2 == "spike-apply" {print $1}' SHA256SUMS)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Locate prepared OpenWrt SDK
         id: local-sdk
@@ -196,55 +250,6 @@ jobs:
           exec 9>&-
           echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
 
-      - name: Download and verify Spike core
-        id: core
-        shell: bash
-        env:
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^SPIKE_VERSION:=//p' spike/Makefile)"
-          if [[ -z "$version" || "$version" == *$'\n'* ]]; then
-            echo "spike/Makefile must define exactly one SPIKE_VERSION" >&2
-            exit 1
-          fi
-          tag="v$version"
-          release_dir="spike-$tag-$RUST_TARGET"
-          archive="$release_dir.tar.gz"
-          mkdir -p core-release/unpacked
-          if ! gh release download "$tag" --repo "$SPIKE_REPOSITORY" \
-            --pattern "$archive" --pattern SHA256SUMS --dir core-release; then
-            echo "Unable to read $SPIKE_REPOSITORY release $tag." >&2
-            echo "Configure a read-only SPIKE_RELEASE_TOKEN secret when the core repository is private." >&2
-            exit 1
-          fi
-          checksum="$(
-            awk -v name="$archive" '$2 == name || $2 == "*" name { print }' core-release/SHA256SUMS
-          )"
-          if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
-            echo "Expected exactly one checksum for $archive in the core release manifest" >&2
-            exit 1
-          fi
-          (cd core-release && printf '%s\n' "$checksum" | sha256sum --check --strict -)
-          tar --extract --gzip --file "core-release/$archive" \
-            --directory core-release/unpacked \
-            "$release_dir/spike" "$release_dir/spike-apply"
-          if [[ -L "core-release/unpacked/$release_dir" ]]; then
-            echo "$archive contains a symlink release directory" >&2
-            exit 1
-          fi
-          core_binary="core-release/unpacked/$release_dir/spike"
-          apply_binary="core-release/unpacked/$release_dir/spike-apply"
-          for binary in "$core_binary" "$apply_binary"; do
-            if ! test -f "$binary" || test -L "$binary"; then
-              echo "$archive does not contain regular file $binary" >&2
-              exit 1
-            fi
-            chmod 0755 "$binary"
-          done
-          echo "spike-path=$GITHUB_WORKSPACE/$core_binary" >> "$GITHUB_OUTPUT"
-          echo "apply-path=$GITHUB_WORKSPACE/$apply_binary" >> "$GITHUB_OUTPUT"
-
       - name: Cache LuCI feed
         if: matrix.build_luci
         id: luci-cache
@@ -279,6 +284,7 @@ jobs:
           rm -rf package/spike/files/bin
           install -D -m 0755 "$CORE_SPIKE_PATH" package/spike/files/bin/spike
           install -D -m 0755 "$CORE_APPLY_PATH" package/spike/files/bin/spike-apply
+          (cd package/spike/files/bin && sha256sum --check --strict "$GITHUB_WORKSPACE/core-build/bin/SHA256SUMS")
           {
             echo '# CONFIG_ALL is not set'
             echo '# CONFIG_ALL_KMODS is not set'
@@ -361,6 +367,8 @@ jobs:
         shell: bash
         env:
           BUILD_LUCI: ${{ matrix.build_luci }}
+          CORE_SHA256: ${{ steps.core.outputs.spike-sha256 }}
+          APPLY_SHA256: ${{ steps.core.outputs.apply-sha256 }}
         run: |
           set -euo pipefail
           targets=(package/spike/compile)
@@ -369,7 +377,9 @@ jobs:
           fi
           # Keep the validated package selection instead of letting the SDK
           # top-level wrapper run Kconfig again before its inner build.
-          make -j"$(nproc)" OPENWRT_BUILD=1 "${targets[@]}" V=sc
+          [[ "$CORE_SHA256" =~ ^[0-9a-f]{64}$ && "$APPLY_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          make -j"$(nproc)" OPENWRT_BUILD=1 "${targets[@]}" V=sc \
+            SPIKE_CORE_SHA256="$CORE_SHA256" SPIKE_APPLY_SHA256="$APPLY_SHA256"
 
       - name: Validate package metadata
         working-directory: ${{ steps.sdk.outputs.path }}
@@ -482,7 +492,8 @@ jobs:
         run: |
           rm -rf -- \
             openwrt-sdk \
-            core-release \
+            spike-source \
+            core-build \
             artifacts \
             sdk-index.html \
             openwrt-sha256sums

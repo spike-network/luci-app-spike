@@ -38,12 +38,35 @@ try {
   const stage = join(temp, 'uploaded');
   const sshLog = join(temp, 'ssh.log');
   const transferLog = join(temp, 'transfer.json');
+  const recipeText = readFileSync(join(project, 'spike/Makefile'), 'utf8');
+  const revision = recipeText.match(/^SPIKE_CORE_REVISION:=([a-f0-9]{40})$/m)?.[1];
+  assert.ok(revision);
+  assert.doesNotMatch(recipeText, /beta\.1|^SPIKE_SHA256_\S+:=$/m);
+  const workflow = readFileSync(join(root, '.github/workflows/openwrt-packages.yml'), 'utf8');
+  assert.match(workflow, /ref: \$\{\{ steps.pin.outputs.revision \}\}/);
+  assert.match(workflow, /rev-parse HEAD/);
+  assert.match(workflow, /\.\/scripts\/cross-build\.sh/);
+  assert.match(workflow, /sha256sum spike spike-apply/);
+  assert.match(workflow, /SPIKE_CORE_SHA256="\$CORE_SHA256" SPIKE_APPLY_SHA256="\$APPLY_SHA256"/);
+  assert.doesNotMatch(workflow, /gh release download/);
   const mockCore = join(temp, 'mock-core');
-  write(mockCore, '#!/bin/sh\nexit 0\n', 0o755);
+  write(mockCore, `#!/bin/sh
+if [ "$1" = --version ]; then
+  echo 'spike 0.1.0 (${revision.slice(0, 8)})'
+elif [ "$1" = api-info ]; then
+  echo '{"ok":true,"minimum_supported_api_version":1,"api_version":1,"features":{"local_client_config":1,"runtime_precondition":1,"client_policy_read_lease":1}}'
+else
+  [ "$7" = check ] && [ "$8" = -f ] && [ -f "$9" ] && [ "\${10}" = --compat ] || exit 1
+  echo '{"parsed":true,"validation_warnings":[]}'
+fi
+`, 0o755);
   const mockApply = join(temp, 'spike-apply');
   write(mockApply, `#!/bin/sh
 set -e
-if [ "$1" = activate-coordinator ]; then
+if [ "$1" = profile-text ]; then
+  grep -q MATCH,DIRECT "$2" || exit 2
+  printf '[Rule]\\nFINAL,DIRECT\\n' > "$3"
+elif [ "$1" = activate-coordinator ]; then
   if [ -n "$MOCK_ATTEMPTS" ]; then
     attempt=$(cat "$MOCK_ATTEMPTS")
     attempt=$((attempt + 1))
@@ -243,7 +266,10 @@ fixture-prepare:
   assert(!blocked.stdout.split('\n').includes('done'));
 
   const download = join(temp, 'download');
-  const release = 'spike-v0.1.0-beta.1-aarch64-unknown-linux-musl';
+  const release = 'spike-v1.2.3-aarch64-unknown-linux-musl';
+  write(join(bin, 'readelf'), '#!/bin/sh\nprintf "Machine: %s\\n%s\\n" "$MOCK_MACHINE" "$MOCK_LINK"\n', 0o755);
+  for (const arch of ['aarch64', 'x86_64'])
+    write(join(bin, 'qemu-' + arch), '#!/bin/sh\nexec "$@"\n', 0o755);
   const archive = join(download, release + '.tar.gz');
   const prepared = join(temp, 'prepared');
   mkdirSync(download);
@@ -252,7 +278,7 @@ fixture-prepare:
     '-f', 'Makefile', 'fixture-prepare', `TOPDIR=${sdk}`, `INCLUDE_DIR=${sdk}/include`,
     `PKG_BUILD_DIR=${prepared}`, `DL_DIR=${download}`, 'ARCH=aarch64',
     `MKHASH=${join(bin, 'mock-hash')}`, ...args,
-  ], { cwd: join(project, 'spike'), encoding: 'utf8' });
+  ], { cwd: join(project, 'spike'), encoding: 'utf8', env: { ...env, MOCK_MACHINE: 'AArch64' } });
   write(join(bin, 'mock-hash'), `#!${process.execPath}
 const fs = require('node:fs');
 console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(process.argv[3])).digest('hex'));
@@ -261,11 +287,50 @@ console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(p
     execFileSync('tar', ['-czf', archive, '-C', temp, ...members]);
     return 'SPIKE_SHA256=' + createHash('sha256').update(readFileSync(archive)).digest('hex');
   };
-  assert.notEqual(makePrepare(prepareArchive([release + '/spike'])).status, 0);
-  const build = makePrepare(prepareArchive());
+  assert.notEqual(makePrepare().status, 0, 'no implicit download without an explicit version and hash');
+  assert.notEqual(makePrepare('SPIKE_VERSION=1.2.3', prepareArchive([release + '/spike'])).status, 0);
+  const archiveHash = prepareArchive();
+  assert.notEqual(makePrepare(archiveHash).status, 0, 'the archive name must be explicit');
+  assert.notEqual(makePrepare('SPIKE_VERSION=1.2.3', 'SPIKE_SHA256=' + '0'.repeat(64)).status, 0);
+  const build = makePrepare('SPIKE_VERSION=1.2.3', archiveHash);
   assert.equal(build.status, 0, build.stderr);
   assert.deepEqual(readFileSync(join(prepared, 'spike-apply')), readFileSync(mockApply));
   assert.notEqual(makePrepare(`SPIKE_LOCAL_BIN=${mockCore}`, 'SPIKE_LOCAL_APPLY_BIN=/missing-spike-apply').status, 0);
+
+  const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+  const local = [`SPIKE_LOCAL_BIN=${mockCore}`, `SPIKE_LOCAL_APPLY_BIN=${mockApply}`];
+  const hashes = [`SPIKE_CORE_SHA256=${digest(mockCore)}`, `SPIKE_APPLY_SHA256=${digest(mockApply)}`];
+  const paired = makePrepare(...local, ...hashes);
+  assert.equal(paired.status, 0, paired.stderr);
+  assert.equal(makePrepare(...local).status, 0, 'trusted local development builds can use their own revision');
+  for (const [extra, message] of [
+    [[hashes[0]], /missing or invalid spike-apply digest/],
+    [[hashes[0], 'SPIKE_APPLY_SHA256=' + '0'.repeat(64)], /checksum mismatch/],
+    [['SPIKE_CORE_SHA256=' + '0'.repeat(64), hashes[1]], /checksum mismatch/],
+    [[...hashes, 'SPIKE_CORE_REVISION=' + 'a'.repeat(40)], /version differs/],
+    [['MOCK_LINK=INTERP'], /must be static/],
+    [['MOCK_LINK=(NEEDED)'], /must be static/],
+    [['ARCH=x86_64'], /wrong machine type/],
+    [['MOCK_MACHINE=Advanced Micro Devices X86-64'], /wrong machine type/],
+  ]) {
+    const rejected = makePrepare(...local, ...extra);
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, message);
+  }
+  const x86 = makePrepare(...local, ...hashes, 'ARCH=x86_64', 'MOCK_MACHINE=Advanced Micro Devices X86-64');
+  assert.equal(x86.status, 0, x86.stderr);
+  const obsolete = join(temp, 'old-apply');
+  write(obsolete, '#!/bin/sh\nexit 0\n', 0o755);
+  const oldApply = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
+  assert.notEqual(oldApply.status, 0);
+  assert.match(oldApply.stderr, /profile-text/);
+  const oldCore = join(temp, 'old-core');
+  write(oldCore, readFileSync(mockCore, 'utf8').replace(',"validation_warnings":[]', ''), 0o755);
+  const oldCheck = makePrepare(`SPIKE_LOCAL_BIN=${oldCore}`, local[1]);
+  assert.notEqual(oldCheck.status, 0);
+  assert.match(oldCheck.stderr, /structured profile validation/);
+  write(oldCore, readFileSync(mockCore, 'utf8').replace('"runtime_precondition":1', '"runtime_precondition":0'), 0o755);
+  assert.match(makePrepare(`SPIKE_LOCAL_BIN=${oldCore}`, local[1]).stderr, /lacks runtime_precondition/);
 
   // Stock OpenWrt has no rsync; the same files then arrive through tar.
   const tarStage = join(temp, 'tar-stage');

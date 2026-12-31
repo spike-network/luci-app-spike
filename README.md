@@ -42,7 +42,9 @@ apk add --allow-untrusted ./spike-*.apk ./luci-app-spike-*.apk
 /etc/init.d/uhttpd restart
 ```
 
-workflow 从 `spike/Makefile` 的 `SPIKE_VERSION` 推导 core release tag，下载相同版本的官方 musl archive，并用 release 的 `SHA256SUMS` 校验。若 `spike-network/spike` 对 workflow 不可见，在仓库 Actions secrets 中配置只读的 `SPIKE_RELEASE_TOKEN`；公开 release 或当前 token 已有读取权限时无需额外 secret。
+workflow 从 `spike/Makefile` 读取完整的 `SPIKE_CORE_REVISION` 提交号。两个架构都检出该提交，核对 Git HEAD 和工作区，再在 Linux 构建机上用同一次 `cargo zigbuild --locked` 生成 `spike` 与 `spike-apply`。若 `spike-network/spike` 对 workflow 不可见，在仓库 Actions secrets 中配置有源码读取权限的只读 `SPIKE_RELEASE_TOKEN`。更新版本时，先确保该提交在 Core 仓库可检出，再更新提交号和包版本。
+
+每个架构各自计算两个产物的 SHA-256。复制到 SDK 后和打包暂存时都会核对摘要，并校验引擎版本中的提交号。打包前还会检查目标架构和静态链接，运行 `api-info` 核对本地控制面能力，用临时 YAML 测试协调器的 `profile-text` 和引擎的 `check --compat`。跨架构检查通过 QEMU 用户态执行。
 
 workflow 只接受手工触发，避免每次 push 重复下载 SDK。SDK archive 也会依据 OpenWrt 官方 `sha256sums` 校验；两个 artifact 仅包含 `.apk` 安装包，并各自附带对应的 `SHA256SUMS`。
 
@@ -91,12 +93,11 @@ SPIKE_HOST=root@openwrt.lan SPIKE_PROXY=proxy.example.test:8080 ./scripts/upload
 
 OpenWrt 包的 `Build/Compile` 为空：feed 只打包预置二进制，不在 buildroot 里编 Rust。
 
-编译 `spike` 包时必须能找到两个配对的可执行文件，按优先级：
+SDK 主机需要 Python 3、GNU `readelf`，以及跨架构时对应的 `qemu-aarch64` 或 `qemu-x86_64`。打包检查会执行两个目标程序，请只使用可信输入。构建时按以下顺序查找文件。
 
-1. `SPIKE_LOCAL_BIN=/abs/path/to/spike make package/spike/compile`，默认取同目录的 `spike-apply`，可用 `SPIKE_LOCAL_APPLY_BIN` 指定
-2. `spike/files/bin/` 下的 `spike` 与 `spike-apply`（不入库，本机放置）
-3. GitHub Release：`spike-v0.1.0-beta.1-<arch>-unknown-linux-musl.tar.gz`
-   （下载后按 `spike/Makefile` 中的 `SPIKE_SHA256_<target>` 校验 SHA-256，摘要取自该 Release 的 `RELEASE-MANIFEST.json`；未填写摘要时拒绝使用归档，临时构建可传 `SPIKE_SHA256=<digest>`）
+1. 用 `make package/spike/compile SPIKE_LOCAL_BIN=/abs/path/to/spike` 指定引擎，默认取同目录的 `spike-apply`，可用 `SPIKE_LOCAL_APPLY_BIN` 指定。
+2. 使用 `spike/files/bin/` 下预先交叉编译的 `spike` 与 `spike-apply`。开发构建允许使用自己的源码提交。要复现 CI 的提交与摘要检查，需同时传入两个文件对应的 `SPIKE_CORE_SHA256` 和 `SPIKE_APPLY_SHA256`。
+3. 仅在显式传入 `SPIKE_VERSION` 和该架构归档的 `SPIKE_SHA256` 时，才会下载对应 GitHub Release 的 musl 归档。先核对发布清单及归档是否包含配套的两个文件。缺少本地文件且未指定已核实的归档时，构建会提示先在开发机上运行 `scripts/cross-build.sh`。
 
 从本机 Spike 仓库打包 musl 静态文件：
 

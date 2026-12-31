@@ -1,10 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=spike
-PKG_VERSION:=0.1.0_beta1
-PKG_RELEASE:=2
+PKG_VERSION:=0.1.0_git20261231
+PKG_RELEASE:=1
 
-SPIKE_VERSION:=0.1.0-beta.1
+# Both musl jobs build the engine and coordinator together at this revision.
+SPIKE_CORE_REVISION:=8ce27e0a738c675ba30d40e5eb1966ad533766a0
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Spike OpenWrt packaging <spike@local>
@@ -17,23 +18,19 @@ else
   SPIKE_RUST_TARGET:=
 endif
 
-# Prefer a locally supplied binary so the package can be built without a
-# GitHub Release. Set SPIKE_LOCAL_BIN or place spike/files/bin/spike.
+# Cross-built host inputs. CI provides an independent digest for each binary.
 SPIKE_LOCAL_FILE:=$(if $(SPIKE_LOCAL_BIN),$(SPIKE_LOCAL_BIN),$(wildcard $(CURDIR)/files/bin/spike))
 SPIKE_LOCAL_APPLY_FILE:=$(if $(SPIKE_LOCAL_APPLY_BIN),$(SPIKE_LOCAL_APPLY_BIN),$(dir $(SPIKE_LOCAL_FILE))spike-apply)
 
-# Release archives are verified like any other download. When bumping
-# SPIKE_VERSION, copy the digests from the release's RELEASE-MANIFEST.json;
-# SPIKE_SHA256=<digest> overrides them for a one-off build. An archive
-# without a digest is refused.
-SPIKE_SHA256_x86_64-unknown-linux-musl:=
-SPIKE_SHA256_aarch64-unknown-linux-musl:=
-SPIKE_SHA256?=$(SPIKE_SHA256_$(SPIKE_RUST_TARGET))
-
+# Explicit archive builds must pin both the release and its target-specific hash.
 ifeq ($(SPIKE_LOCAL_FILE),)
-  PKG_SOURCE:=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
-  PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(SPIKE_VERSION)
-  PKG_HASH:=$(SPIKE_SHA256)
+  ifneq ($(strip $(SPIKE_VERSION)),)
+    ifneq ($(strip $(SPIKE_SHA256)),)
+      PKG_SOURCE:=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET).tar.gz
+      PKG_SOURCE_URL:=https://github.com/spike-network/spike/releases/download/v$(SPIKE_VERSION)
+      PKG_HASH:=$(SPIKE_SHA256)
+    endif
+  endif
 endif
 
 PKG_BUILD_PARALLEL:=1
@@ -52,8 +49,8 @@ endef
 
 define Package/spike/description
   Spike runs an existing compatible profile as a Linux proxy engine. This package
-  installs the OpenWrt service, directories, and (when available) a static
-  musl binary for aarch64 or x86_64.
+  installs the OpenWrt service, directories and matching static musl engine
+  and coordinator binaries for aarch64 or x86_64.
 endef
 
 define Package/spike/conffiles
@@ -64,28 +61,31 @@ endef
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	if [ -n "$(SPIKE_LOCAL_FILE)" ]; then \
-		if [ ! -x "$(SPIKE_LOCAL_FILE)" ] || [ ! -x "$(SPIKE_LOCAL_APPLY_FILE)" ]; then \
+		if [ ! -f "$(SPIKE_LOCAL_FILE)" ] || [ ! -x "$(SPIKE_LOCAL_FILE)" ] || [ -L "$(SPIKE_LOCAL_FILE)" ] || \
+		   [ ! -f "$(SPIKE_LOCAL_APPLY_FILE)" ] || [ ! -x "$(SPIKE_LOCAL_APPLY_FILE)" ] || [ -L "$(SPIKE_LOCAL_APPLY_FILE)" ]; then \
 			echo "error: local packaging requires both spike and spike-apply" >&2; \
 			exit 1; \
 		fi; \
-		$(CP) "$(SPIKE_LOCAL_FILE)" $(PKG_BUILD_DIR)/spike; \
+		$(CP) "$(SPIKE_LOCAL_FILE)" $(PKG_BUILD_DIR)/spike || exit 1; \
 		$(CP) "$(SPIKE_LOCAL_APPLY_FILE)" $(PKG_BUILD_DIR)/spike-apply; \
-	elif [ -f "$(DL_DIR)/$(PKG_SOURCE)" ]; then \
+	elif [ -n "$(PKG_SOURCE)" ] && [ -f "$(DL_DIR)/$(PKG_SOURCE)" ]; then \
 		if ! printf '%s' "$(PKG_HASH)" | grep -Eqx '[0-9a-f]{64}' || \
 			[ "$$($(MKHASH) sha256 "$(DL_DIR)/$(PKG_SOURCE)")" != "$(PKG_HASH)" ]; then \
-			echo "error: $(PKG_SOURCE) has no matching SHA-256 digest; set SPIKE_SHA256_$(SPIKE_RUST_TARGET) in spike/Makefile." >&2; \
+			echo "error: $(PKG_SOURCE) has no matching SHA-256 digest; check SPIKE_SHA256 for $(SPIKE_RUST_TARGET)." >&2; \
 			exit 1; \
 		fi; \
 		archive=spike-v$(SPIKE_VERSION)-$(SPIKE_RUST_TARGET); \
 		$(TAR) -C $(PKG_BUILD_DIR) --strip-components=1 -xzf "$(DL_DIR)/$(PKG_SOURCE)" \
 			"$$archive/spike" "$$archive/spike-apply" || exit 1; \
 	else \
-		echo "error: no spike binary. Set SPIKE_LOCAL_BIN, place files/bin/spike, or provide a GitHub release archive." >&2; \
+		echo "error: run scripts/cross-build.sh for $(SPIKE_RUST_TARGET) first, or supply an explicit SPIKE_VERSION and SPIKE_SHA256." >&2; \
 		exit 1; \
 	fi
 	test -f $(PKG_BUILD_DIR)/spike -a ! -L $(PKG_BUILD_DIR)/spike
 	test -f $(PKG_BUILD_DIR)/spike-apply -a ! -L $(PKG_BUILD_DIR)/spike-apply
 	chmod 0755 $(PKG_BUILD_DIR)/spike $(PKG_BUILD_DIR)/spike-apply
+	python3 "$(CURDIR)/verify-pair.py" "$(PKG_BUILD_DIR)" "$(SPIKE_RUST_TARGET)" \
+		--revision "$(SPIKE_CORE_REVISION)" --core-sha256 "$(SPIKE_CORE_SHA256)" --apply-sha256 "$(SPIKE_APPLY_SHA256)"
 endef
 
 # Never compile Spike on the router or inside this package. Ship a
