@@ -189,6 +189,15 @@ function problemEvents(events) {
     );
 }
 
+function readinessFor(gateway, result) {
+  if (!gateway?.running || !gateway.event_namespace || gateway.event_namespace !== result?.event_namespace)
+    return null;
+  const expected = result.status === "ready" || result.status === "degraded";
+  if ((!expected && result.status !== "not_ready") || result.ok !== expected || !Array.isArray(result.checks))
+    return null;
+  return result;
+}
+
 function attentionPanel(running, enabled, readiness, operation, configDiff) {
   const items = [];
   if (operation.result === "running") {
@@ -200,19 +209,22 @@ function attentionPanel(running, enabled, readiness, operation, configDiff) {
       ]),
     );
   }
-  if (enabled && !running) {
+  if (enabled && running === false) {
     items.push(
       E("li", { class: "is-error" }, [
         E("strong", _("Service needs attention")),
-        E("span", _("Spike is enabled at boot but is not running.")),
+        E("span", _("The saved setting enables the service, but the process is stopped.")),
       ]),
     );
   }
-  if (running && readiness && readiness.ok !== true) {
+  if (running && readiness?.status !== "ready") {
+    const checks = (readiness?.checks || []).filter(check => check && check.status !== "ready");
     items.push(
-      E("li", { class: "is-error" }, [
+      E("li", { class: readiness?.status === "not_ready" ? "is-error" : "is-warning" }, [
         E("strong", _("Readiness needs attention")),
-        E("span", _("Spike is running but not ready.")),
+        E("span", readiness ? spike.stateLabel(readiness.status) : _("Readiness is unavailable.")),
+        ...checks.map(check => E("span", "%s · %s · %s".format(
+          check.name, spike.stateLabel(check.status), check.reason || "—"))),
         navLink("troubleshooting/diagnostics", _("View diagnostics")),
       ]),
     );
@@ -335,7 +347,7 @@ return view.extend({
     return Promise.all([
       spike.settingsSummary(),
       spike.version().catch(() => ({})),
-      spike.status(),
+      spike.gatewayStatus().catch(() => null),
       spike.runtimeStatus().catch(() => null),
       spike.metrics().catch(() => null),
       spike.outbound().catch(() => null),
@@ -349,21 +361,26 @@ return view.extend({
 
   render: function (data) {
     const version = data[1] || {};
-    const running = data[2] === true || version.running === true;
-    const status = data[3] && !data[3].error ? data[3] : null;
-    const metrics = data[4] && !data[4].error ? data[4] : null;
-    const outbound = data[5] && !data[5].error ? data[5] : null;
-    const policies = data[6]?.policies || [];
+    this.liveRead = (this.liveRead || 0) + 1;
+    const gateway = data[2]?.ok === true ? data[2] : null;
+    const running = gateway?.running;
+    this.displayedRuntime = running ? gateway.event_namespace || "" : running;
+    const observed = (item) => running && gateway.event_namespace &&
+      item?.event_namespace === gateway.event_namespace && item.ok !== false && !item.error ? item : null;
+    const status = observed(data[3]);
+    const metrics = observed(data[4]);
+    const outbound = observed(data[5]);
+    const policies = observed(data[6])?.policies || [];
     const operation = data[7] || { phase: "idle", result: "idle" };
     const configDiff = data[8];
-    const readiness = data[9];
     const problems = problemEvents(data[10]?.events);
     const transitioning = operation.result === "running";
     this.transitioning = transitioning;
     this.profileRecoveryPending = operation.profile_recovery_pending === true;
     this.configurationRecoveryPending = operation.configuration_recovery_pending === true;
-    const lifecycleBlocked = transitioning || this.profileRecoveryPending || this.configurationRecoveryPending;
-    const enabled = data[0]?.enabled === true;
+    const lifecycleBlocked = running == null || transitioning || this.profileRecoveryPending || this.configurationRecoveryPending;
+    this.savedEnabled = data[0]?.enabled === true;
+    this.configDiff = configDiff;
     const profile = data[0]?.profile || "example.conf";
     const capture = data[0]?.capture || "none";
 
@@ -375,8 +392,8 @@ return view.extend({
         _("Check service health, change the active policy, and reach common tasks without searching through settings."),
         [
           spike.signal(
-            running ? _("Online") : _("Offline"),
-            _("Service"),
+            running == null ? _("Unavailable") : running ? _("Running") : _("Stopped"),
+            _("Process"),
             running ? "is-good" : "is-warn",
           ),
           spike.signal(capture === "none" ? _("None", "spike") : capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
@@ -395,8 +412,11 @@ return view.extend({
       ),
     );
 
-    const attention = attentionPanel(running, enabled, readiness, operation, configDiff);
-    if (attention) body.appendChild(attention);
+    this.alertsNode = E("div");
+    this.healthNode = E("p", { role: "status" });
+    this.enabledNode = E("span");
+    this.updateHealth(gateway, data[9], operation);
+    body.appendChild(this.alertsNode);
 
     body.appendChild(
       E("section", { class: "cbi-section spike-primary-controls" }, [
@@ -404,14 +424,9 @@ return view.extend({
           E("div", { class: "spike-section-heading" }, [
             E("div", [
               E("h3", _("Service control")),
-              E(
-                "p",
-                running
-                  ? _("Spike is accepting traffic.")
-                  : _("Start Spike after confirming the active Profile and capture mode."),
-              ),
+              this.healthNode,
             ]),
-            badge(running, _("Running"), _("Stopped"), "spike-live-state"),
+            badge(running, _("Running"), running == null ? _("Unavailable") : _("Stopped"), "spike-live-state"),
           ]),
           E("div", { class: "spike-action-row" }, [
             running
@@ -469,7 +484,7 @@ return view.extend({
             "p",
             { class: "spike-control-note" },
             _(
-              "Apply configuration builds and validates the runtime configuration from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process.",
+              "Start and Stop also save the service setting for future boots. Apply configuration builds and validates the runtime configuration from the active Profile and saved LuCI options, then hot reloads Spike or restarts it when required. Restart service always recreates the process.",
             ),
           ),
         ]),
@@ -481,7 +496,7 @@ return view.extend({
       E("section", { class: "spike-summary-grid", "aria-label": _("Live summary") }, [
         summaryCard(
           _("Service"),
-          running ? _("Running") : _("Stopped"),
+          running == null ? _("Unavailable") : running ? _("Running") : _("Stopped"),
           version.version || _("Not installed"),
           "settings/core",
           { tone: running ? "is-good" : "is-warning", valueId: "spike-summary-service" },
@@ -590,7 +605,7 @@ return view.extend({
           E("section", [
             E("h3", _("Configuration")),
             kvTable([
-              [_("Enabled at boot"), enabled ? _("Yes") : _("No", 'spike')],
+              [_("Saved service setting"), this.enabledNode],
               [_("Revision", 'spike'), status?.revision != null ? String(status.revision) : "—"],
               [_("Groups / leaves / rules"), status
                 ? "%d / %d / %d".format(status.groups || 0, status.leaves || 0, status.rules || 0)
@@ -638,6 +653,20 @@ return view.extend({
     return body;
   },
 
+  updateHealth: function (gateway, result, operation) {
+    const readiness = readinessFor(gateway, result);
+    const enabled = gateway?.enabled ?? this.savedEnabled;
+    const guard = !gateway ? _("Unavailable") : !gateway.running || gateway.guard_expected === false ? _("Inactive")
+      : gateway.guard_expected !== true ? _("Unavailable")
+        : gateway.guard_ready ? _("Ready") : _("Not ready", "spike");
+    const service = enabled ? _("Enabled at boot") : _("Disabled at boot");
+    this.enabledNode.textContent = service;
+    this.healthNode.textContent = _("Readiness %s · Gateway guard %s · %s").format(
+      readiness ? spike.stateLabel(readiness.status) : _("Unavailable"), guard, service);
+    const attention = attentionPanel(gateway?.running, enabled, readiness, operation || {}, this.configDiff);
+    this.alertsNode.replaceChildren(...(attention ? [attention] : []));
+  },
+
   // Decides which expensive reads a tick needs. The refresh summary is one
   // cheap call; metrics are re-read when the runtime revision moves (and
   // slowly, for uptime) and the outbound mode when an event was published.
@@ -656,23 +685,41 @@ return view.extend({
   },
 
   refreshLiveStats: function () {
+    const read = this.liveRead = (this.liveRead || 0) + 1;
     const now = Date.now();
     const summaryCall = this.refreshModel === false ? Promise.resolve(null)
       : spike.refreshSummary().catch(() => null);
     return Promise.all([
-      spike.status().catch(() => false),
+      spike.gatewayStatus().catch(() => null),
+      spike.ready().catch(() => null),
       summaryCall,
       spike.applyStatus("").catch(() => ({ phase: "idle", result: "idle" })),
-    ]).then(([running, summary, operation]) => {
+    ]).then(([gateway, readiness, summary, operation]) => {
+      if (read !== this.liveRead) return;
+      const running = gateway?.ok === true ? gateway.running : undefined;
+      const namespace = running && gateway.event_namespace;
+      if (this.healthNode && this.displayedRuntime !== (running ? namespace || "" : running)) {
+        this.liveSeen = this.liveMetrics = this.liveOutbound = null;
+        this.refreshModel = undefined;
+        return this.handleRefresh();
+      }
+      if (this.healthNode) this.updateHealth(gateway?.ok === true ? gateway : null, readiness, operation);
       if (summary?.http_status === 404 || summary?.http_status === 405) this.refreshModel = false;
-      if (running !== true) return [false, null, operation];
+      if (running !== true) return [running, null, operation];
+      if (summary?.event_namespace !== namespace) summary = null;
+      if (namespace !== this.liveNamespace) {
+        this.liveNamespace = namespace;
+        this.liveSeen = this.liveMetrics = this.liveOutbound = undefined;
+      }
       const plan = this.planLive(summary, now);
       return Promise.all([
         plan.metrics ? spike.metrics().catch(() => null) : undefined,
         plan.outbound ? spike.outbound().catch(() => null) : undefined,
       ]).then(([fetchedMetrics, fetchedOutbound]) => {
-        const metricsOk = fetchedMetrics != null && fetchedMetrics.ok !== false && !fetchedMetrics.error;
-        const outboundOk = fetchedOutbound != null && fetchedOutbound.ok !== false && !fetchedOutbound.error;
+        if (read !== this.liveRead) return;
+        const valid = item => !!namespace && item?.event_namespace === namespace && item.ok !== false && !item.error;
+        const metricsOk = valid(fetchedMetrics);
+        const outboundOk = valid(fetchedOutbound);
         if (metricsOk) {
           this.liveMetrics = fetchedMetrics;
           this.liveMetricsAt = now;
@@ -689,6 +736,7 @@ return view.extend({
         return [running, plan.usable ? summary : null, operation];
       });
     }).then((data) => {
+      if (!data || read !== this.liveRead) return;
       const running = data[0] === true;
       if (!running) {
         this.liveMetrics = null;
@@ -717,14 +765,15 @@ return view.extend({
         location.reload();
         return;
       }
+      const processLabel = data[0] == null ? _("Unavailable") : running ? _("Running") : _("Stopped");
       const state = document.getElementById("spike-live-state");
       if (state) {
-        state.textContent = running ? _("Running") : _("Stopped");
+        state.textContent = processLabel;
         state.classList.toggle("is-ok", running);
         state.classList.toggle("is-bad", !running);
       }
       const summaryService = document.getElementById("spike-summary-service");
-      if (summaryService) summaryService.textContent = running ? _("Running") : _("Stopped");
+      if (summaryService) summaryService.textContent = processLabel;
       const rates = document.getElementById("spike-summary-rates");
       if (rates)
         rates.textContent = running
@@ -822,8 +871,11 @@ return view.extend({
   },
 
   handleRefresh: function () {
+    const refresh = this.refreshRead = (this.refreshRead || 0) + 1;
+    this.liveRead++;
     return this.load().then(
       L.bind(function (data) {
+        if (refresh !== this.refreshRead) return;
         const node = this.render(data);
         const current = document.querySelector("#view > div");
         if (current && current.parentNode) current.parentNode.replaceChild(node, current);

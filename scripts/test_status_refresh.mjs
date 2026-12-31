@@ -8,16 +8,17 @@ assert.ok(start >= 0 && end > start);
 
 const calls = [];
 let summary;
-const goodMetrics = { uptime_seconds: 100, traffic: { download_bytes_per_second: 1, upload_bytes_per_second: 1 }, connections: { live: 1 } };
-const goodOutbound = { mode: "rule" };
+const goodMetrics = { event_namespace: "mock-runtime", uptime_seconds: 100, traffic: { download_bytes_per_second: 1, upload_bytes_per_second: 1 }, connections: { live: 1 } };
+const goodOutbound = { event_namespace: "mock-runtime", mode: "rule" };
 let metricsResult = goodMetrics;
 let outboundResult = goodOutbound;
 const spike = {
-  status: async () => true,
+  gatewayStatus: async () => ({ ok: true, running: true, event_namespace: summary?.event_namespace || "mock-runtime" }),
+  ready: async () => ({ ok: true, status: "ready", checks: [], event_namespace: "mock-runtime" }),
   applyStatus: async () => ({ phase: "idle", result: "idle" }),
   refreshSummary: async () => { calls.push("summary"); return summary; },
-  metrics: async () => { calls.push("metrics"); return metricsResult; },
-  outbound: async () => { calls.push("outbound"); return outboundResult; },
+  metrics: async () => { calls.push("metrics"); return { ...metricsResult, event_namespace: summary?.event_namespace || "mock-runtime" }; },
+  outbound: async () => { calls.push("outbound"); return { ...outboundResult, event_namespace: summary?.event_namespace || "mock-runtime" }; },
   formatRate: (value) => `rate:${value}`, stateLabel: (value) => value,
 };
 const makePage = () => new Function("spike", "document", "location", "_", "humanDuration",
@@ -63,7 +64,7 @@ const tick = async (value, target = page) => { summary = value; calls.length = 0
   assert.deepEqual(retryPage.liveOutbound, goodOutbound);
   outboundResult = { mode: "global" };
   assert.deepEqual(await tick(structuredClone(nextEvent), retryPage), ["summary", "outbound"]);
-  assert.deepEqual(retryPage.liveOutbound, { mode: "global" });
+  assert.deepEqual(retryPage.liveOutbound, { event_namespace: "mock-runtime", mode: "global" });
   // After steady state, a failed 30s metrics renewal must not advance liveMetricsAt.
   retryPage.liveMetricsAt -= 31000;
   const staleAt = retryPage.liveMetricsAt;
@@ -157,7 +158,7 @@ assert.deepEqual(await tick(undefined), ["metrics", "outbound"]);
     "return ({" + source.slice(start, end) + "});")(
     {
       ...spike,
-      status: () => statusOutcome(),
+      gatewayStatus: async () => ({ ok: true, running: await statusOutcome(), event_namespace: "mock-runtime" }),
       stateLabel: (value) => value == null ? "—" : value,
     },
     { getElementById: (id) => elements[id] || null },
@@ -196,3 +197,61 @@ assert.deepEqual(await tick(undefined), ["metrics", "outbound"]);
 }
 
 console.log("status live refresh: summary gating and older-core fallback passed");
+
+// Exercise the complete view so a process change must update the action controls too.
+class MockNode {
+  constructor(tag, attrs, children) {
+    this.tag = tag;
+    this.attrs = attrs;
+    this.children = [children].flat();
+    this.classList = { toggle() {} };
+  }
+  appendChild(node) { this.children.push(node); }
+  replaceChildren(...nodes) { this.children = nodes; }
+}
+const E = (tag, attrs = {}, children) => {
+  if (typeof attrs !== "object" || Array.isArray(attrs) || attrs instanceof MockNode) {
+    children = attrs;
+    attrs = {};
+  }
+  return new MockNode(tag, attrs, children);
+};
+let rendered;
+const documentMock = {
+  createTextNode: String, getElementById: () => null,
+  querySelector: () => ({ parentNode: { replaceChild: node => { rendered = node; } } }),
+};
+let gateway = { ok: true, running: true, event_namespace: "mock-runtime",
+  enabled: true, guard_expected: true, guard_ready: false };
+let readiness = { ok: true, status: "ready", checks: [], event_namespace: "mock-runtime" };
+const liveApi = {
+  ...spike, gatewayStatus: async () => gateway, ready: async () => readiness,
+  version: async () => ({ version: "mock", running: true }), settingsSummary: async () => ({ enabled: true }),
+  runtimeStatus: async () => null, configurationDiff: async () => null, policies: async () => null,
+  events: async () => null, formatBytes: String, pageHeader: () => E("div"), signal: () => E("span"),
+};
+const actual = new Function("view", "spike", "E", "_", "ui", "L", "poll", "Node", "document", source)(
+  { extend: value => value }, liveApi, E, value => value, { createHandlerFn: () => () => {} },
+  { url: String, bind: (fn, owner) => fn.bind(owner) }, { add() {} }, MockNode, documentMock);
+await actual.handleRefresh();
+assert.match(JSON.stringify(rendered), /btn-stop/);
+assert.match(actual.healthNode.textContent, /Readiness ready · Gateway guard Not ready · Enabled at boot/);
+gateway.guard_ready = true;
+readiness = { ...readiness, status: "degraded", checks: [{ name: "provider", status: "degraded", reason: "mock_failure" }] };
+await tick(fixture, actual);
+assert.match(actual.healthNode.textContent, /degraded · Gateway guard Ready/);
+assert.match(JSON.stringify(actual.alertsNode), /mock_failure/);
+readiness = { ...readiness, ok: false, status: "not_ready" };
+await tick(fixture, actual);
+assert.match(actual.healthNode.textContent, /not_ready/);
+gateway.enabled = false;
+readiness.event_namespace = "obsolete";
+await tick(fixture, actual);
+assert.match(actual.healthNode.textContent, /Readiness Unavailable.*Disabled at boot/);
+assert.doesNotMatch(JSON.stringify(actual.alertsNode), /mock_failure/);
+gateway.running = false;
+await tick(fixture, actual);
+assert.doesNotMatch(JSON.stringify(rendered), /btn-stop/);
+assert.match(JSON.stringify(rendered), /btn-start/);
+assert.match(actual.healthNode.textContent, /Gateway guard Inactive/);
+console.log("process, readiness, runtime checks, guard, saved setting and lifecycle controls refresh independently");

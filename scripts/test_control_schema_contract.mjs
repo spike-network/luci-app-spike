@@ -372,7 +372,8 @@ const responseCases = [
     "outbound.mode": "string", "outbound.global_policy": "string",
   }],
   ["view/spike/status.js", "ControlReadiness", {
-    "ok!": "boolean",
+    "ok!": "boolean", "status!": "string", "checks!": "array",
+    "checks[].name": "string", "checks[].status": "string", "checks[].reason": "string",
   }],
   ["view/spike/status.js", "ControlOutbound", {
     "ok!": "boolean", "mode!": "string", global_policy: "string",

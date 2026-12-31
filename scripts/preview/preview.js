@@ -143,9 +143,9 @@ async function main() {
         : [
             { enabled: true, profile: "example.conf", capture: "tproxy" },
             { version: "0.1.0-beta.3" },
-            true,
+            { ok: true, running: true, enabled: true, event_namespace: "mock-runtime", guard_expected: true, guard_ready: true },
             {
-              revision: 4,
+              event_namespace: "mock-runtime", revision: 4,
               groups: 3,
               leaves: 12,
               rules: 128,
@@ -153,7 +153,7 @@ async function main() {
               listeners: [{ kind: "mixed", address: "127.0.0.1:6152" }],
             },
             {
-              uptime_seconds: 86400,
+              event_namespace: "mock-runtime", uptime_seconds: 86400,
               connections: {
                 live: 12,
                 started_total: 1042,
@@ -168,11 +168,11 @@ async function main() {
               dns: { cache_entries: 256, fake_ip_entries: 32 },
               session_pools: [],
             },
-            { mode: "rule" },
-            { policies: [{ name: "Automatic" }, { name: "DIRECT" }] },
+            { event_namespace: "mock-runtime", mode: "rule" },
+            { event_namespace: "mock-runtime", policies: [{ name: "Automatic" }, { name: "DIRECT" }] },
             { phase: "idle" },
             { in_sync: true },
-            { ok: true, status: "ready" },
+            { ok: true, event_namespace: "mock-runtime", status: "ready", checks: [] },
             { events: [] },
           ];
   if (name === "form") {

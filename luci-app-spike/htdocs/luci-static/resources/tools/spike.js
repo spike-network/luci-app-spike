@@ -112,7 +112,7 @@ function stateLabel(value) {
 		queued: _('Queued', 'spike'), pending: _('Pending', 'spike'), running: _('Running', 'spike'),
 		completed: _('Completed', 'spike'), succeeded: _('Succeeded', 'spike'), success: _('Succeeded', 'spike'),
 		failed: _('Failed', 'spike'), cancelled: _('Cancelled', 'spike'), canceled: _('Cancelled', 'spike'),
-		idle: _('Idle', 'spike'), ready: _('Ready', 'spike'), healthy: _('Healthy', 'spike'),
+		idle: _('Idle', 'spike'), ready: _('Ready', 'spike'), not_ready: _('Not ready', 'spike'), healthy: _('Healthy', 'spike'),
 		ok: _('OK', 'spike'), passed: _('Passed', 'spike'), warning: _('Warning', 'spike'), warn: _('Warning', 'spike'),
 		error: _('Error', 'spike'), info: _('Info', 'spike'), notify: _('Notify', 'spike'),
 		trace: _('Trace', 'spike'), debug: _('Debug', 'spike'), verbose: _('Verbose', 'spike'),
@@ -436,8 +436,8 @@ return baseclass.extend({
 	status: async function () {
 		try {
 			const result = await callRunning();
-			if (result && result.running === true)
-				return true;
+			if (typeof result?.running === 'boolean')
+				return result.running;
 		}
 		catch (err) {
 			/* fall through to rc list */

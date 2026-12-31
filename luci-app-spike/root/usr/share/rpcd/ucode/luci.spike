@@ -218,22 +218,26 @@ function subscription_record(section) {
 // pidof also matches the init script, which runs as "spike" under the shell, so
 // match on the executable instead. The path gains a suffix once the binary on
 // disk has been replaced.
-function spike_process_running() {
+function spike_process_running(generation) {
 	for (let name in lsdir('/proc') || []) {
 		if (!match(name, /^[0-9]+$/))
 			continue;
 		const exe = readlink('/proc/' + name + '/exe');
-		if (exe == SPIKE_BIN || exe == SPIKE_BIN + ' (deleted)')
+		if (exe != SPIKE_BIN && exe != SPIKE_BIN + ' (deleted)')
+			continue;
+		// Short-lived check, doctor and version commands use the same binary.
+		const args = split(readfile('/proc/' + name + '/cmdline', 65536) || '', chr(0));
+		if (index(args, 'run') < 0)
+			continue;
+		const option = index(args, '--api-client-generation');
+		if (!generation || (option >= 0 && args[option + 1] == generation))
 			return true;
 	}
 	return false;
 }
 
 function is_running() {
-	const sock = stat(SOCKET);
-	if (sock != null && sock.type == 'socket')
-		return true;
-	return spike_process_running();
+	return spike_process_running(null);
 }
 
 // True for any directory entry, including a dangling symlink.
@@ -344,7 +348,9 @@ function control_connection(expected_namespace) {
 		return null;
 	if (expected_namespace != null && namespace != expected_namespace)
 		return null;
-	return { socket: client.socket, namespace, bearer: control_text(client.bearer) };
+	const gateway = control_text(context.enabled) == '1' && control_text(context.gateway_enabled) == '1' &&
+		context.capture != 'none';
+	return { socket: client.socket, namespace, generation, gateway, bearer: control_text(client.bearer) };
 }
 
 function control_now_ms() {
@@ -640,6 +646,23 @@ function runtime_namespace() {
 	catch (e) {
 		return null;
 	}
+}
+
+function gateway_observation() {
+	const client = control_connection(null);
+	const current = client && spike_process_running(client.generation);
+	const running = current || is_running();
+	const marker = RUNTIME_DIR + '/gateway-guard.ready';
+	const info = lstat(marker);
+	const expected = current && client.gateway;
+	const ready = expected && !path_exists(RUNTIME_DIR + '/service-stopping') &&
+		info?.type == 'file' && info.size <= 512 &&
+		trim(readfile(marker, 512) || '') == client.generation + ' ' + client.namespace &&
+		runtime_namespace() == client.namespace;
+	return {
+		running: !!running, event_namespace: current ? client.namespace : null,
+		guard_expected: current ? !!expected : null, guard_ready: !!ready
+	};
 }
 
 function panel_request(method, path, body, namespace) {
@@ -1081,15 +1104,19 @@ const methods = {
 		call: function () {
 			const uci = cursor();
 			uci.load('spike');
+			const observation = gateway_observation();
 			const result = {
 				ok: true,
-				running: is_running(),
+				running: observation.running,
+				event_namespace: observation.event_namespace,
+				enabled: uci.get('spike', 'main', 'enabled') == '1',
 				capture: uci.get('spike', 'main', 'capture') || 'none',
 				gateway_enabled: uci.get('spike', 'main', 'gateway_enabled') == '1',
 				gateway_interface: uci.get('spike', 'main', 'gateway_interface') || '',
 				ipv4_forwarding: trim(nonempty(readfile('/proc/sys/net/ipv4/ip_forward'), '0')) == '1',
 				ipv6_forwarding: trim(nonempty(readfile('/proc/sys/net/ipv6/conf/all/forwarding'), '0')) == '1',
-				guard_ready: stat('/run/spike/gateway-guard.ready') != null
+				guard_expected: observation.guard_expected,
+				guard_ready: observation.guard_ready
 			};
 			uci.unload('spike');
 			return result;
@@ -1182,19 +1209,19 @@ const methods = {
 
 	status: {
 		call: function () {
-			return call_api('GET', '/spike/status');
+			return observed_api_request('GET', '/spike/status');
 		}
 	},
 
 	ready: {
 		call: function () {
-			return call_api('GET', '/spike/ready');
+			return observed_api_request('GET', '/spike/ready');
 		}
 	},
 
 	metrics: {
 		call: function () {
-			return call_api('GET', '/spike/metrics.json');
+			return observed_api_request('GET', '/spike/metrics.json');
 		}
 	},
 
@@ -1370,7 +1397,7 @@ const methods = {
 
 	outbound: {
 		call: function () {
-			return call_api('GET', '/spike/outbound');
+			return observed_api_request('GET', '/spike/outbound');
 		}
 	},
 
@@ -1389,7 +1416,7 @@ const methods = {
 
 	policies: {
 		call: function () {
-			return call_api('GET', '/spike/policies');
+			return observed_api_request('GET', '/spike/policies');
 		}
 	},
 

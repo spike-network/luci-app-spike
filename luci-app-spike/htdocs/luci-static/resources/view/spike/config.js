@@ -26,8 +26,8 @@ return view.extend({
       "startup",
       form.Flag,
       "enabled",
-      _("Start automatically at boot"),
-      _("This controls boot behavior. Use the Overview page to start or stop the running service."),
+      _("Enable service"),
+      _("Applying this setting starts or stops the service and sets whether it starts at boot. Start and Stop on the Overview page also save this setting."),
     );
     enabled.default = "0";
 
