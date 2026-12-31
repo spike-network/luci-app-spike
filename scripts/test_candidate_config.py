@@ -149,7 +149,21 @@ mv "$TEST_ROOT/valid-frozen" "$SPIKE_CANDIDATE_UCI"
         result = self.run_worker("apply")
         self.assertEqual(result["result"], "succeeded", result)
 
+    def test_subscription_target_collisions_include_anonymous_disabled_rows(self):
+        (self.root / "desired/spike").write_text(
+            self.original + "config subscription 'mock_subscription'\n option name 'mock A'\n"
+            "config subscription\n option enabled '0'\n option name 'mock_A'\n"
+        )
+        self.native_apply_tools()
+        for action in ("subscription", "subscription-rollback"):
+            status = self.run_worker(action, "mock_subscription")
+            self.assertEqual(status["result"], "failed")
+            self.assertIn("same Profile file", status["message"])
+
     def test_subscription_reader_uses_the_same_frozen_input(self):
+        (self.root / "desired/spike").write_text(
+            self.original + "config subscription 'mock_subscription'\n option enabled '0'\n"
+        )
         self.native_apply_tools()
         source = (ROOT / "spike/files/scripts/update-subscription.sh").read_text()
         helper = source.split("configuration_uci() {", 1)[1].split("\n}\n", 1)[0]

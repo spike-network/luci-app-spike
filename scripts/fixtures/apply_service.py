@@ -56,6 +56,7 @@ case "$2:${3:-}" in
     get:*.main.enabled) [ "$MOCK_FAULT" = baseline ] && echo 0 || echo 1 ;;
     get:*.main.profile) echo "${MOCK_PROFILE:-fixture.conf}" ;;
     get:*.main.apply_ready_timeout) echo 10 ;;
+    -X:show) echo 'spike.fixture=subscription' ;;
     get:*.fixture.name) echo fixture ;;
     changes:spike) : ;;
     *) exec "$FIXTURE_ROOT/bin/download-uci" "$@" ;;
