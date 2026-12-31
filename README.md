@@ -140,7 +140,7 @@ Spike 不修改宿主 FORWARD 默认策略。TUN 网关会额外建 `inet spike_
 
 TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip`。选择 **Fake IP** 会只在运行时副本移除该键；选择 **Redir host** 会注入 `always-real-ip = *`，让客户端取得真实地址，同时由 Core 保存短期、按客户端隔离的域名映射。上传或订阅得到的原始 Profile 始终不被修改。
 
-公开 listener 必须通过环境变量 `SPIKE_PROXY_AUTH` 配置代理鉴权或在 Profile 里启用 `proxy-restricted-to-lan=true`。未认证 Control API 只绑 loopback（默认 `127.0.0.1:6153`）和 Unix socket `/run/spike/control.sock`。
+公开 listener 必须通过环境变量 `SPIKE_PROXY_AUTH` 配置代理鉴权或在 Profile 里启用 `proxy-restricted-to-lan=true`。LuCI 通过私有 Unix 套接字 `/run/spike/control.sock` 管理服务。默认关闭 TCP 控制端口，即使 Profile 声明了控制地址也不会监听 TCP。需要本机 TCP 客户端时，在**常规 → 监听器**启用 TCP Control API，设置访问令牌并选择回环地址 `127.0.0.1` 或 `::1`，端口默认 6153。令牌保存在路由器的 UCI 配置内，启动时通过环境变量传递。
 
 ## LuCI 页面
 

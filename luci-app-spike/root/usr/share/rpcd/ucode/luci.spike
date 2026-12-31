@@ -752,7 +752,7 @@ function config_sections(uci, config, stype) {
 }
 
 function config_value_text(key, value) {
-	if (key == 'proxy_auth')
+	if (key == 'proxy_auth' || key == 'api_token')
 		return value == null || value == '' ? 'unset' : 'configured';
 	if (key == 'core_github_token')
 		return value == null || value == '' ? 'unset' : 'configured';
@@ -812,6 +812,8 @@ function configuration_diff_snapshot(applied_dir) {
 		{ key: 'socks_port' },
 		{ key: 'api_port' },
 		{ key: 'api_tcp' },
+		{ key: 'api_listen' },
+		{ key: 'api_token', sensitive: true },
 		{ key: 'wifi_access' },
 		{ key: 'wifi_http_port' },
 		{ key: 'proxy_auth', sensitive: true },

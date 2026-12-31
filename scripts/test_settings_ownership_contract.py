@@ -27,6 +27,11 @@ for field in ("'core_release_channel'", "'core_download_source'", "'core_github_
 assert "handleSaveApply" in core
 assert "handleSave: null" not in core
 assert "no_profile_watch" not in general
+for control in ("apiListen", "apiPort", "apiToken"):
+    assert f'{control}.depends("api_tcp", "1")' in general
+assert 'apiListen.value("127.0.0.1")' in general and 'apiListen.value("::1")' in general
+assert 'apiToken.password = true' in general
+assert 'apiToken.rmempty = false' in general
 
 init = (ROOT / "spike/files/spike.init").read_text()
 defaults = (ROOT / "luci-app-spike/root/etc/uci-defaults/80_luci-spike").read_text()

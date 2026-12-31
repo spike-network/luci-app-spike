@@ -32,9 +32,16 @@ runtime_context_publish() { printf '1\n'; }
 sync_subscription_cron() { :; }
 log() { :; }
 config_list_foreach() { :; }
-config_get_bool() { eval "$1=0"; }
+config_get_bool() {
+	case "$3" in
+	api_tcp) eval "$1=\$FAKE_API_TCP" ;;
+	*) eval "$1=0" ;;
+	esac
+}
 config_get() {
 	case "$3" in
+	api_listen) eval "$1=\$FAKE_API_LISTEN" ;;
+	api_token) eval "$1=\$FAKE_API_TOKEN" ;;
 	proxy_auth) eval "$1=\$FAKE_PROXY_AUTH" ;;
 	*) eval "$1=\${4:-}" ;;
 	esac
@@ -45,6 +52,9 @@ procd_set_param() { printf 'set %s\n' "$*" >>"$PROCD"; }
 procd_append_param() { printf 'append %s\n' "$*" >>"$PROCD"; }
 touch "$TMP/profile.conf"
 
+FAKE_API_TCP=0
+FAKE_API_LISTEN=127.0.0.1
+FAKE_API_TOKEN=mock-secret
 FAKE_PROXY_AUTH='mock-user:mock-pass'
 start_service
 grep -Fx 'set env SPIKE_PROXY_AUTH=mock-user:mock-pass' "$PROCD" >/dev/null
@@ -57,7 +67,23 @@ if grep -F -e '--proxy-auth' "$PROCD" >/dev/null; then
 	exit 1
 fi
 
+grep -Fx 'append command --no-api-tcp' "$PROCD" >/dev/null
+if grep -E -- '--api-port|--api-listen|SPIKE_API_TOKEN' "$PROCD" >/dev/null; then exit 1; fi
 : >"$PROCD"
+FAKE_API_TCP=1
+start_service
+grep -Fx 'append command --api-listen 127.0.0.1 --api-port 6153' "$PROCD" >/dev/null
+grep -Fx 'append env SPIKE_API_TOKEN=mock-secret' "$PROCD" >/dev/null
+grep -Fx 'set env SPIKE_PROXY_AUTH=mock-user:mock-pass' "$PROCD" >/dev/null
+if grep 'command .*mock-secret' "$PROCD" >/dev/null; then exit 1; fi
+: >"$PROCD"
+FAKE_API_LISTEN=0.0.0.0
+if start_service; then echo 'public TCP control allowed' >&2; exit 1; fi
+FAKE_API_LISTEN=::1
+FAKE_API_TOKEN=''
+if start_service; then echo 'missing bearer allowed' >&2; exit 1; fi
+[ ! -s "$PROCD" ]
+FAKE_API_TOKEN=mock-secret
 FAKE_PROXY_AUTH=''
 start_service
 if grep -F 'SPIKE_PROXY_AUTH' "$PROCD" >/dev/null; then

@@ -114,3 +114,10 @@ assert.equal(synced.ok, true);
 assert.equal(synced.in_sync, true);
 assert.deepEqual(synced.changes, []);
 console.log("applied snapshot field and section diff coverage passed");
+
+const controlChange = runSnapshot({ ...appliedData, main: {
+  ...baseMain, api_tcp: "1", api_listen: "::1", api_token: "mock-secret",
+} }, appliedData);
+assert.equal(JSON.stringify(controlChange).includes("mock-secret"), false);
+assert.deepEqual(controlChange.changes.find((c) => c.field === "api_token"),
+  { field: "api_token", before: "unset", after: "configured", sensitive: true });

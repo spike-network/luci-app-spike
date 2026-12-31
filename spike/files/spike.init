@@ -521,7 +521,7 @@ start_service() {
 	fi
 
 	local profile listen mixed_port http_port socks_port api_port enabled runtime_generation
-	local wifi_access wifi_http_port proxy_auth
+	local wifi_access wifi_http_port proxy_auth api_tcp api_listen api_token
 	local log_format log_level capture tun_name tun_mtu tun_auto_route
 	local tproxy_port tproxy_mode gateway_enabled gateway_interface
 	local ensure_fwd disable_skip_proxy check_profile compat_strict
@@ -551,6 +551,24 @@ start_service() {
 	config_get_bool check_profile "main" "check_profile" 1
 	config_get_bool compat_strict "main" "compat_strict" 0
 	config_get_bool api_tcp "main" "api_tcp" 0
+	if [ "$api_tcp" = 1 ]; then
+		config_get api_listen "main" "api_listen" "127.0.0.1"
+		config_get api_token "main" "api_token"
+		case "$api_listen" in
+		127.0.0.1|::1) ;;
+		*) log "TCP control requires a loopback address"; return 1 ;;
+		esac
+		case "$api_port" in
+		'' | *[!0-9]*) log "invalid TCP control port"; return 1 ;;
+		esac
+		[ "$api_port" -gt 0 ] && [ "$api_port" -le 65535 ] || return 1
+		# Applied legacy snapshots may rely on Profile authentication.
+		if [ -z "$api_token" ] && [ "$STARTUP_CONFIG_SOURCE" != applied ]; then
+			log "TCP control requires a bearer token"
+			return 1
+		fi
+		case "$api_token" in *[![:graph:]]*) log "invalid TCP control token"; return 1 ;; esac
+	fi
 
 	local profile_file run_file
 	profile_file="$(profile_path "$profile")" || {
@@ -611,7 +629,9 @@ start_service() {
 	append_if_set "$http_port" --http-port "$http_port"
 	append_if_set "$socks_port" --socks-port "$socks_port"
 	if [ "$api_tcp" = 1 ]; then
-		append_if_set "$api_port" --api-port "$api_port"
+		procd_append_param command --api-listen "$api_listen" --api-port "$api_port"
+	else
+		procd_append_param command --no-api-tcp
 	fi
 	if [ "$wifi_access" = 1 ]; then
 		procd_append_param command --wifi-access=true
@@ -621,6 +641,11 @@ start_service() {
 	# environment: /proc/<pid>/cmdline is world-readable, environ is not.
 	if [ -n "$proxy_auth" ]; then
 		procd_set_param env SPIKE_PROXY_AUTH="$proxy_auth"
+		if [ "$api_tcp" = 1 ] && [ -n "$api_token" ]; then
+			procd_append_param env SPIKE_API_TOKEN="$api_token"
+		fi
+	elif [ "$api_tcp" = 1 ] && [ -n "$api_token" ]; then
+		procd_set_param env SPIKE_API_TOKEN="$api_token"
 	fi
 	append_if_set "$log_format" --log-format "$log_format"
 	append_if_set "$log_level" --log-level "$log_level"

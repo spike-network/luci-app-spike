@@ -70,14 +70,39 @@ return view.extend({
     const socksPort = s.taboption("listeners", form.Value, "socks_port", _("SOCKS5 port"));
     socksPort.datatype = "port";
 
+    const apiTcp = s.taboption(
+      "listeners",
+      form.Flag,
+      "api_tcp",
+      _("Enable TCP Control API"),
+      _("LuCI uses the private Unix socket. Enable TCP only for local API clients."),
+    );
+    apiTcp.default = "0";
+
+    const apiListen = s.taboption("listeners", form.ListValue, "api_listen", _("Control API address"));
+    apiListen.value("127.0.0.1");
+    apiListen.value("::1");
+    apiListen.default = "127.0.0.1";
+    apiListen.depends("api_tcp", "1");
+
     const apiPort = s.taboption(
       "listeners",
       form.Value,
       "api_port",
       _("Control API port"),
-      _("Loopback Control API used by this LuCI app. Leave 6153 unless it conflicts."),
     );
     apiPort.datatype = "port";
+    apiPort.default = "6153";
+    apiPort.rmempty = false;
+    apiPort.depends("api_tcp", "1");
+
+    const apiToken = s.taboption("listeners", form.Value, "api_token", _("Control API bearer token"));
+    apiToken.password = true;
+    apiToken.rmempty = false;
+    apiToken.depends("api_tcp", "1");
+    apiToken.validate = function (sectionId, value) {
+      return /^[!-~]+$/.test(value || "") || _("Use a token with printable ASCII characters and no spaces.");
+    };
 
     s.taboption(
       "listeners",
