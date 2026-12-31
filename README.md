@@ -155,7 +155,7 @@ TUN/TPROXY 下的 **DNS response mode** 默认保留 Profile 的 `always-real-ip
 | 策略 | 搜索与切换策略组、智能 hidden 展示、可恢复异步延迟测试 |
 | 流量 | 实时/最近连接、kill，以及按 MAC/IP 聚合的 LAN 客户端流量和 `SRC-IP` 策略 |
 | Profiles | `.conf` 编辑、订阅生命周期、Provider 刷新和 Profile module 管理 |
-| 设置 | 基础服务参数、透明网关向导与 preflight、Core 升级和单级回退 |
+| 设置 | 基础服务参数、透明网关向导与 preflight、Core、LuCI 和 spike-apply 的独立更新与回退 |
 | 排障 | Doctor、事件、日志、DNS、策略探测、吞吐测试、信息面板、事务历史、脚本执行和脱敏支持包 |
 
 旧版页面 URL 保留为隐藏别名，会跳转到新的分组路径。
@@ -414,14 +414,18 @@ Profile 校验使用合成桩。
 
 ### 在线更新
 
-第一次启用需安装包含新版 `spike-apply` 的 OpenWrt `spike` 包及配套 LuCI。
-旧版协调器只能使用原有的 Core 回滚操作。发布过程见[界面发布指南](docs/releases.md)。
+首次安装请使用 OpenWrt 的 `spike` 包及配套 LuCI。若更新页只列出 Core 和 LuCI，
+仍可分别更新这两个组件。要启用 `spike-apply` 独立更新，需先升级一次 OpenWrt
+的 `spike` 包。更早的协调器无法提供更新状态，页面仅保留原有的 Core 回滚入口。
+发布过程见[界面发布指南](docs/releases.md)。
 
-1. 在 **设置 → 更新** 分别选择 Core 和 LuCI 的通道，保存并应用。默认 Stable 仅查正式版，
+1. 在 **设置 → 更新** 分别选择 Core、LuCI 和 `spike-apply` 的通道，保存并应用。默认 Stable 仅查正式版，
    Beta 同时查正式版和非开发预发布版，Dev 只查带 UTC+8 时间戳和提交号的构建。
-   手动模式不查新，可输入精确版本。时间戳相同的开发版不按哈希判断新旧。
+   Dev 兼容 12 位和 14 位时间戳。手动模式不查新，可输入不带 `v` 的精确版本。
+   时间戳相同的开发版不按哈希判断新旧。
 2. 点击 **检查更新** 查看各自的版本、发布时间与说明。可选进入本页时每天检查一次，
-   默认关闭。检查不下载软件包，也不会自动安装。
+   默认关闭。检查不下载软件包，也不会自动安装。有待应用的 Spike 配置时会跳过自动检查，
+   下次打开页面仍可检查。普通回退也需先处理待应用的更改，中断事务的恢复操作可直接执行。
 3. 确认目标版本后点击 **下载并预检**。使用对应仓库的 `RELEASE-MANIFEST.json`
    验证标签、文件名、目标及归档 SHA-256。每个组件只保留一份临时候选，重启设备会清空。
 4. 预检通过后，点击带版本号的安装按钮并确认。安装再次检查候选，失败时不会换用其他版本。
@@ -432,7 +436,13 @@ JSON 和 ucode 语法，保存原文件后逐项替换，清除 LuCI 缓存并�
 若恢复也失败，使用页面上的恢复按钮，或通过命令行运行
 `/usr/libexec/spike-apply submit luci-rollback` 后用 `/usr/libexec/spike-apply status` 查看结果。
 恢复会优先处理未完成事务，否则回退到上一个界面版本。界面更新不更改 APK 数据库，
-不替换服务脚本或协调器。依赖变更或升级协调器仍需安装系统包。
+不替换服务脚本或协调器。依赖和服务脚本的变更仍需安装系统包。
+
+**spike-apply 协调器** 负责执行配置变更、更新和回退。它有独立的发布渠道
+（`spike.main.apply_release_channel`，默认 `stable`）。在此组件下下载并预检，
+确认安装后仅切换协调器，Core 和 LuCI 版本保持不变。要恢复上一版，点击
+**回退 spike-apply** 并确认，也可以运行 `/usr/libexec/spike-apply submit apply-rollback`，
+再用 `/usr/libexec/spike-apply status` 查看结果。
 
 **Core** 按设备架构选择 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl`。
 预检执行候选版本、管理接口能力、配置和启动计划检查。确认安装后才停止正在运行的引擎，
@@ -467,7 +477,7 @@ Core 仓库的 `cargo test -p spike-apply` 在临时目录启动 Rust worker，
 副本，也不改写历史。Core 仓库的 `cargo test -p spike-apply` 覆盖 SIGKILL、
 存活进程的操作归属、终态关联及查询与完成写入的交错。
 
-两个组件共用下载路径。新安装默认 `auto`，优先使用正在运行的 Spike 已应用的 Mixed 代理，
+三个组件共用下载路径。新安装默认 `auto`，优先使用正在运行的 Spike 已应用的 Mixed 代理，
 传输中断或代理不可用时直连。证书、HTTP 拒绝和校验错误不会触发重试。
 已有的显式 `direct` 仍会直连 GitHub，`spike` 仅走代理，`ghfast` 只加速公共归档。
 私有仓库可配置 GitHub token，此时禁止第三方镜像。令牌存入 UCI，通过标准输入传给 curl，

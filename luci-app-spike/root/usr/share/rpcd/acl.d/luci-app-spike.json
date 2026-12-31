@@ -25,6 +25,7 @@
 					"gateway_preflight", "capture_recover",
 					"update_status", "check_updates", "core_prepare", "core_install", "core_rollback",
 					"luci_prepare", "luci_install", "luci_rollback",
+					"apply_prepare", "apply_install", "apply_rollback",
 					"group_select", "group_auto", "policy_avoid", "group_test", "group_test_cancel",
 					"device_set", "device_clear", "connection_kill", "outbound_set",
 					"provider_refresh", "provider_refresh_start", "module_install",

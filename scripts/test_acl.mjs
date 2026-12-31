@@ -18,7 +18,7 @@ for (const method of ["status", "groups", "settings_summary", "group_test_task",
   assert.ok(readonly.has(method), method);
 for (const method of ["stop_now", "write_profile", "create_profile", "core_install", "script_evaluate",
   "dns_flush", "read_profile", "subscription_diff", "check_updates", "update_status", "core_prepare",
-  "core_rollback", "luci_prepare", "luci_install", "luci_rollback"])
+  "core_rollback", "luci_prepare", "luci_install", "luci_rollback", "apply_prepare", "apply_install", "apply_rollback"])
   assert.ok(write.has(method) && !readonly.has(method), method);
 assert.ok(!readonly.has("api") && !write.has("api") && !methods.has("api"), "generic api RPC must not exist");
 assert.equal(acl.read.uci, undefined, "raw UCI may contain reusable credentials");
@@ -134,9 +134,12 @@ const ucodeMatch = (value, pattern) => value.match(pattern);
   const updatesView = read(resources + "view/spike/core.js");
   const versionError = new Function("_", updatesView.slice(0, updatesView.indexOf("return view.extend(")) +
     "\nreturn versionError;")(text => text);
-  for (const product of ["core", "luci"]) {
+  for (const [product, label] of [["core", "Core"], ["luci", "LuCI"], ["apply", "coordinator"]]) {
     for (const action of ["prepare", "install"]) {
       const submit = handler(product + "_" + action, { submit_release });
+      delete channels[product + "_release_channel"];
+      assert.equal(submit({ version: dev }).error, "stable channel requires a stable " + label + " version");
+      assert.equal(submit({ version: "v1.2.3" }).error, "invalid " + label + " version");
       for (const [channel, allowed, disallowed] of [
         ["stable", ["0.1.0"], ["0.1.0-beta.2", "0.1.0+build", dev]],
         ["beta", ["0.1.0-beta.2", "0.1.0", "1.2.3--rc--.0.-", "1.2.3-01-rc"], ["0.1.0+build", dev]],
@@ -161,16 +164,25 @@ const ucodeMatch = (value, pattern) => value.match(pattern);
       }
     }
   }
-  for (const name of ["check_updates", "luci_rollback"]) {
+  for (const name of ["check_updates", "core_rollback", "luci_rollback", "apply_rollback"]) {
     assert.ok(handler(name, { submit_apply })({}).ok);
     assert.deepEqual(calls.shift(), [name.replace("_", "-")]);
   }
-  const updateStatus = code => handler("update_status", {
+  const updateStatus = (code, extra) => handler("update_status", {
     SPIKE_APPLY: "mock-apply", run: cmd => { assert.equal(cmd, "mock-apply update-status"); return { code }; },
-    parse_json_output: () => ({ ok: true, core: {}, luci: {}, raw: "mock-secret" }), type: ucodeType,
+    parse_json_output: () => ({ ok: true, core: {}, luci: {}, raw: "mock-secret", ...extra }), type: ucodeType,
   })();
   assert.deepEqual(updateStatus(0), { ok: true, core: {}, luci: {} });
+  const apply = { installed: "0.1.0", channel: "dev", prepared: dev, rollback_available: true };
+  assert.deepEqual(updateStatus(0, { apply }), { ok: true, core: {}, luci: {}, apply });
+  assert.deepEqual(updateStatus(0, { apply: [] }), { ok: false, error: "update status unavailable" });
   assert.deepEqual(updateStatus(1), { ok: false, error: "update status unavailable" });
+  const api = new Function("baseclass", "rpc", read(resources + "tools/spike.js"))(
+    { extend: value => value }, { declare: ({ object, method, params }) => (...args) => ({ object, method, params, args }) });
+  for (const [method, name, args] of [
+    ["applyPrepare", "apply_prepare", [dev]], ["applyInstall", "apply_install", [dev]], ["applyRollback", "apply_rollback", []],
+  ])
+    assert.deepEqual(api[method](...args), { object: "luci.spike", method: name, params: args.length ? ["version"] : [], args });
 }
 console.log("Update RPCs enforce independent channels and installation from prepared versions");
 const redact = new Function("type", "match", source.slice(redactStart, redactEnd) + "\nreturn redact_provider_source;")(

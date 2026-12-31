@@ -351,7 +351,7 @@ msgstr ""
 msgid "Check draft"
 msgstr ""
 
-msgid "Check for Core and LuCI releases. Download and validate each update before confirming installation."
+msgid "Check each component for updates. Download and validate a version before confirming installation."
 msgstr ""
 
 msgctxt "spike"
@@ -770,6 +770,10 @@ msgid "Download and check LuCI"
 msgstr ""
 
 msgctxt "spike"
+msgid "Download and check spike-apply"
+msgstr ""
+
+msgctxt "spike"
 msgid "Download and check this version again before installing."
 msgstr ""
 
@@ -800,6 +804,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Downloading release metadata"
+msgstr ""
+
+msgctxt "spike"
+msgid "Downloading spike-apply"
 msgstr ""
 
 msgctxt "spike"
@@ -964,6 +972,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Failed"
+msgstr ""
+
+msgctxt "spike"
+msgid "Failed to activate spike-apply."
 msgstr ""
 
 msgid "Failures"
@@ -1230,6 +1242,10 @@ msgstr ""
 msgid "Install module"
 msgstr ""
 
+msgctxt "spike"
+msgid "Install spike-apply"
+msgstr ""
+
 #, javascript-format
 msgid "Install the checked version %s?"
 msgstr ""
@@ -1245,6 +1261,10 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Installing LuCI files"
+msgstr ""
+
+msgctxt "spike"
+msgid "Installing spike-apply"
 msgstr ""
 
 msgctxt "spike"
@@ -1286,6 +1306,14 @@ msgid "Invalid route context. Check the input fields."
 msgstr ""
 
 msgid "Invalid rule. Check the rule type, arguments and target policy."
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid spike-apply release channel"
+msgstr ""
+
+msgctxt "spike"
+msgid "Invalid spike-apply version"
 msgstr ""
 
 #, javascript-format
@@ -1732,6 +1760,10 @@ msgid "No result"
 msgstr ""
 
 msgid "No session pool metrics are available."
+msgstr ""
+
+msgctxt "spike"
+msgid "No spike-apply rollback is available."
 msgstr ""
 
 msgid "No transition currently owns the operation lock."
@@ -2302,6 +2334,9 @@ msgctxt "spike"
 msgid "Recover configuration"
 msgstr ""
 
+msgid "Recover spike-apply"
+msgstr ""
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr ""
 
@@ -2310,6 +2345,13 @@ msgid "Recover the interrupted LuCI update before continuing."
 msgstr ""
 
 msgid "Recover the interrupted LuCI update?"
+msgstr ""
+
+msgctxt "spike"
+msgid "Recover the interrupted spike-apply update before continuing."
+msgstr ""
+
+msgid "Recover the interrupted spike-apply update?"
 msgstr ""
 
 msgctxt "spike"
@@ -2471,6 +2513,9 @@ msgstr ""
 msgid "Restore the previous LuCI interface?"
 msgstr ""
 
+msgid "Restore the previous spike-apply coordinator?"
+msgstr ""
+
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr ""
 
@@ -2550,6 +2595,10 @@ msgid "Roll back LuCI"
 msgstr ""
 
 msgid "Roll back Spike Core"
+msgstr ""
+
+msgctxt "spike"
+msgid "Roll back spike-apply"
 msgstr ""
 
 msgid "Roll back subscription"
@@ -3232,6 +3281,9 @@ msgstr ""
 msgid "This Core version may omit validation warnings."
 msgstr ""
 
+msgid "This coordinator can update Core and LuCI. Upgrade the OpenWrt spike package once to enable independent spike-apply updates."
+msgstr ""
+
 msgid "This does not clear the bounded Control API log."
 msgstr ""
 
@@ -3242,6 +3294,9 @@ msgid "This only forgets the unconfirmed result. It does not cancel or roll back
 msgstr ""
 
 msgid "This option is managed by a dedicated field."
+msgstr ""
+
+msgid "This replaces only the spike-apply coordinator. Core and LuCI stay unchanged."
 msgstr ""
 
 msgid "This replaces the LuCI interface only. Reload the page after rpcd restarts."
@@ -3517,6 +3572,10 @@ msgid "Validating Core"
 msgstr ""
 
 msgctxt "spike"
+msgid "Validating spike-apply"
+msgstr ""
+
+msgctxt "spike"
 msgid "Validating the LuCI update"
 msgstr ""
 
@@ -3649,6 +3708,31 @@ msgid "source IP or client"
 msgstr ""
 
 msgid "source port"
+msgstr ""
+
+msgid "spike-apply coordinates configuration changes, updates and rollbacks."
+msgstr ""
+
+msgid "spike-apply coordinator"
+msgstr ""
+
+msgctxt "spike"
+msgid "spike-apply download or verification failed."
+msgstr ""
+
+msgctxt "spike"
+msgid "spike-apply installed successfully"
+msgstr ""
+
+msgctxt "spike"
+msgid "spike-apply preflight failed."
+msgstr ""
+
+msgid "spike-apply release channel"
+msgstr ""
+
+msgctxt "spike"
+msgid "spike-apply rolled back successfully"
 msgstr ""
 
 msgid "underlying"

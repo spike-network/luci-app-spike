@@ -53,6 +53,33 @@ function versionError(version, channel) {
 		return _('Enter a timestamped development version.');
 }
 
+function releaseTargets() {
+	return {
+		core: {
+			title: _('Spike Core'), installTitle: _('Install Core', 'spike'),
+			rollbackLabel: _('Roll back Core'), recoverLabel: _('Recover Core'),
+			detail: _('Spike will restart if validation succeeds and the service is running.'),
+			prepare: spike.corePrepare, install: spike.coreInstall, rollback: spike.coreRollback
+		},
+		luci: {
+			title: _('LuCI interface'), installTitle: _('Install LuCI', 'spike'),
+			rollbackLabel: _('Roll back LuCI', 'spike'), recoverLabel: _('Recover LuCI'),
+			rollbackQuestion: _('Restore the previous LuCI interface?'),
+			recoverQuestion: _('Recover the interrupted LuCI update?'),
+			detail: _('This replaces the LuCI interface only. Reload the page after rpcd restarts.'),
+			prepare: spike.luciPrepare, install: spike.luciInstall, rollback: spike.luciRollback
+		},
+		apply: {
+			title: _('spike-apply coordinator'), installTitle: _('Install spike-apply', 'spike'),
+			rollbackLabel: _('Roll back spike-apply', 'spike'), recoverLabel: _('Recover spike-apply'),
+			rollbackQuestion: _('Restore the previous spike-apply coordinator?'),
+			recoverQuestion: _('Recover the interrupted spike-apply update?'),
+			detail: _('This replaces only the spike-apply coordinator. Core and LuCI stay unchanged.'),
+			prepare: spike.applyPrepare, install: spike.applyInstall, rollback: spike.applyRollback
+		}
+	};
+}
+
 return view.extend({
 	handleSaveApply: async function (ev, mode) {
 		const result = await spike.handleSaveApply(this, ev, mode);
@@ -71,13 +98,15 @@ return view.extend({
 	},
 
 	render: function (data) {
-		const core = this.core = data[1] || {};
 		const operation = data[2];
 		const updates = this.updates = data[3]?.ok && data[3].core && data[3].luci ? data[3] : null;
+		const core = this.core = { ...data[1], recovery_pending: data[1]?.recovery_pending || updates?.core.recovery_pending };
+		this.targets = releaseTargets();
+		this.products = updates ? Object.keys(this.targets).filter(product => updates[product]) : ['core'];
 		const running = operation?.result === 'running';
 		this.busy = running || !operation || operation.ok === false;
 		this.recovery = operation?.profile_recovery_pending || operation?.configuration_recovery_pending ||
-			core.recovery_pending || updates?.core.recovery_pending || updates?.luci.recovery_pending;
+			core.recovery_pending || updates?.luci.recovery_pending || updates?.apply?.recovery_pending;
 		const channels = {
 			stable: _('Stable releases'), beta: _('Stable and beta releases'),
 			dev: _('Development builds'), manual: _('Manual (exact version)')
@@ -100,6 +129,7 @@ return view.extend({
 		};
 		this.coreChannel = choices('core_release_channel', _('Core release channel'), channels, 'stable');
 		this.luciChannel = choices('luci_release_channel', _('LuCI release channel'), channels, 'stable');
+		this.applyChannel = updates?.apply && choices('apply_release_channel', _('spike-apply release channel'), channels, 'stable');
 		this.downloadSource = choices('core_download_source', _('Download path'), sources, 'auto',
 			_('Automatic mode tries the running mixed proxy first, then connects directly if the transfer fails. Verification failures stop the update.'));
 		this.autoCheck = settings.option(form.Flag, 'update_auto_check', _('Check on page open'),
@@ -110,8 +140,8 @@ return view.extend({
 		this.githubToken.password = true;
 		this.githubToken.datatype = 'and(minlength(1),maxlength(255))';
 
-		const bothManual = updates?.core.channel === 'manual' && updates?.luci.channel === 'manual';
-		const blocked = this.busy || this.recovery || !updates || bothManual;
+		const blocked = this.busy || this.recovery || !updates ||
+			this.products.every(product => updates[product].channel === 'manual');
 		const statusTable = E('table', { 'class': 'table spike-kv-table' }, [
 			row(_('Architecture'), core.architecture),
 			row(_('Supported architecture'), core.supported ? _('Yes') : _('No', 'spike')),
@@ -145,16 +175,19 @@ return view.extend({
 			const body = E('div', { 'class': 'cbi-map' }, [
 				spike.pageHeader(
 					_('Settings'), _('Updates'),
-					_('Check for Core and LuCI releases. Download and validate each update before confirming installation.'),
+					_('Check each component for updates. Download and validate a version before confirming installation.'),
 					[
 						spike.signal(core.installed || _('Not installed'), _('Spike Core')),
 						spike.signal(updates?.luci.installed || _('Unknown', 'spike'), _('LuCI interface')),
+						...(updates?.apply ? [spike.signal(updates.apply.installed || _('Unknown', 'spike'), _('spike-apply coordinator'))] : []),
 						spike.signal(core.api_compatible ? _('Compatible') : _('Needs attention'),
 							_('LuCI API'), core.api_compatible ? 'is-good' : 'is-warn')
 					]
 				),
 				updates ? '' : E('p', { 'class': 'alert-message warning' },
 					_('Update status is unavailable. Make sure the OpenWrt spike package includes an up-to-date spike-apply.')),
+				updates && !updates.apply ? E('p', { 'class': 'alert-message warning' },
+					_('This coordinator can update Core and LuCI. Upgrade the OpenWrt spike package once to enable independent spike-apply updates.')) : '',
 				this.recovery ? E('p', { 'class': 'alert-message warning' },
 					_('Recovery is required. Review the operation before continuing.', 'spike')) : '',
 				operationBox,
@@ -163,8 +196,7 @@ return view.extend({
 					'disabled': blocked ? '' : null,
 					'click': ui.createHandlerFn(this, () => this.submit(() => spike.checkUpdates()))
 				}, _('Check for updates', 'spike')),
-				this.releasePanel('core', channels),
-				updates ? this.releasePanel('luci', channels) : '',
+				...this.products.map(product => this.releasePanel(product, channels)),
 				settingsNode,
 				E('div', { 'class': 'cbi-section' }, [
 					E('h3', _('Current Core')),
@@ -191,18 +223,23 @@ return view.extend({
 		});
 	},
 
+	rollbackState: function (product) {
+		return product === 'core' ? this.core : this.updates?.[product];
+	},
+
 	releasePanel: function (product, channels) {
-		const isCore = product === 'core';
+		const target = this.targets[product];
 		const info = this.updates?.[product] || {
 			installed: this.core.installed, channel: this.core.release_channel
 		};
-		const rollback = isCore ? this.core : info;
-		const disabled = this.busy || this.recovery || !this.updates || (isCore && !this.core.supported);
+		const rollback = this.rollbackState(product);
+		const disabled = this.busy || this.recovery || !this.updates || (product !== 'luci' && !this.core.supported);
 		const canRestore = !this.busy && (rollback.recovery_pending || (!this.recovery && rollback.rollback_available));
 		const candidate = info.failed || !info.available ? '' : info.latest;
 		const id = 'spike-' + product + '-version';
 		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', isCore ? _('Spike Core') : _('LuCI interface')),
+			E('h3', target.title),
+			product === 'apply' ? E('p', _('spike-apply coordinates configuration changes, updates and rollbacks.')) : '',
 			E('table', { 'class': 'table spike-kv-table' }, [
 				row(_('Installed'), info.installed),
 				row(_('Release channel'), channels[info.channel] || _('Unknown', 'spike')),
@@ -237,16 +274,17 @@ return view.extend({
 					'class': 'btn cbi-button-negative important',
 					'disabled': canRestore ? null : '',
 					'click': ui.createHandlerFn(this, () => this.handleRollback(product))
-				}, isCore ? (rollback.recovery_pending ? _('Recover Core') : _('Roll back Core'))
-					: (rollback.recovery_pending ? _('Recover LuCI') : _('Roll back LuCI', 'spike')))
+				}, rollback.recovery_pending ? target.recoverLabel : target.rollbackLabel)
 			])
 		]);
 	},
 
 	checkIfDue: function () {
 		const now = Date.now() / 1000;
-		if (![this.updates.core, this.updates.luci].some(info =>
-			info.channel !== 'manual' && now - Number(info.checked_at || 0) >= CHECK_INTERVAL_SECONDS))
+		if (!this.products.some(product => {
+			const info = this.updates[product];
+			return info.channel !== 'manual' && now - Number(info.checked_at || 0) >= CHECK_INTERVAL_SECONDS;
+		}))
 			return;
 		return this.submit(() => spike.checkUpdates(), { automatic: true });
 	},
@@ -254,7 +292,7 @@ return view.extend({
 	submit: async function (request, { rollback, automatic } = {}) {
 		if (this.busy || this.submitting)
 			return;
-		const recovering = rollback === 'core' ? this.core.recovery_pending : rollback && this.updates?.[rollback]?.recovery_pending;
+		const recovering = rollback && this.rollbackState(rollback)?.recovery_pending === true;
 		if (!recovering && (this.recovery || (!this.updates && rollback !== 'core'))) {
 			notice(_('Recovery is required. Review the operation before continuing.', 'spike'));
 			return;
@@ -285,6 +323,7 @@ return view.extend({
 		const pending = await uci.changes();
 		return pending.spike?.length || this.coreChannel.formvalue('main') !== this.core.release_channel ||
 			this.luciChannel.formvalue('main') !== (this.updates?.luci.channel || uci.get('spike', 'main', 'luci_release_channel') || 'stable') ||
+			(this.applyChannel && this.applyChannel.formvalue('main') !== (this.updates.apply.channel || 'stable')) ||
 			this.downloadSource.formvalue('main') !== this.core.download_source ||
 			(this.githubToken.formvalue('main') || '') !== (uci.get('spike', 'main', 'core_github_token') || '') ||
 			(this.autoCheck.formvalue('main') === '1') !== !!this.core.auto_check;
@@ -310,36 +349,33 @@ return view.extend({
 		const version = (document.getElementById('spike-' + product + '-version')?.value || '').trim();
 		const error = versionError(version, this.updates[product].channel);
 		if (error) return notice(error, 'danger');
-		return this.submit(() => product === 'core' ? spike.corePrepare(version) : spike.luciPrepare(version));
+		return this.submit(() => this.targets[product].prepare(version));
 	},
 
 	handleInstall: function (product) {
 		if (this.recovery) return notice(_('Recovery is required. Review the operation before continuing.', 'spike'));
 		const version = this.updates[product].prepared;
-		const isCore = product === 'core';
-		return this.confirm(isCore ? _('Install Core', 'spike') : _('Install LuCI', 'spike'),
+		const target = this.targets[product];
+		return this.confirm(target.installTitle,
 			_('Install the checked version %s?').format(version),
-			isCore ? _('Spike will restart if validation succeeds and the service is running.')
-				: _('This replaces the LuCI interface only. Reload the page after rpcd restarts.'),
+			target.detail,
 			_('Install', 'spike'),
-			() => this.submit(() => isCore ? spike.coreInstall(version) : spike.luciInstall(version)));
+			() => this.submit(() => target.install(version)));
 	},
 
 	handleRollback: function (product) {
-		if (product === 'luci') {
-			const recovery = this.updates.luci.recovery_pending;
-			return this.confirm(recovery ? _('Recover LuCI') : _('Roll back LuCI', 'spike'),
-				recovery ? _('Recover the interrupted LuCI update?') : _('Restore the previous LuCI interface?'),
-				_('This replaces the LuCI interface only. Reload the page after rpcd restarts.'),
-				recovery ? _('Recover LuCI') : _('Roll back LuCI', 'spike'), () => this.submit(() => spike.luciRollback(), { rollback: product }));
-		}
-		const recovering = this.core.recovery_pending;
+		const target = this.targets[product];
+		const recovering = this.rollbackState(product).recovery_pending === true;
+		const label = recovering ? target.recoverLabel : target.rollbackLabel;
+		const restore = () => this.submit(() => target.rollback(), { rollback: product });
+		if (product !== 'core')
+			return this.confirm(label, recovering ? target.recoverQuestion : target.rollbackQuestion, target.detail, label, restore);
 		return this.confirm(recovering ? _('Recover Spike Core') : _('Roll back Spike Core'),
 			recovering ? _('Recover the interrupted Core transition using its retained recovery state?')
 				: _('Replace the installed Core with the single rollback version %s?').format(this.core.rollback || '—'),
 			recovering ? _('Recovery restores the previous binary and running state, or finalizes an already committed transition.')
 				: _('Spike will restart if the rollback passes validation.'),
-			recovering ? _('Recover Core') : _('Roll back Core'), () => this.submit(() => spike.coreRollback(), { rollback: product }));
+			label, restore);
 	},
 
 	confirm: function (title, question, detail, label, confirm) {

@@ -38,6 +38,9 @@ const callCoreRollback = declareSpike('core_rollback');
 const callLuciPrepare = declareSpike('luci_prepare', ['version']);
 const callLuciInstall = declareSpike('luci_install', ['version']);
 const callLuciRollback = declareSpike('luci_rollback');
+const callApplyPrepare = declareSpike('apply_prepare', ['version']);
+const callApplyInstall = declareSpike('apply_install', ['version']);
+const callApplyRollback = declareSpike('apply_rollback');
 const callStatus = declareSpike('status');
 const callReady = declareSpike('ready');
 const callMetrics = declareSpike('metrics');
@@ -162,6 +165,8 @@ function stateLabel(value) {
 		prepared: _('Update downloaded and checked', 'spike'),
 		downloading_luci: _('Downloading the LuCI release archive', 'spike'),
 		validating_luci: _('Validating the LuCI update', 'spike'), installing_luci: _('Installing LuCI files', 'spike'),
+		downloading_coordinator: _('Downloading spike-apply', 'spike'),
+		validating_coordinator: _('Validating spike-apply', 'spike'), installing_coordinator: _('Installing spike-apply', 'spike'),
 		validating_core: _('Validating Core', 'spike'), stopping_for_preflight: _('Stopping for preflight', 'spike'),
 		previewing_reload: _('Previewing reload', 'spike'), syncing_subscriptions: _('Synchronizing subscriptions', 'spike'),
 		finalize_failed: _('Finalization failed', 'spike'), hot_reload: _('Hot reload', 'spike'),
@@ -175,6 +180,8 @@ function stateLabel(value) {
 		'check-updates': _('Check for updates', 'spike'),
 		'core-prepare': _('Download and check Core', 'spike'), 'luci-prepare': _('Download and check LuCI', 'spike'),
 		'luci-install': _('Install LuCI', 'spike'), 'luci-rollback': _('Roll back LuCI', 'spike'),
+		'apply-prepare': _('Download and check spike-apply', 'spike'),
+		'apply-install': _('Install spike-apply', 'spike'), 'apply-rollback': _('Roll back spike-apply', 'spike'),
 		'core-rollback': _('Roll back Core', 'spike'), 'capture-recover': _('Recover capture', 'spike'),
 		'config-recover': _('Recover configuration', 'spike'), 'profile-recover': _('Recover Profile', 'spike'),
 		'profile-create': _('Create Profile', 'spike'),
@@ -302,10 +309,13 @@ function knownMessage(text) {
 		'invalid Profile name': _('Invalid Profile name', 'spike'),
 		'invalid Core version': _('Invalid Core version', 'spike'),
 		'invalid LuCI version': _('Invalid LuCI version', 'spike'),
+		'invalid coordinator version': _('Invalid spike-apply version', 'spike'),
 		'invalid Core release channel': _('Invalid Core release channel', 'spike'),
 		'invalid LuCI release channel': _('Invalid LuCI release channel', 'spike'),
+		'invalid coordinator release channel': _('Invalid spike-apply release channel', 'spike'),
 		'stable channel requires a stable Core version': _('The stable channel only accepts stable versions.'),
 		'stable channel requires a stable LuCI version': _('The stable channel only accepts stable versions.'),
+		'stable channel requires a stable coordinator version': _('The stable channel only accepts stable versions.'),
 		'beta channel does not accept build metadata': _('The beta channel does not accept build metadata.'),
 		'beta channel does not accept development builds': _('The beta channel does not accept development builds.'),
 		'dev channel requires a timestamped development version': _('Enter a timestamped development version.'),
@@ -322,6 +332,13 @@ function knownMessage(text) {
 		'LuCI rollback is unavailable': _('No LuCI rollback is available.', 'spike'),
 		'LuCI installed successfully': _('LuCI installed successfully', 'spike'),
 		'LuCI rolled back successfully': _('LuCI rolled back successfully', 'spike'),
+		'Coordinator download or release verification failed': _('spike-apply download or verification failed.', 'spike'),
+		'Coordinator preflight failed': _('spike-apply preflight failed.', 'spike'),
+		'Coordinator activation failed': _('Failed to activate spike-apply.', 'spike'),
+		'Coordinator recovery is required': _('Recover the interrupted spike-apply update before continuing.', 'spike'),
+		'Coordinator rollback is unavailable': _('No spike-apply rollback is available.', 'spike'),
+		'Coordinator installed successfully': _('spike-apply installed successfully', 'spike'),
+		'Coordinator rolled back successfully': _('spike-apply rolled back successfully', 'spike'),
 	};
 	if (Object.hasOwn(known, text)) return known[text];
 	if (/permission denied|access denied/i.test(text)) return _('Permission denied. Check file and service permissions.', 'spike');
@@ -504,6 +521,9 @@ return baseclass.extend({
 	luciPrepare: function (version) { return callLuciPrepare(version || ''); },
 	luciInstall: function (version) { return callLuciInstall(version || ''); },
 	luciRollback: function () { return callLuciRollback(); },
+	applyPrepare: function (version) { return callApplyPrepare(version || ''); },
+	applyInstall: function (version) { return callApplyInstall(version || ''); },
+	applyRollback: function () { return callApplyRollback(); },
 	operationFailure,
 	operationOutcome,
 	waitApply: async function (id, interval) {

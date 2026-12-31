@@ -358,8 +358,8 @@ msgstr "打开此页面时，每天最多检查一次。不会自动安装更新
 msgid "Check draft"
 msgstr "校验草稿"
 
-msgid "Check for Core and LuCI releases. Download and validate each update before confirming installation."
-msgstr "检查核心和 LuCI 的新版本。下载并预检通过后，需确认才能安装。"
+msgid "Check each component for updates. Download and validate a version before confirming installation."
+msgstr "分别检查各组件的更新。下载并预检目标版本后，再确认安装。"
 
 msgctxt "spike"
 msgid "Check for updates"
@@ -777,6 +777,10 @@ msgid "Download and check LuCI"
 msgstr "下载并预检 LuCI"
 
 msgctxt "spike"
+msgid "Download and check spike-apply"
+msgstr "下载并预检 spike-apply"
+
+msgctxt "spike"
 msgid "Download and check this version again before installing."
 msgstr "请重新下载并预检此版本后再安装。"
 
@@ -808,6 +812,10 @@ msgstr "正在下载发行清单"
 msgctxt "spike"
 msgid "Downloading release metadata"
 msgstr "正在下载发行元数据"
+
+msgctxt "spike"
+msgid "Downloading spike-apply"
+msgstr "正在下载 spike-apply"
 
 msgctxt "spike"
 msgid "Downloading the LuCI release archive"
@@ -972,6 +980,10 @@ msgstr "失败"
 msgctxt "spike"
 msgid "Failed"
 msgstr "失败"
+
+msgctxt "spike"
+msgid "Failed to activate spike-apply."
+msgstr "spike-apply 激活失败。"
 
 msgid "Failures"
 msgstr "失败"
@@ -1237,6 +1249,10 @@ msgstr "安装 TUN 策略路由"
 msgid "Install module"
 msgstr "安装模块"
 
+msgctxt "spike"
+msgid "Install spike-apply"
+msgstr "安装 spike-apply"
+
 #, javascript-format
 msgid "Install the checked version %s?"
 msgstr "确认安装已通过预检的版本 %s？"
@@ -1253,6 +1269,10 @@ msgstr "无法确定已安装的版本。"
 msgctxt "spike"
 msgid "Installing LuCI files"
 msgstr "正在安装 LuCI 文件"
+
+msgctxt "spike"
+msgid "Installing spike-apply"
+msgstr "正在安装 spike-apply"
 
 msgctxt "spike"
 msgid "Interface"
@@ -1294,6 +1314,14 @@ msgstr "路由上下文无效，请检查填写的字段。"
 
 msgid "Invalid rule. Check the rule type, arguments and target policy."
 msgstr "规则无效。请检查规则类型、参数和目标策略。"
+
+msgctxt "spike"
+msgid "Invalid spike-apply release channel"
+msgstr "spike-apply 发布渠道无效"
+
+msgctxt "spike"
+msgid "Invalid spike-apply version"
+msgstr "spike-apply 版本无效"
 
 #, javascript-format
 msgid "Invalid target file %s."
@@ -1740,6 +1768,10 @@ msgstr "没有结果"
 
 msgid "No session pool metrics are available."
 msgstr "暂无会话池指标。"
+
+msgctxt "spike"
+msgid "No spike-apply rollback is available."
+msgstr "没有可用于回退的 spike-apply 版本。"
 
 msgid "No transition currently owns the operation lock."
 msgstr "当前没有状态切换持有操作锁。"
@@ -2309,6 +2341,9 @@ msgctxt "spike"
 msgid "Recover configuration"
 msgstr "恢复配置"
 
+msgid "Recover spike-apply"
+msgstr "恢复 spike-apply"
+
 msgid "Recover the interrupted Core transition using its retained recovery state?"
 msgstr "使用保留的恢复状态处理已中断的 Core 变更？"
 
@@ -2318,6 +2353,13 @@ msgstr "请先恢复中断的 LuCI 更新，再继续操作。"
 
 msgid "Recover the interrupted LuCI update?"
 msgstr "恢复中断的 LuCI 更新？"
+
+msgctxt "spike"
+msgid "Recover the interrupted spike-apply update before continuing."
+msgstr "请先恢复中断的 spike-apply 更新，再继续操作。"
+
+msgid "Recover the interrupted spike-apply update?"
+msgstr "恢复中断的 spike-apply 更新？"
 
 msgctxt "spike"
 msgid "Recovering"
@@ -2478,6 +2520,9 @@ msgstr "正在重启"
 msgid "Restore the previous LuCI interface?"
 msgstr "还原到上一版 LuCI 界面？"
 
+msgid "Restore the previous spike-apply coordinator?"
+msgstr "还原到上一版 spike-apply 协调器？"
+
 msgid "Restore the retained Profile and previous running state? Active connections may be interrupted. Already committed changes will not be undone."
 msgstr "恢复保留的 Profile 和之前的运行状态？现有连接可能中断。已经提交的变更不会被撤销。"
 
@@ -2558,6 +2603,10 @@ msgstr "回退 LuCI"
 
 msgid "Roll back Spike Core"
 msgstr "回退 Spike Core"
+
+msgctxt "spike"
+msgid "Roll back spike-apply"
+msgstr "回退 spike-apply"
 
 msgid "Roll back subscription"
 msgstr "回退订阅"
@@ -3239,6 +3288,9 @@ msgstr "这些操作查询正在运行的 Spike。前端不会复制路由或 DN
 msgid "This Core version may omit validation warnings."
 msgstr "当前 Core 版本可能不会返回校验警告。"
 
+msgid "This coordinator can update Core and LuCI. Upgrade the OpenWrt spike package once to enable independent spike-apply updates."
+msgstr "当前协调器可以更新 Core 和 LuCI。请先升级一次 OpenWrt 的 spike 软件包，之后即可独立更新 spike-apply。"
+
 msgid "This does not clear the bounded Control API log."
 msgstr "此操作不会清除有容量限制的 Control API 日志。"
 
@@ -3250,6 +3302,9 @@ msgstr "此操作仅解除对未确认结果的观察，不会取消或回滚模
 
 msgid "This option is managed by a dedicated field."
 msgstr "此选项由专用字段管理。"
+
+msgid "This replaces only the spike-apply coordinator. Core and LuCI stay unchanged."
+msgstr "本次操作仅替换 spike-apply 协调器，Core 和 LuCI 保持不变。"
 
 msgid "This replaces the LuCI interface only. Reload the page after rpcd restarts."
 msgstr "仅替换 LuCI 界面。请在 rpcd 重启后刷新页面。"
@@ -3524,6 +3579,10 @@ msgid "Validating Core"
 msgstr "正在校验 Core"
 
 msgctxt "spike"
+msgid "Validating spike-apply"
+msgstr "正在预检 spike-apply"
+
+msgctxt "spike"
 msgid "Validating the LuCI update"
 msgstr "正在预检 LuCI 更新"
 
@@ -3657,6 +3716,31 @@ msgstr "源 IP 或客户端"
 
 msgid "source port"
 msgstr "源端口"
+
+msgid "spike-apply coordinates configuration changes, updates and rollbacks."
+msgstr "spike-apply 负责协调配置变更、更新和回退。"
+
+msgid "spike-apply coordinator"
+msgstr "spike-apply 协调器"
+
+msgctxt "spike"
+msgid "spike-apply download or verification failed."
+msgstr "spike-apply 下载或校验失败。"
+
+msgctxt "spike"
+msgid "spike-apply installed successfully"
+msgstr "spike-apply 安装成功"
+
+msgctxt "spike"
+msgid "spike-apply preflight failed."
+msgstr "spike-apply 预检失败。"
+
+msgid "spike-apply release channel"
+msgstr "spike-apply 发布渠道"
+
+msgctxt "spike"
+msgid "spike-apply rolled back successfully"
+msgstr "spike-apply 已成功回退"
 
 msgid "underlying"
 msgstr "底层链路"

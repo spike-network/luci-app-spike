@@ -737,19 +737,20 @@ function submit_apply(action, argument) {
 
 function submit_release(product, step, request) {
 	const version = req_args(request).version;
+	const name = { core: 'Core', luci: 'LuCI', apply: 'coordinator' }[product];
 	const parts = type(version) == 'string' && length(version) <= 96 &&
 		match(version, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/);
 	// Check numeric identifiers in the prerelease only, excluding build metadata.
 	if (!parts || match(parts[4] || '', /(^-|\.)0[0-9]+(\.|$)/))
-		return { ok: false, error: product == 'core' ? 'invalid Core version' : 'invalid LuCI version' };
+		return { ok: false, error: 'invalid ' + name + ' version' };
 	const uci = cursor();
 	uci.load('spike');
 	const channel = uci.get('spike', 'main', product + '_release_channel') || 'stable';
 	uci.unload('spike');
 	if (!match(channel, /^(stable|beta|dev|manual)$/))
-		return { ok: false, error: product == 'core' ? 'invalid Core release channel' : 'invalid LuCI release channel' };
+		return { ok: false, error: 'invalid ' + name + ' release channel' };
 	if (channel == 'stable' && match(version, /[-+]/))
-		return { ok: false, error: product == 'core' ? 'stable channel requires a stable Core version' : 'stable channel requires a stable LuCI version' };
+		return { ok: false, error: 'stable channel requires a stable ' + name + ' version' };
 	if (channel == 'beta' && match(version, /\+/))
 		return { ok: false, error: 'beta channel does not accept build metadata' };
 	const dev = match(version, /^[0-9]+\.[0-9]+\.[0-9]+-[0-9]{12}([0-9]{2})?-[0-9a-f]{8}$/);
@@ -964,6 +965,7 @@ function configuration_diff_snapshot(applied_dir) {
 		{ key: 'apply_ready_timeout' },
 		{ key: 'core_release_channel' },
 		{ key: 'luci_release_channel' },
+		{ key: 'apply_release_channel' },
 		{ key: 'update_auto_check' },
 		{ key: 'core_download_source' },
 		{ key: 'core_github_token', sensitive: true }
@@ -1304,9 +1306,14 @@ const methods = {
 		call: function () {
 			const result = run(SPIKE_APPLY + ' update-status');
 			const status = parse_json_output(result.stdout, result.code);
-			if (result.code != 0 || status.ok !== true || type(status.core) != 'object' || type(status.luci) != 'object')
+			if (result.code != 0 || status.ok !== true || type(status.core) != 'object' || type(status.luci) != 'object' ||
+				(status.apply != null && type(status.apply) != 'object'))
 				return { ok: false, error: 'update status unavailable' };
-			return { ok: true, core: status.core, luci: status.luci };
+			const updates = { ok: true, core: status.core, luci: status.luci };
+			// Coordinators without self-update support still manage Core and LuCI.
+			if (status.apply != null)
+				updates.apply = status.apply;
+			return updates;
 		}
 	},
 
@@ -1340,6 +1347,26 @@ const methods = {
 	luci_rollback: {
 		call: function () {
 			return submit_apply('luci-rollback');
+		}
+	},
+
+	apply_prepare: {
+		args: { version: '' },
+		call: function (request) {
+			return submit_release('apply', 'prepare', request);
+		}
+	},
+
+	apply_install: {
+		args: { version: '' },
+		call: function (request) {
+			return submit_release('apply', 'install', request);
+		}
+	},
+
+	apply_rollback: {
+		call: function () {
+			return submit_apply('apply-rollback');
 		}
 	},
 

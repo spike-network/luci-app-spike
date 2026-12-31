@@ -63,7 +63,7 @@ function makeCursor(data) {
 }
 const baseMain = {
   enabled: "1", profile: "example.conf", capture: "tproxy", dns_mode: "fake-ip",
-  core_release_channel: "stable", apply_ready_timeout: "120",
+  core_release_channel: "stable", apply_release_channel: "stable", apply_ready_timeout: "120",
 };
 const appliedData = {
   main: { ...baseMain },
@@ -71,7 +71,7 @@ const appliedData = {
   subscription: [{ ".type": "subscription", ".name": "cfg02", enabled: "1", name: "mock-sub", url: "https://mock-user:mock-secret@example.test/sub" }],
 };
 const desiredData = {
-  main: { ...baseMain, dns_mode: "redir-host", core_release_channel: "beta", apply_ready_timeout: "180" },
+  main: { ...baseMain, dns_mode: "redir-host", core_release_channel: "beta", apply_release_channel: "dev", apply_ready_timeout: "180" },
   client_policy: [{ ".type": "client_policy", ".name": "cfg99", enabled: "1", source: "192.0.2.20/32", policy: "PROXY" }],
   subscription: [{ ".type": "subscription", ".name": "cfg98", enabled: "1", name: "mock-sub", url: "https://mock-user:mock-secret-2@example.test/sub2" }],
 };
@@ -104,6 +104,7 @@ assert.equal(diff.in_sync, false);
 const byField = new Map(diff.changes.map((c) => [c.field, c]));
 assert.deepEqual(byField.get("dns_mode"), { field: "dns_mode", before: "fake-ip", after: "redir-host", sensitive: false });
 assert.deepEqual(byField.get("core_release_channel"), { field: "core_release_channel", before: "stable", after: "beta", sensitive: false });
+assert.deepEqual(byField.get("apply_release_channel"), { field: "apply_release_channel", before: "stable", after: "dev", sensitive: false });
 assert.deepEqual(byField.get("apply_ready_timeout"), { field: "apply_ready_timeout", before: "120", after: "180", sensitive: false });
 assert.equal(byField.get("client_policy")?.sensitive, false);
 assert.deepEqual(byField.get("subscription"), { field: "subscription", before: "1 entries", after: "1 entries", sensitive: true });

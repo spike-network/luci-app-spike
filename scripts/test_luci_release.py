@@ -188,7 +188,7 @@ class ReleaseTest(unittest.TestCase):
             file.chmod(0o755)
 
         script("bin/uci", """case "$3" in
-            *.core_release_channel) echo manual ;;
+            *.core_release_channel|*.apply_release_channel) echo manual ;;
             *.luci_release_channel) echo dev ;;
             *) exit 1 ;;
         esac""")

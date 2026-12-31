@@ -52,7 +52,7 @@ function flatten(node) {
 }
 const defaults = {
   core_download_source: "auto", update_auto_check: "0",
-  core_release_channel: "stable", luci_release_channel: "stable"
+  core_release_channel: "stable", luci_release_channel: "stable", apply_release_channel: "stable"
 };
 const uciStub = { load: async () => ({}), changes: async () => ({}), get: () => "" };
 function mockForm(values = defaults) {
@@ -175,6 +175,7 @@ async function updateView(options = {}) {
     ok: true,
     core: { channel: info.release_channel, ...options.updates?.core },
     luci: { channel: values.luci_release_channel, ...options.updates?.luci },
+    ...(options.updates?.apply ? { apply: { channel: values.apply_release_channel, ...options.updates.apply } } : {}),
   };
   const stub = method => async (...args) => {
     calls.push([method, ...args]);
@@ -185,8 +186,10 @@ async function updateView(options = {}) {
     coreStatus: async () => info, updateStatus: async () => data,
     applyStatus: async () => options.operation || { phase: "idle", result: "idle" },
   };
-  for (const method of ["checkUpdates", "corePrepare", "luciPrepare", "coreInstall", "luciInstall", "coreRollback", "luciRollback"])
-    spike[method] = stub(method);
+  spike.checkUpdates = stub("checkUpdates");
+  for (const product of ["core", "luci", "apply"])
+    for (const action of ["Prepare", "Install", "Rollback"])
+      spike[product + action] = stub(product + action);
   let modal = null;
   const ui = {
     createHandlerFn: (owner, fn) => (...args) => fn.apply(owner, args),
@@ -207,7 +210,7 @@ async function updateView(options = {}) {
     return source.filter(n => n.tag === "button" &&
       (n.children === label || n.children[0]?.text === label))[index]?.attrs;
   }
-  return { calls, nodes, notifications, values, inputs, page, button: findButton,
+  return { calls, nodes, notifications, values, inputs, page, button: findButton, get modal() { return modal; },
     modalButton: label => findButton(label, 0, flatten(modal)) };
 }
 
@@ -222,6 +225,9 @@ const release = {
     updates: { core: release, luci: { ...release, latest: dev } },
   });
   assert.deepEqual(view.calls, [], "page open does not check or download by default");
+  assert.equal(view.inputs["spike-apply-version"], undefined, "legacy coordinators have no self-update actions");
+  assert.equal(view.page.applyChannel, undefined);
+  assert.match(JSON.stringify(view.nodes), /Upgrade the OpenWrt spike package once/);
   assert.equal(view.inputs["spike-core-version"].value, release.latest);
   assert.equal(view.inputs["spike-luci-version"].value, dev);
   assert.ok(view.nodes.find(node => node.tag === "pre" && node.children[0].text === release.notes));
@@ -260,11 +266,11 @@ const release = {
   await dirty.modalButton("Install").click();
   assert.equal(dirty.calls.length, 0, "pending UCI changes block installation");
 }
-for (const [product, name] of [["core", "Core"], ["luci", "LuCI"]]) {
+for (const [product, name] of [["core", "Core"], ["luci", "LuCI"], ["apply", "spike-apply"]]) {
   const pending = { spike: [["set", "main", "update_auto_check", "1"]] };
   for (const recovery_pending of [false, true]) {
     const state = { recovery_pending, rollback_available: true };
-    const options = product === "core" ? { core: state } : { updates: { luci: state } };
+    const options = product === "core" ? { core: state } : { updates: { [product]: state } };
     const label = (recovery_pending ? "Recover " : "Roll back ") + name;
     for (const dirty of ["pending", "edited", "unreadable"]) {
       const view = await updateView({ ...options,
@@ -284,6 +290,10 @@ for (const [product, name] of [["core", "Core"], ["luci", "LuCI"]]) {
   const old = await updateView({ updates: null });
   assert.equal(old.button("Check for updates").disabled, "");
   assert.equal(old.button("Download and check").disabled, "");
+  const fallback = await updateView({ updates: null, core: { rollback_available: true } });
+  await fallback.button("Roll back Core").click();
+  await fallback.modalButton("Roll back Core").click();
+  assert.deepEqual(fallback.calls, [["coreRollback"]], "keep Core rollback on pre-update coordinators");
   const recovering = await updateView({ updates: { luci: { recovery_pending: true } } });
   assert.equal(recovering.button("Check for updates").disabled, "");
   assert.equal(recovering.button("Download and check").disabled, "");
@@ -291,6 +301,59 @@ for (const [product, name] of [["core", "Core"], ["luci", "LuCI"]]) {
   await recovering.button("Recover LuCI").click();
   await recovering.modalButton("Recover LuCI").click();
   assert.deepEqual(recovering.calls, [["luciRollback"]]);
+}
+{
+  const values = { core_release_channel: "manual", luci_release_channel: "manual", apply_release_channel: "dev" };
+  const apply = { ...release, latest: dev, prepared: dev, rollback_available: true };
+  const view = await updateView({ values, updates: { apply } });
+  assert.ok(view.page.applyChannel);
+  assert.equal(view.button("Check for updates").disabled, null, "only the coordinator checks for releases");
+  assert.doesNotMatch(JSON.stringify(view.nodes), /Upgrade the OpenWrt spike package once/);
+  assert.ok(view.nodes.some(node => node.tag === "h3" && node.children === "spike-apply coordinator"));
+  assert.equal(view.inputs["spike-apply-version"].value, dev);
+  await view.button("Check for updates").click();
+  await view.button("Download and check", 2).click();
+  assert.deepEqual(view.calls, [["checkUpdates"], ["applyPrepare", dev]]);
+  view.inputs["spike-apply-version"].value = "1.2.3";
+  await view.button("Download and check", 2).click();
+  assert.equal(view.notifications.length, 1, "independent dev channel rejects a stable release");
+  await view.button("Install " + dev).click();
+  assert.equal(view.modal.title, "Install spike-apply");
+  assert.match(JSON.stringify(view.modal), /Core and LuCI stay unchanged/);
+  view.modalButton("Cancel").click();
+  assert.equal(view.calls.length, 2);
+  await view.button("Install " + dev).click();
+  await view.modalButton("Install").click();
+  assert.deepEqual(view.calls.at(-1), ["applyInstall", dev], "install the checked version, ignoring subsequent edits");
+  await view.button("Roll back spike-apply").click();
+  assert.match(JSON.stringify(view.modal), /Core and LuCI stay unchanged/);
+  assert.equal(view.calls.length, 3);
+  await view.modalButton("Roll back spike-apply").click();
+  assert.deepEqual(view.calls.at(-1), ["applyRollback"]);
+  view.values.apply_release_channel = "stable";
+  await view.button("Check for updates").click();
+  await view.button("Install " + dev).click();
+  await view.modalButton("Install").click();
+  assert.equal(view.calls.length, 4, "editing the coordinator channel blocks checks and installs");
+  const recovery = await updateView({ updates: { apply: { recovery_pending: true }, luci: { rollback_available: true } } });
+  assert.equal(recovery.button("Check for updates").disabled, "");
+  assert.equal(recovery.button("Download and check").disabled, "");
+  assert.equal(recovery.button("Roll back LuCI").disabled, "");
+  assert.equal(recovery.button("Recover spike-apply").disabled, null);
+  await recovery.button("Roll back LuCI").click();
+  await recovery.modalButton("Roll back LuCI").click();
+  assert.deepEqual(recovery.calls, [], "ordinary rollback cannot bypass another component's recovery gate");
+
+  const manual = { ...values, apply_release_channel: "manual", update_auto_check: "1" };
+  const storage = { getItem: () => null, setItem() {} };
+  for (const updates of [{}, { apply: {} }]) {
+    const noCheck = await updateView({ values: manual, updates, storage });
+    assert.equal(noCheck.button("Check for updates").disabled, "");
+    assert.deepEqual(noCheck.calls, []);
+  }
+  const auto = { values: { ...values, update_auto_check: "1" }, storage };
+  assert.deepEqual((await updateView({ ...auto, updates: { apply: {} } })).calls, [["checkUpdates"]]);
+  assert.deepEqual((await updateView({ ...auto, updates: { apply: { checked_at: Date.now() / 1000 } } })).calls, []);
 }
 {
   let checked;
@@ -307,4 +370,4 @@ for (const [product, name] of [["core", "Core"], ["luci", "LuCI"]]) {
   assert.deepEqual((await updateView(auto)).calls, [["checkUpdates"]]);
   assert.deepEqual((await updateView(auto)).calls, [], "missing timestamp after reload does not loop");
 }
-console.log("Dual release checks, preflight, confirmation, recovery, timing and settings guards passed");
+console.log("Two- and three-component release checks, preflight, confirmation, recovery, timing and settings guards passed");
