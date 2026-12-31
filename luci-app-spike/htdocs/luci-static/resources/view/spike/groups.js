@@ -134,6 +134,27 @@ function terminal(status) {
   return ["completed", "failed", "cancelled"].includes(status);
 }
 
+function taskSnapshots(result) {
+  const snapshots = [...(result?.tasks || []), ...(result?.active_tasks || [])];
+  const byId = new Map();
+  snapshots.forEach((task) => {
+    const key = String(task?.task_namespace || "legacy") + ":" + String(task?.id);
+    const previous = byId.get(key);
+    const previousSequence = Number(previous?.update_sequence || 0);
+    const nextSequence = Number(task?.update_sequence || 0);
+    if (
+      previous &&
+      (previousSequence || nextSequence
+        ? nextSequence < previousSequence
+        : (terminal(previous.status) && !terminal(task.status)) ||
+          Number(task.completed || 0) < Number(previous.completed || 0))
+    )
+      return;
+    byId.set(key, { ...task, event_namespace: result.event_namespace });
+  });
+  return Array.from(byId.values());
+}
+
 function activeGroupTask(tasks, group) {
   return (tasks || [])
     .filter((task) => task.group === group && !terminal(task.status))
@@ -258,7 +279,8 @@ return view.extend({
     this.batch = null;
     this.batchRevision = null;
     this.groups = data[0]?.groups || [];
-    this.tasks = data[1]?.tasks || [];
+    this.tasks = taskSnapshots(data[1]);
+    this.eventNamespace = data[0]?.event_namespace || data[1]?.event_namespace;
     this.testTargets = new Map();
     this.submittingTests = new Set();
     this.submittingSelections = new Set();
@@ -555,12 +577,13 @@ return view.extend({
           click: (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            const running = activeGroupTask(this.tasks, group.name);
-            return running ? this.handleCancel(running.id) : this.handleTest(group.name, "");
+            const running = groupTest.activeTask;
+            return running ? this.handleCancel(running) : this.handleTest(group.name, "");
           },
         },
         activeTask ? _("Cancel") : _("Test all"),
       );
+      groupTest.activeTask = activeTask;
       const details = E(
         "details",
         {
@@ -685,33 +708,18 @@ return view.extend({
         const namespace = String(result?.task_namespace || "");
         const previousTasks = this.tasks || [];
         const namespaceChanged =
-          namespace && this.taskNamespace && namespace !== this.taskNamespace;
+          (namespace && this.taskNamespace && namespace !== this.taskNamespace) ||
+          (result?.event_namespace && result.event_namespace !== this.eventNamespace);
+        if (result?.event_namespace) this.eventNamespace = result.event_namespace;
         if (namespaceChanged) {
           this.testTargets.clear();
           this.tasks = [];
         }
         if (namespace) this.taskNamespace = namespace;
-        const snapshots = [...(result?.tasks || []), ...(result?.active_tasks || [])];
-        const byId = new Map();
-        snapshots.forEach((task) => {
-          const key = String(task?.task_namespace || "legacy") + ":" + String(task?.id);
-          const previous = byId.get(key);
-          const previousSequence = Number(previous?.update_sequence || 0);
-          const nextSequence = Number(task?.update_sequence || 0);
-          if (
-            previous &&
-            (previousSequence || nextSequence
-              ? nextSequence < previousSequence
-              : (terminal(previous.status) && !terminal(task.status)) ||
-                Number(task.completed || 0) < Number(previous.completed || 0))
-          )
-            return;
-          byId.set(key, task);
-        });
         const previouslyActive = new Set(
           (this.tasks || []).filter((task) => !terminal(task.status)).map((task) => task.id),
         );
-        this.tasks = Array.from(byId.values());
+        this.tasks = taskSnapshots(result);
         rememberTaskTargets(this.testTargets, this.tasks);
         this.syncTestState();
         if (this.taskMonitorFailed) {
@@ -774,6 +782,7 @@ return view.extend({
     });
     this.groupBox.querySelectorAll(".spike-group-test").forEach((button) => {
       const active = activeGroupTask(this.tasks, button.dataset.group);
+      button.activeTask = active;
       const label = active ? _("Cancel") : _("Test all");
       button.classList.toggle("is-testing", !!active);
       button.title = label;
@@ -900,11 +909,12 @@ return view.extend({
       return Promise.resolve();
     this.submittingTests.add(key);
     return spike
-      .groupTest(group, member)
+      .groupTest(group, member, this.eventNamespace)
       .then((task) => {
         const err = spike.errorText(task);
         if (err) return ui.addNotification(null, E("p", err), "danger");
-        if (task?.id != null) {
+        if (task?.id != null && task.event_namespace === this.eventNamespace &&
+            task.task_namespace === this.taskNamespace) {
           if (Number(task.completed || 0) > 0) this.groupHealthRefreshNeeded = true;
           if (member) this.testTargets.set(String(task.id), member);
           this.tasks = [task, ...this.tasks.filter((candidate) => candidate.id !== task.id)];
@@ -915,12 +925,21 @@ return view.extend({
       .finally(() => this.submittingTests.delete(key));
   },
 
-  handleCancel: function (id) {
-    return spike.groupTestCancel(id).then((result) => {
-      const err = spike.errorText(result);
-      if (err) return ui.addNotification(null, E("p", err), "danger");
+  handleCancel: async function (task) {
+    if (!task?.event_namespace || task.event_namespace !== this.eventNamespace ||
+        !task.task_namespace || task.task_namespace !== this.taskNamespace ||
+        !this.tasks.includes(task) || terminal(task.status)) {
+      ui.addNotification(null, E("p", _("The runtime changed. Refresh its status before retrying.", "spike")), "warning");
       return this.refreshTasks();
-    });
+    }
+    try {
+      const result = await spike.groupTestCancel(task.id, task.event_namespace);
+      const err = spike.errorText(result);
+      if (err) ui.addNotification(null, E("p", err), "danger");
+    } catch (error) {
+      ui.addNotification(null, E("p", spike.errorText(error)), "danger");
+    }
+    return this.refreshTasks();
   },
 
   setupBatch: function (revision) {

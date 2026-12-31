@@ -77,7 +77,7 @@ for (const name of ["group_test_context", "group_test", "group_test_task", "grou
     "type",
     "match",
     "sprintf",
-    "throughput_task_id",
+    "throughput_task_id", "index", "chr",
     "return ({" + block + "})." + name + ".call;",
   )(
     (request) => request.args,
@@ -87,6 +87,7 @@ for (const name of ["group_test_context", "group_test", "group_test_task", "grou
     (value, pattern) => typeof value === "string" && value.match(pattern),
     (_format, value) => String(value),
     (value) => /^[1-9][0-9]{0,15}$/.test(value) && Number(value) <= Number.MAX_SAFE_INTEGER,
+    (value, item) => value.indexOf(item), String.fromCharCode,
   );
 }
 const bridge = new Function(
@@ -211,8 +212,8 @@ const page = new Function(
 const data = () => [
   { revision: 7, groups },
   {
-    task_namespace: "mock-tasks",
-    tasks: [{ id: 99, revision: 7, group: "mock-busy", status: "running", results: [] }],
+    task_namespace: "mock-tasks", event_namespace: namespace,
+    tasks: [{ id: 99, task_namespace: "mock-tasks", revision: 7, group: "mock-busy", status: "running", results: [] }],
   },
 ];
 const find = (id) => descendants(page.root).find((node) => node.attrs.id === id);
@@ -317,9 +318,21 @@ try {
   assert.equal(
     requests.length,
     legacyBefore + 1,
-    "legacy single-group calls keep their direct path",
+    "single-group calls observe the current runtime",
   );
-  assert.equal(requests.at(-1).expected, undefined);
+  assert.equal(requests.at(-1).expected, namespace);
+  assert.equal(legacy.event_namespace, namespace);
+  page.tasks = [legacy];
+  page.refreshTasks = async () => {};
+  await page.handleCancel(legacy);
+  assert.equal(requests.at(-1).method, "DELETE");
+  assert.equal(requests.at(-1).expected, "mock-runtime");
+  const beforeStale = requests.length;
+  namespace = "mock-restarted";
+  await page.handleCancel(legacy);
+  assert.equal(requests.length, beforeStale, "a stale single cancellation cannot reach a reused id");
+  assert.equal(handlers.group_test_cancel({ args: { id: "42" } }).http_status, 400);
+  namespace = "mock-runtime";
   const invalidBefore = requests.length;
   assert.equal(
     handlers.group_test({ args: { group: "mock-one", namespace: "mock/bad" } }).http_status,

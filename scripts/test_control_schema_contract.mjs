@@ -338,7 +338,7 @@ const emptyIds = call("provider_refresh_start", { ids: [] });
 assert.equal(emptyIds.requests.length, 0);
 assert.equal(emptyIds.result.ok, false);
 assert.equal(emptyIds.result.http_status, 400);
-for (const method of ["throughput_task", "throughput_cancel", "connection_kill"]) {
+for (const method of ["throughput_task", "throughput_cancel", "connection_kill", "group_test_cancel"]) {
   for (const ns of ["", "mock/ns", "mock\0ns"]) {
     const rejected = call(method, { id: "1", namespace: ns });
     assert.equal(rejected.requests.length, 0, `${method} must reject invalid namespace`);
