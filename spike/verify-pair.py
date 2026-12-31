@@ -77,6 +77,15 @@ def main():
             isinstance(status.get(product), dict) and "prepared" in status[product]
             for product in ("core", "luci")
         ), "coordinator lacks staged Core and LuCI updates")
+        require(isinstance(status.get("apply"), dict) and "prepared" in status["apply"],
+                "coordinator lacks staged self-updates")
+        info = json.loads(run("spike-apply", "coordinator-info"))
+        require(info.get("ok") is True and info.get("coordinator_api") == 1
+                and info.get("version") and status["apply"].get("installed") == info["version"],
+                "coordinator lacks update protocol v1")
+        if pinned:
+            require(run("spike-apply", "--version").strip() == "spike-apply " + version.removeprefix("spike "),
+                    "coordinator and engine build identities differ")
         report = json.loads(run("spike", "--cache-dir", root / "cache", "--state-dir", root / "state",
                                 "--runtime-dir", root / "run", "check", "-f", converted, "--compat"))
         require(report.get("parsed") is True and isinstance(report.get("validation_warnings"), list),

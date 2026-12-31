@@ -70,7 +70,11 @@ if [ "$1" = profile-text ]; then
   grep -q MATCH,DIRECT "$2" || exit 2
   printf '[Rule]\\nFINAL,DIRECT\\n' > "$3"
 elif [ "$1" = update-status ]; then
-  echo '{"ok":true,"core":{"prepared":""},"luci":{"prepared":""}}'
+  echo '{"ok":true,"core":{"prepared":""},"luci":{"prepared":""},"apply":{"prepared":"","installed":"0.1.0"}}'
+elif [ "$1" = --version ]; then
+  echo 'spike-apply 0.1.0 (${revision.slice(0, 8)})'
+elif [ "$1" = coordinator-info ]; then
+  echo '{"ok":true,"coordinator_api":1,"version":"0.1.0"}'
 elif [ "$1" = activate-coordinator ]; then
   if [ -n "$MOCK_ATTEMPTS" ]; then
     attempt=$(cat "$MOCK_ATTEMPTS")
@@ -344,6 +348,14 @@ console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(p
   const missingUpdates = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
   assert.notEqual(missingUpdates.status, 0);
   assert.match(missingUpdates.stderr, /lacks staged Core and LuCI updates/);
+  write(obsolete, readFileSync(mockApply, 'utf8').replace('"apply":{', '"other":{'), 0o755);
+  const noSelfUpdate = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
+  assert.notEqual(noSelfUpdate.status, 0);
+  assert.match(noSelfUpdate.stderr, /lacks staged self-updates/);
+  write(obsolete, readFileSync(mockApply, 'utf8').replace('"coordinator_api":1', '"coordinator_api":2'), 0o755);
+  const wrongProtocol = makePrepare(local[0], `SPIKE_LOCAL_APPLY_BIN=${obsolete}`);
+  assert.notEqual(wrongProtocol.status, 0);
+  assert.match(wrongProtocol.stderr, /lacks update protocol v1/);
   assert.match(oldApply.stderr, /profile-text/);
   const oldCore = join(temp, 'old-core');
   write(oldCore, readFileSync(mockCore, 'utf8').replace(',"validation_warnings":[]', ''), 0o755);
