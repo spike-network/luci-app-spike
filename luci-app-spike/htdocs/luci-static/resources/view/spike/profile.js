@@ -5,6 +5,19 @@
 'require uci';
 'require tools.spike as spike';
 
+function profileFileName(value) {
+	const name = value.trim();
+	if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(name)) return null;
+	const file = name.endsWith('.conf') ? name : name + '.conf';
+	return file.includes('..') || file.endsWith('.conf.conf') ? null : file;
+}
+
+// The coordinator normalizes every UTF-8 byte independently.
+function subscriptionTarget(sectionId, stem) {
+	const bytes = new TextEncoder().encode(stem || sectionId);
+	return Array.from(bytes, byte => String.fromCharCode(byte).replace(/[^A-Za-z0-9._-]/, '_')).join('') + '.conf';
+}
+
 function notifyError(result, fallback) {
 	const err = spike.errorText(result, fallback);
 	if (err)
@@ -45,6 +58,9 @@ return view.extend({
 		const profiles = data[1]?.profiles || [];
 		const active = uci.get('spike', 'main', 'profile') || 'example.conf';
 		const subscriptionStatus = new Map((data[2]?.subscriptions || []).map((item) => [item.id, item]));
+		this.usedNames = new Set(profiles.map(item => item.name));
+		for (const item of subscriptionStatus.values())
+			this.usedNames.add(subscriptionTarget(item.id, item.name));
 		const m = new form.Map('spike');
 
 		const s = m.section(form.NamedSection, 'main', 'spike', _('Activation'));
@@ -62,7 +78,29 @@ return view.extend({
 		sub.nodescriptions = true;
 
 		sub.option(form.Flag, 'enabled', _('Enable'));
-		sub.option(form.Value, 'name', _('File stem'), _('Saved as /etc/spike/profiles/<name>.conf')).rmempty = false;
+		const stem = sub.option(form.Value, 'name', _('File stem'));
+		stem.rmempty = false;
+		const target = sub.option(form.DummyValue, '_target', _('Target file'));
+		target.textvalue = target.cfgvalue = (id) => subscriptionTarget(id, uci.get('spike', id, 'name'));
+		stem.onchange = function (ev, id, value) {
+			const field = document.getElementById(this.cbid(id));
+			if (!field) return;
+			const preview = document.getElementById(field.id + '-target') || E('output', { id: field.id + '-target', 'for': field.id });
+			preview.textContent = _('Target file %s').format(subscriptionTarget(id, value));
+			field.after(preview);
+		};
+		stem.validate = function (id, value) {
+			const file = subscriptionTarget(id, value);
+			if (!profileFileName(file))
+				return _('Invalid target file %s.').format(file);
+			for (const other of sub.cfgsections()) {
+				if (other === id) continue;
+				const otherName = this.formvalue(other) ?? uci.get('spike', other, 'name');
+				if (file === subscriptionTarget(other, otherName))
+					return _('Another subscription already uses %s.').format(file);
+			}
+			return true;
+		};
 		const url = sub.option(form.Value, 'url', _('URL'));
 		url.rmempty = false;
 		sub.option(form.Flag, 'auto_update', _('Daily update'));
@@ -190,12 +228,20 @@ return view.extend({
 					E('input', {
 						'id': 'spike-profile-new',
 						'placeholder': _('new-name.conf'),
-						'aria-label': _('New Profile file name')
+						'aria-label': _('New Profile file name'),
+						'input': (ev) => {
+							const file = profileFileName(ev.target.value);
+							document.getElementById('spike-profile-target').textContent = !file
+								? _('Enter a valid file name.')
+								: this.usedNames.has(file) ? _('%s is already in use.').format(file)
+								: _('New file %s').format(file);
+						}
 					}),
+					E('output', { 'id': 'spike-profile-target', 'for': 'spike-profile-new' }),
 					E('button', {
 						'class': 'btn cbi-button-add',
 						'click': ui.createHandlerFn(this, 'handleCreate')
-					}, _('Save as and apply')),
+					}, _('Save as new file')),
 					E('button', {
 						'class': 'btn cbi-button-negative',
 						'click': ui.createHandlerFn(this, 'handleDelete')
@@ -359,13 +405,15 @@ return view.extend({
 	},
 
 	handleCreate: function () {
-		const name = document.getElementById('spike-profile-new').value.trim();
+		const name = profileFileName(document.getElementById('spike-profile-new').value);
 		const textarea = document.getElementById('spike-profile-text');
 		if (!name)
-			return ui.addNotification(null, E('p', _('Enter a file name.')), 'danger');
+			return ui.addNotification(null, E('p', _('Enter a valid file name.')), 'danger');
+		if (name === this.editorName || this.usedNames?.has(name))
+			return ui.addNotification(null, E('p', _('%s is already in use.').format(name)), 'danger');
 		const content = textarea.value || '';
 		const editorName = this.editorName;
-		return spike.writeProfile(name, content)
+		return spike.createProfile(name, content)
 			.then((result) => waitProfileOperation(result, _('Unable to queue Profile creation')))
 			.then((operation) => {
 				if (operation?.result === 'succeeded') {

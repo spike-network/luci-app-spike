@@ -29,7 +29,7 @@
 					"module_toggle", "module_uninstall", "module_update_start", "reload", "reload_preview",
 					"dns_query", "dns_flush", "dns_delay", "script_evaluate", "panel_refresh",
 					"rule_match", "route_explain", "doctor", "check", "check_content",
-					"read_profile", "write_profile", "delete_profile", "update_subscription",
+					"read_profile", "write_profile", "create_profile", "delete_profile", "update_subscription",
 					"subscription_diff", "subscription_rollback", "clear_log", "throughput_start", "throughput_cancel", "policy_probe"
 				]
 			}

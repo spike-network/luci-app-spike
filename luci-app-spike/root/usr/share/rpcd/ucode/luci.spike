@@ -650,6 +650,41 @@ function submit_apply(action, argument) {
 	return parsed;
 }
 
+function submit_profile(action, request) {
+	const name = safe_profile_name(req_args(request).name);
+	if (!name)
+		return { ok: false, error: 'invalid profile name' };
+	const content = req_args(request).content || '';
+	if (length(content) > MAX_PROFILE_BYTES)
+		return { ok: false, error: 'profile is too large' };
+	const operation = submit_apply(action, name);
+	if (operation?.busy || operation?.ok !== true)
+		return operation;
+	const id = sprintf('%s', operation.operation_id || '');
+	if (!match(id, /^[0-9-]+$/))
+		return { ok: false, error: 'invalid operation id from apply worker' };
+	const dir = APPLY_OPERATIONS_DIR + '/' + id;
+	try {
+		if (writefile(dir + '/input.conf', content) == null) {
+			writefile(dir + '/input.error', 'write failed\n');
+			return { ok: false, operation_id: id, error: 'failed to stage Profile' };
+		}
+		if (writefile(dir + '/input.ready', 'ready\n') == null) {
+			writefile(dir + '/input.error', 'ready marker failed\n');
+			return { ok: false, operation_id: id, error: 'failed to commit Profile staging' };
+		}
+	}
+	catch (e) {
+		writefile(dir + '/input.error', 'staging exception\n');
+		return {
+			ok: false,
+			operation_id: id,
+			error: 'Profile staging failed: ' + sprintf('%s', e)
+		};
+	}
+	return { ok: true, operation_id: id, phase: operation.phase || 'awaiting_input', name };
+}
+
 function config_value(uci, config, key, is_list) {
 	const value = uci.get(config, 'main', key);
 	if (is_list) {
@@ -1806,38 +1841,14 @@ const methods = {
 	write_profile: {
 		args: { name: 'example.conf', content: '' },
 		call: function (request) {
-			const name = safe_profile_name(req_args(request).name);
-			if (!name)
-				return { ok: false, error: 'invalid profile name' };
-			const content = req_args(request).content || '';
-			if (length(content) > MAX_PROFILE_BYTES)
-				return { ok: false, error: 'profile is too large' };
-			const operation = submit_apply('profile-write', name);
-			if (!operation || operation.ok === false)
-				return operation;
-			const id = sprintf('%s', operation.operation_id || '');
-			if (!match(id, /^[0-9-]+$/))
-				return { ok: false, error: 'invalid operation id from apply worker' };
-			const dir = APPLY_OPERATIONS_DIR + '/' + id;
-			try {
-				if (writefile(dir + '/input.conf', content) == null) {
-					writefile(dir + '/input.error', 'write failed\n');
-					return { ok: false, operation_id: id, error: 'failed to stage Profile' };
-				}
-				if (writefile(dir + '/input.ready', 'ready\n') == null) {
-					writefile(dir + '/input.error', 'ready marker failed\n');
-					return { ok: false, operation_id: id, error: 'failed to commit Profile staging' };
-				}
-			}
-			catch (e) {
-				writefile(dir + '/input.error', 'staging exception\n');
-				return {
-					ok: false,
-					operation_id: id,
-					error: 'Profile staging failed: ' + sprintf('%s', e)
-				};
-			}
-			return { ok: true, operation_id: id, phase: operation.phase || 'awaiting_input', name };
+			return submit_profile('profile-write', request);
+		}
+	},
+
+	create_profile: {
+		args: { name: '', content: '' },
+		call: function (request) {
+			return submit_profile('profile-create', request);
 		}
 	},
 

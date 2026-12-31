@@ -30,7 +30,7 @@ function fixture() {
   const submit = async (...args) => { calls.push(args); return await admission; };
   const page = new Function("view", "ui", "spike", "document", "window", "E", "_", source)(
     { extend: (value) => value }, ui,
-    { ...presentation, writeProfile: submit, deleteProfile: submit,
+    { ...presentation, writeProfile: submit, createProfile: (...args) => submit("create", ...args), deleteProfile: submit,
       waitApply: async (id) => { waits.push(id); return await completion; },
       errorText: (result, fallback) => result?.error || fallback },
     { getElementById: (id) => controls[id] },
@@ -102,6 +102,20 @@ for (const action of ["save", "create", "delete"]) {
   assert.equal(changed.reloads(), 0);
 }
 
+for (const name of ["mock", "mock.conf", "reserved", ".hidden", "bad.conf.conf", "bad path"]) {
+  const f = fixture();
+  f.page.usedNames = new Set(["reserved.conf"]);
+  f.controls["spike-profile-new"].value = name;
+  await f.run("create");
+  assert.deepEqual(f.calls, [], "invalid or occupied names must not be written");
+}
+{
+  const f = fixture();
+  f.controls["spike-profile-new"].value = " copy ";
+  await f.run("create");
+  assert.deepEqual(f.calls, [["create", "copy.conf", "draft content"]]);
+}
+
 async function subscriptionFixture() {
   const notifications = [], waits = [], calls = [], subOptions = {};
   let modal, reloads = 0;
@@ -123,12 +137,14 @@ async function subscriptionFixture() {
     if (admission instanceof Error) throw admission;
     return await admission;
   };
+  const stems = { cfg01: "mock A", cfg02: "另一个" };
   const form = {
     Map: class {
       section(_type, name) {
         return {
+          cfgsections: () => Object.keys(stems),
           option: (_optType, optName) => {
-            const opt = { section: {}, value() {} };
+            const opt = { section: {}, value() {}, formvalue: id => stems[id] };
             if (name === "subscription") subOptions[optName] = opt;
             return opt;
           },
@@ -148,7 +164,7 @@ async function subscriptionFixture() {
     { extend: (value) => value },
     form,
     ui,
-    { get: () => "mock.conf" },
+    { get: (_cfg, id) => stems[id] || "mock.conf" },
     {
       ...presentation,
       pageHeader: () => makeNode("div", {}, []),
@@ -180,6 +196,7 @@ async function subscriptionFixture() {
     setAdmission(value) { admission = value; },
     setCompletion(value) { completion = value; },
     reloads: () => reloads,
+    subOptions,
     sort() { rows.reverse(); },
     run(action, index = 0) {
       const event = { type: "click" };
@@ -193,6 +210,14 @@ async function subscriptionFixture() {
       return modal[1].children[2].attrs.click();
     },
   };
+}
+
+{
+  const { subOptions } = await subscriptionFixture();
+  assert.equal(subOptions._target.textvalue("cfg01"), "mock_A.conf");
+  assert.equal(subOptions._target.textvalue("cfg02"), "_________.conf");
+  assert.match(subOptions.name.validate("cfg02", "mock_A"), /mock_A.conf/);
+  assert.equal(subOptions.name.validate("cfg02", "unique"), true);
 }
 
 for (const action of ["subscription-update", "subscription-diff", "subscription-rollback"]) {

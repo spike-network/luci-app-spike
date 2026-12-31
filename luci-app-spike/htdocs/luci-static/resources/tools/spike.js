@@ -95,6 +95,7 @@ const callCheckContent = declareSpike('check_content', ['content']);
 const callListProfiles = declareSpike('list_profiles');
 const callReadProfile = declareSpike('read_profile', ['name']);
 const callWriteProfile = declareSpike('write_profile', ['name', 'content']);
+const callCreateProfile = declareSpike('create_profile', ['name', 'content']);
 const callDeleteProfile = declareSpike('delete_profile', ['name']);
 const callUpdateSubscription = declareSpike('update_subscription', ['section']);
 const callSubscriptions = declareSpike('subscriptions');
@@ -161,6 +162,7 @@ function stateLabel(value) {
 		'uci-apply': _('Apply configuration', 'spike'), 'core-install': _('Install Core', 'spike'),
 		'core-rollback': _('Roll back Core', 'spike'), 'capture-recover': _('Recover capture', 'spike'),
 		'config-recover': _('Recover configuration', 'spike'), 'profile-recover': _('Recover Profile', 'spike'),
+		'profile-create': _('Create Profile', 'spike'),
 		'profile-write': _('Save Profile', 'spike'), 'profile-delete': _('Delete Profile', 'spike'),
 		subscription: _('Update subscription', 'spike'), 'subscription-rollback': _('Roll back subscription', 'spike'),
 	};
@@ -554,6 +556,7 @@ return baseclass.extend({
 	listProfiles: function () { return callListProfiles(); },
 	readProfile: function (name) { return callReadProfile(name); },
 	writeProfile: function (name, content) { return callWriteProfile(name, content); },
+	createProfile: function (name, content) { return callCreateProfile(name, content); },
 	deleteProfile: function (name) { return callDeleteProfile(name); },
 	updateSubscription: function (section) { return callUpdateSubscription(section); },
 	subscriptions: function () { return callSubscriptions(); },

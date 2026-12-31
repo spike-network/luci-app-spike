@@ -16,7 +16,7 @@ assert.deepEqual(new Set([...readonly, ...write]), methods, "every new RPC needs
 assert.equal([...readonly].some((method) => write.has(method)), false);
 for (const method of ["status", "groups", "settings_summary", "group_test_task", "apply_status", "events"])
   assert.ok(readonly.has(method), method);
-for (const method of ["stop_now", "write_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
+for (const method of ["stop_now", "write_profile", "create_profile", "core_install", "script_evaluate", "dns_flush", "read_profile", "subscription_diff"])
   assert.ok(write.has(method) && !readonly.has(method), method);
 assert.ok(!readonly.has("api") && !write.has("api") && !methods.has("api"), "generic api RPC must not exist");
 assert.equal(acl.read.uci, undefined, "raw UCI may contain reusable credentials");
@@ -272,3 +272,24 @@ assert.deepEqual(localCalls, [["POST", "/spike/module-updates", {
 moduleResponse = { ok: false, error: "runtime unavailable" };
 assert.deepEqual(modulesHandler(), { ok: false, error: "module inventory unavailable" });
 console.log("Read-only module inventory projection and redaction passed");
+
+
+const staged = [], actions = [];
+let busy = false;
+const stage = new Function(
+  "req_args", "safe_profile_name", "length", "MAX_PROFILE_BYTES", "submit_apply", "match", "sprintf",
+  "APPLY_OPERATIONS_DIR", "writefile",
+  source.slice(source.indexOf("function submit_profile("), source.indexOf("function config_value(")) + "\nreturn submit_profile;",
+)(
+  x => x, name => name, x => x.length, 1024,
+  (action, name) => { actions.push([action, name]); return { ok: true, busy, operation_id: "123-456" }; },
+  ucodeMatch, (_, x) => x, "/mock", (file, content) => staged.push([file, content]),
+);
+const createProfile = handler("create_profile", { submit_profile: stage });
+const draft = { name: "new.conf", content: "mock draft" };
+assert.equal(createProfile(draft).ok, true);
+assert.deepEqual(actions, [["profile-create", draft.name]]);
+assert.deepEqual(staged, [["/mock/123-456/input.conf", draft.content], ["/mock/123-456/input.ready", "ready\n"]]);
+busy = true;
+createProfile(draft);
+assert.equal(staged.length, 2, "busy operations must not receive another request's draft");
