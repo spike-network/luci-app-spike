@@ -102,7 +102,7 @@ valid_interface_name() {
 # The effective plan includes Profile defaults and the normalized client networks.
 # Never infer unrestricted access from absent UCI entries or a missing IP family.
 dns_plan() (
-	local status gateway kind forwarding ipv6 keys key value iface actual="" wanted="" count=0
+	local status gateway kind forwarding ipv6 capture_ipv6=0 keys key value iface actual="" wanted="" count=0
 	status="$(SPIKE_RUNTIME_GENERATION="$1" SPIKE_RUNTIME_NAMESPACE="$2" SPIKE_API_TIMEOUT=3 \
 		"$SPIKE_API" GET /spike/status)" || return 1
 	[ "$(printf '%s' "$status" | jsonfilter -e '@.ok')" = true ] || return 1
@@ -119,6 +119,12 @@ dns_plan() (
 	json_get_type kind ipv6_forwarding_enabled || return 1
 	[ "$kind" = boolean ] || return 1
 	json_get_var ipv6 ipv6_forwarding_enabled || return 1
+	# IPv6 admission can include LAN defaults even with a v4-only TUN or
+	# TPROXY. Older engines cannot confirm their active capture family.
+	if json_get_type kind capture_ipv6_enabled; then
+		[ "$kind" = boolean ] || return 1
+		json_get_var capture_ipv6 capture_ipv6_enabled || return 1
+	fi
 	set -f
 	for iface in $RUNTIME_GATEWAY_INTERFACE; do
 		valid_interface_name "$iface" || return 1
@@ -146,6 +152,7 @@ dns_plan() (
 	[ "$kind" = array ] && json_select client_cidrs || return 1
 	json_get_keys keys || return 1
 	count=0
+	set --
 	for key in $keys; do
 		json_get_type kind "$key" || return 1
 		[ "$kind" = string ] || return 1
@@ -156,15 +163,16 @@ dns_plan() (
 		esac
 		count=$((count + 1))
 		[ "$count" -le 256 ] && [ "${#value}" -le 49 ] || return 1
-		printf '%s\n' "$value"
+		set -- "$@" "$value"
 	done
-	[ "$count" -gt 0 ]
+	[ "$count" -gt 0 ] || return 1
+	printf '%s\n' "$@" | dns_sources "$capture_ipv6"
 )
 
 # Validate each prefix before it reaches the batch. Keep overlapping networks
 # in separate rules and use a family selector for a whole-family default.
 dns_sources() {
-	awk -F/ '
+	awk -F/ -v capture_ipv6="$1" '
 	function ipv4(s, i, part) {
 		if (split(s, part, /[.]/) != 4) return 0
 		for (i=1; i<=4; i++)
@@ -190,15 +198,15 @@ dns_sources() {
 	}
 	NF != 2 || $2 !~ /^(0|[1-9][0-9]?[0-9]?)$/ { exit 1 }
 	$0 == "0.0.0.0/0" { print "meta nfproto ipv4"; next }
-	$0 == "::/0" { print "meta nfproto ipv6"; next }
+	$0 == "::/0" { if (capture_ipv6) print "meta nfproto ipv6"; next }
 	$2 > 0 && $2 <= 32 && ipv4($1) { print "ip saddr " $0; next }
-	$2 > 0 && $2 <= 128 && ipv6($1) { print "ip6 saddr " $0; next }
+	$2 > 0 && $2 <= 128 && ipv6($1) { if (capture_ipv6) print "ip6 saddr " $0; next }
 	{ exit 1 }'
 }
 
 apply_rules() {
 	local capture="$RUNTIME_CAPTURE" tun_name="$RUNTIME_TUN_NAME" iface interfaces="" destination=""
-	local generation="$RUNTIME_GENERATION" plan sources source script
+	local generation="$RUNTIME_GENERATION" sources source script
 	if ! runtime_context_gateway_enabled \
 		|| [ -f "${SPIKE_STOPPING_FILE:-${SPIKE_RUNTIME_DIR:-/run/spike}/service-stopping}" ]; then
 		clear_rules
@@ -208,9 +216,7 @@ apply_rules() {
 
 	runtime_client_load "$generation" "${SPIKE_RUNTIME_NAMESPACE:-}" || return 1
 	dns_namespace="$RUNTIME_NAMESPACE"
-	plan="$(dns_plan "$generation" "$dns_namespace")" || return 1
-	sources="$(printf '%s\n' "$plan" | dns_sources)" || return 1
-	[ -n "$sources" ] || return 1
+	sources="$(dns_plan "$generation" "$dns_namespace")" || return 1
 	set -f
 	for iface in $RUNTIME_GATEWAY_INTERFACE; do
 		valid_interface_name "$iface" || return 1
@@ -229,7 +235,9 @@ apply_rules() {
 	script="add table $TABLE
 flush table $TABLE
 add chain $TABLE dstnat { type nat hook prerouting priority dstnat; policy accept; }"
+	# A valid IPv6-only plan on IPv4 capture must still flush stale redirects.
 	while IFS= read -r source; do
+		[ -n "$source" ] || continue
 		script="$script
 add rule $TABLE dstnat iifname $interfaces$destination $source udp dport 53 redirect to :$DNS_HIJACK_PORT
 add rule $TABLE dstnat iifname $interfaces$destination $source tcp dport 53 redirect to :$DNS_HIJACK_PORT"

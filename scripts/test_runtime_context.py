@@ -47,7 +47,7 @@ class RuntimeContextTests(unittest.TestCase):
         if not Path(self.env.get("SPIKE_JSHN", "/usr/share/libubox/jshn.sh")).is_file():
             self.env["SPIKE_JSHN"] = str(ROOT / "scripts/fixtures/gateway-jshn.sh")
         self.gateway = {
-            "forwarding_enabled": True, "ipv6_forwarding_enabled": True,
+            "forwarding_enabled": True, "ipv6_forwarding_enabled": True, "capture_ipv6_enabled": True,
             "interfaces": ["br-test"], "client_cidrs": ["192.0.2.0/24", "2001:db8:1::/64"],
         }
         self.env["GATEWAY_STATUS"] = json.dumps({"ok": True, "gateway": self.gateway})
@@ -192,7 +192,7 @@ printf '{"ok":true,"revision":%s,"status":"ready"}\\n' "$revision"
         self.assertIn('iifname "br-test" fib daddr type local', self.trace.read_text())
         self.assertNotIn("desired UCI", self.trace.read_text())
 
-    def test_gateway_dns_scope_across_modes_families_and_transports(self):
+    def allow_tun_zone(self):
         # Keep both fw4 and UCI local for the successful TUN zone setup path.
         self.script("fw4", "exit 0\n")
         self.script("uci", """
@@ -202,6 +202,9 @@ case "$*" in
 *) exit 0 ;;
 esac
 """)
+
+    def test_gateway_dns_scope_across_modes_families_and_transports(self):
+        self.allow_tun_zone()
         cases = [
             (["192.0.2.0/24"], ["192.0.2.9"], ["198.51.100.2", "2001:db8::1"]),
             (["2001:db8:1::/64"], ["2001:db8:1::5"], ["192.0.2.1", "2001:db8:2::5"]),
@@ -237,11 +240,37 @@ esac
                             admitted = any(ipaddress.ip_address(client) in ipaddress.ip_network(c) for c in sources)
                             self.assertEqual(admitted, client in allowed, client)
 
+    def test_ipv4_capture_filters_dual_stack_admission_and_flushes_stale_ipv6(self):
+        self.allow_tun_zone()
+        for mode in ("tun", "tproxy"):
+            self.context(capture=mode)
+            for capability in (False, None):
+                for cidrs in (["192.0.2.0/24", "fc00::/7"], ["0.0.0.0/0", "::/0"], ["2001:db8::/32"]):
+                    with self.subTest(mode=mode, capability=capability, cidrs=cidrs):
+                        self.trace.write_text("")
+                        plan = dict(self.gateway, client_cidrs=cidrs, capture_ipv6_enabled=capability)
+                        if capability is None:
+                            del plan["capture_ipv6_enabled"]
+                        result = self.firewall(GATEWAY_STATUS=json.dumps({"ok": True, "gateway": plan}))
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        trace = self.trace.read_text()
+                        self.assertIn("flush table inet spike_fw", trace)
+                        rules = [line for line in trace.splitlines() if "add rule" in line]
+                        self.assertEqual(len(rules), 0 if ":" in cidrs[0] else 2)
+                        if rules:
+                            source = "meta nfproto ipv4" if cidrs[0].endswith("/0") else "ip saddr " + cidrs[0]
+                            for rule, protocol in zip(rules, ("udp", "tcp")):
+                                self.assertIn('iifname "br-test"', rule)
+                                self.assertEqual("fib daddr type local" in rule, mode == "tproxy")
+                                self.assertIn(f"{source} {protocol} dport 53 redirect to :5353", rule)
+
     def test_untrusted_or_incomplete_gateway_plan_never_installs_rules(self):
         invalid = [
             {}, {"ok": False, "gateway": self.gateway}, {"ok": True, "gateway": None},
             *({"ok": True, "gateway": dict(self.gateway, **changes)} for changes in (
                 {"forwarding_enabled": False}, {"interfaces": ["other"]}, {"interfaces": []},
+                {"capture_ipv6_enabled": "true"}, {"capture_ipv6_enabled": None},
+                {"capture_ipv6_enabled": False, "client_cidrs": ["192.0.2.0/24", "2001::db8::1/64"]},
                 {"interfaces": ["br-test", "new"]}, {"client_cidrs": []}, {"client_cidrs": None},
                 {"client_cidrs": "0.0.0.0/0"}, {"ipv6_forwarding_enabled": False},
             )),

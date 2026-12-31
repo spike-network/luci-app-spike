@@ -17,7 +17,7 @@ cat > "$SPIKE_API" <<'EOF'
 #!/bin/sh
 [ "$*" = "GET /spike/status" ] || exit 1
 [ "$SPIKE_RUNTIME_NAMESPACE" = process-one ] && [ -n "$SPIKE_RUNTIME_GENERATION" ] || exit 1
-printf '{"ok":true,"gateway":{"forwarding_enabled":true,"ipv6_forwarding_enabled":true,"interfaces":%s,"client_cidrs":["192.0.2.0/24","2001:db8:1::/64"]}}\n' "$FAKE_INTERFACES"
+printf '{"ok":true,"gateway":{"forwarding_enabled":true,"ipv6_forwarding_enabled":true,"capture_ipv6_enabled":true,"interfaces":%s,"client_cidrs":["192.0.2.0/24","2001:db8:1::/64"]}}\n' "$FAKE_INTERFACES"
 EOF
 chmod 0755 "$SPIKE_API"
 runtime_client() {
