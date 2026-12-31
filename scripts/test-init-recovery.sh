@@ -243,13 +243,49 @@ exit "${FAKE_APPLY_STATUS:-0}"
 EOF
 chmod +x "$TMP/fake-apply"
 export FAKE_APPLY_CALLS="$TMP/apply.calls"
+# A failed package activation can leave the new init script with an old
+# transaction. Do not load a new baseline or delegate it to another worker.
+(
+	SPIKE_APPLY="$TMP/fake-apply"
+	CONTROL_DIR="$SPIKE_ETC/control"
+	load_startup_config() { touch "$TMP/startup-loaded"; return 1; }
+	mkdir -p "$STATE_DIR/control/core" "$SPIKE_ETC/core" "$CONTROL_DIR/core"
+	echo previous > "$SPIKE_ETC/core/spike.rollback"
+	check_legacy_recovery
+	for journal in "$STATE_DIR/control/core/recovery" "$SPIKE_ETC/core/recovery" \
+		"$STATE_DIR/control/configuration-recovery" "$STATE_DIR/control/profile-recovery"; do
+		mkdir "$journal"
+		: > "$LOG_FILE"
+		if boot; then echo "boot ignored $journal" >&2; exit 1; fi
+		grep -F "legacy recovery pending at $journal" "$LOG_FILE" >/dev/null
+		echo pending > "$journal/marker"
+		if start_service; then echo "start ignored $journal" >&2; exit 1; fi
+		[ "$(cat "$journal/marker")" = pending ]
+		rm "$journal/marker"
+		rmdir "$journal"
+		check_legacy_recovery
+	done
+	ln -s "$TMP/missing-journal" "$SPIKE_ETC/core/recovery"
+	mkdir "$CONTROL_DIR/core/recovery"
+	if (SPIKE_CORE_TRANSITION=1 start_service); then echo 'legacy journal bypassed' >&2; exit 1; fi
+	if start_service; then echo 'legacy journal passed to current worker' >&2; exit 1; fi
+	[ ! -e "$FAKE_APPLY_CALLS" ]
+	[ ! -e "$TMP/startup-loaded" ]
+	[ -L "$SPIKE_ETC/core/recovery" ]
+	rm "$SPIKE_ETC/core/recovery"
+	start_service
+	grep -Fx 'submit core-rollback 1' "$FAKE_APPLY_CALLS" >/dev/null
+	[ "$(cat "$SPIKE_ETC/core/spike.rollback")" = previous ]
+	rm "$FAKE_APPLY_CALLS"
+)
 (
 	SPIKE_APPLY="$TMP/fake-apply"
 	if defer_to_core_recovery; then echo 'deferred without a Core journal' >&2; exit 1; fi
 	[ ! -e "$FAKE_APPLY_CALLS" ]
 	mkdir -p "$CONTROL_DIR/core/recovery"
 	: > "$LOG_FILE"
-	defer_to_core_recovery
+	# Here CONTROL_DIR coincides with the former volatile control directory.
+	start_service
 	grep -Fx 'submit core-rollback 1' "$FAKE_APPLY_CALLS" >/dev/null
 	grep -F 'recovering the previous Core' "$LOG_FILE" >/dev/null
 	FAKE_APPLY_STATUS=3; export FAKE_APPLY_STATUS

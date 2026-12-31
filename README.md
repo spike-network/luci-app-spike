@@ -417,6 +417,10 @@ Profile 校验使用合成桩。
 安装包和开发上传都会先激活协调器。持有生命周期锁且确认没有未完成的恢复时，
 协调器将旧版的回退文件迁移到 `/etc/spike/control/core/spike.rollback`。
 已有回退文件会保留，后续迁移脚本不会覆盖它或移动 Core 恢复日志。
+如果安装中断后只更新了启动脚本，开机和手动启动仍会检查旧版
+`/var/lib/spike/control/` 下的 Core、配置和 Profile 恢复日志，以及
+`/etc/spike/core/recovery`。遇到遗留日志时会停止启动并记录路径。
+请保留日志，在原版本下完成对应的恢复，再重试升级。不要手动删除或搬移日志。
 
 替换前会在 `/etc/spike/control/core/recovery` 保存一个受限权限的恢复日志，
 包括原 binary 和原运行状态。自动回滚失败时保留该日志，不随操作历史清理；

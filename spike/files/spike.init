@@ -462,7 +462,28 @@ run_check() {
 	fi
 }
 
+# Package installation can replace this script before the new coordinator
+# is activated. Only the previous release can safely recover its journals.
+check_legacy_journals() {
+	local root="$1" journal
+	shift
+	[ "$root" != "$CONTROL_DIR" ] || return 0
+	for journal in "$@"; do
+		if [ -e "$root/$journal" ] || [ -L "$root/$journal" ]; then
+			log "legacy recovery pending at $root/$journal. Finish recovery with the previous release before starting"
+			return 1
+		fi
+	done
+	return 0
+}
+
+check_legacy_recovery() {
+	check_legacy_journals "$STATE_DIR/control" core/recovery configuration-recovery profile-recovery &&
+		check_legacy_journals "$SPIKE_ETC" core/recovery
+}
+
 boot() {
+	check_legacy_recovery || return 1
 	prepare_dirs
 	if ! load_startup_config; then
 		log "failed to load startup configuration"
@@ -496,6 +517,7 @@ defer_to_core_recovery() {
 }
 
 start_service() {
+	check_legacy_recovery || return 1
 	prepare_dirs
 	rm -f "$STOPPING_FILE"
 	defer_to_core_recovery && return 0
