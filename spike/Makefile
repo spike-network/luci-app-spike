@@ -2,10 +2,10 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=spike
 PKG_VERSION:=0.1.0_git20261231
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 # Both musl jobs build the engine and coordinator together at this revision.
-SPIKE_CORE_REVISION:=8ce27e0a738c675ba30d40e5eb1966ad533766a0
+SPIKE_CORE_REVISION:=7cb4f59dd201346b473da689183025f6bd0bf7ff
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Spike OpenWrt packaging <spike@local>
