@@ -93,6 +93,9 @@ mkdir -p "$STAGE/usr/lib/lua/luci/i18n"
 "$PO2LMO" "$ROOT/luci-app-spike/po/zh_Hans/spike.po" "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
 test -s "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
 chmod 0644 "$STAGE/usr/lib/lua/luci/i18n/spike.zh-cn.lmo"
+mkdir -p "$STAGE/usr/share/spike"
+python3 "$ROOT/luci-app-spike/release.py" version > "$STAGE/usr/share/spike/luci-version"
+chmod 0644 "$STAGE/usr/share/spike/luci-version"
 
 mkdir -p \
 	"$STAGE/usr/bin" \

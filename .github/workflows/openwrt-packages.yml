@@ -280,6 +280,10 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/spike" package/spike
           if [[ "$BUILD_LUCI" == "true" ]]; then
             cp -a "$GITHUB_WORKSPACE/luci-app-spike" package/luci-app-spike
+            # Stamp before the SDK loses the source checkout's revision.
+            mkdir -p package/luci-app-spike/root/usr/share/spike
+            python3 "$GITHUB_WORKSPACE/luci-app-spike/release.py" version \
+              > package/luci-app-spike/root/usr/share/spike/luci-version
           fi
           rm -rf package/spike/files/bin
           install -D -m 0755 "$CORE_SPIKE_PATH" package/spike/files/bin/spike

@@ -7,6 +7,13 @@ LUCI_PKGARCH:=all
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Spike OpenWrt packaging <spike@local>
 
+define Build/Prepare/luci-app-spike
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)/root/usr/share/spike
+	if [ ! -s $(PKG_BUILD_DIR)/root/usr/share/spike/luci-version ]; then \
+		python3 ./release.py version > $(PKG_BUILD_DIR)/root/usr/share/spike/luci-version; \
+	fi
+endef
+
 include $(TOPDIR)/feeds/luci/luci.mk
 
 # call BuildPackage - OpenWrt buildroot signature

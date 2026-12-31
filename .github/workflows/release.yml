@@ -1,0 +1,141 @@
+name: Publish LuCI update
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Publish an existing tag or generate a development release
+        required: true
+        type: choice
+        default: tag
+        options: [tag, dev]
+      tag:
+        description: Existing tag (vX.Y.Z or vX.Y.Z-beta.N). Leave blank for dev.
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luci-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: [self-hosted, Linux, X64, neo]
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+      tag_object: ${{ steps.build.outputs.tag_object }}
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - name: Check out LuCI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the OpenWrt 25.12 catalog compiler
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openwrt/luci
+          ref: 1d5ca2b3b30b378cb4147f9c0cb4d827e5bf7473
+          path: compiler
+          sparse-checkout: modules/luci-base/src
+          persist-credentials: false
+      - name: Build po2lmo and check the catalog and packaging
+        shell: bash
+        run: |
+          if ! command -v xgettext || ! command -v cc || ! command -v make; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gettext build-essential
+          fi
+          make -C compiler/modules/luci-base/src po2lmo
+          python3 scripts/i18n.py
+          python3 scripts/test_luci_release.py
+      - name: Build the bundle from one fixed version and revision
+        id: build
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode || 'tag' }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          PO2LMO: ${{ github.workspace }}/compiler/modules/luci-base/src/po2lmo
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if [[ "$MODE" == dev ]]; then
+            test -z "$TAG"
+            test "$commit" = "$GITHUB_SHA"
+            python3 luci-app-spike/release.py package dist --dev
+            tag_object="$commit"
+          else
+            test -n "$TAG"
+            python3 luci-app-spike/release.py package dist --tag "$TAG"
+            tag_object="$(git rev-parse "refs/tags/$TAG")"
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              [[ "$GITHUB_SHA" == "$tag_object" || "$GITHUB_SHA" == "$commit" ]]
+            fi
+          fi
+          {
+            echo "tag=$(python3 -c 'import json; print(json.load(open("dist/RELEASE-MANIFEST.json"))["tag"])')"
+            echo "tag_object=$tag_object"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: luci-update
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: package
+    runs-on: [self-hosted, Linux, X64, neo]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Prepare publishing tools
+        shell: bash
+        run: |
+          if ! command -v gh; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gh
+          fi
+          mkdir "$RUNNER_TEMP/luci-release"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: luci-update
+          path: ${{ runner.temp }}/luci-release
+      - name: Publish complete release without replacing an existing tag or release
+        shell: bash
+        working-directory: ${{ runner.temp }}/luci-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MODE: ${{ inputs.mode || 'tag' }}
+          TAG: ${{ needs.package.outputs.tag }}
+          TAG_OBJECT: ${{ needs.package.outputs.tag_object }}
+          COMMIT: ${{ needs.package.outputs.commit }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists: $TAG" >&2
+            exit 1
+          fi
+          if [[ "$MODE" == dev ]]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" >/dev/null
+          fi
+          verify_ref() {
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$TAG_OBJECT"
+          }
+          verify_ref
+          flags=()
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$TAG" --draft --verify-tag --generate-notes --title "LuCI $TAG" \
+            "${flags[@]}" "luci-app-spike-$TAG-all.tar.gz" RELEASE-MANIFEST.json SHA256SUMS
+          verify_ref
+          gh release edit "$TAG" --draft=false "${flags[@]}"

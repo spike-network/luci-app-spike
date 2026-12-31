@@ -174,6 +174,18 @@ fixture-prepare:
   // luci.mk installs htdocs into /www and root into / without filtering.
   cpSync(join(project, 'luci-app-spike/htdocs'), join(packaged, 'www'), { recursive: true });
   cpSync(join(project, 'luci-app-spike/root'), packaged, { recursive: true });
+  write(join(sdk, 'feeds/luci/luci.mk'), `
+INSTALL_DIR = mkdir -p
+fixture-luci-prepare:
+\t$(call Build/Prepare/luci-app-spike)
+`);
+  execFileSync('make', [
+    '-f', 'Makefile', 'fixture-luci-prepare', `TOPDIR=${sdk}`, `PKG_BUILD_DIR=${sdk}`,
+  ], { cwd: join(project, 'luci-app-spike'), stdio: 'pipe' });
+  const marker = 'usr/share/spike/luci-version';
+  const localVersion = readFileSync(join(sdk, 'root', marker), 'utf8');
+  assert.equal(localVersion, readFileSync(join(project, 'luci-app-spike/VERSION'), 'utf8').trim() + '-local\n');
+  write(join(packaged, marker), localVersion);
   // luci.mk compiles the PO catalog during package builds.
   write(join(packaged, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo'), 'mock-language-pack');
   assert.equal(statSync(join(stage, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo')).mode & 0o777, 0o644);
