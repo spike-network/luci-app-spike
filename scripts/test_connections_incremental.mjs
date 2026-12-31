@@ -83,6 +83,7 @@ assert.deepEqual(requests.splice(0), ["feed:a-1-1-0"]);
 assert.deepEqual(connections.connectionData.live.map((item) => [item.id, item.upload_bytes, item.download_bytes]), [[2, 50, 60], [3, 5, 6]]);
 assert.deepEqual(ids(), [1, 7]);
 assert.equal(connections.connectionData.changes_cursor, "a-2-2-0");
+assert.deepEqual(connections.connectionData.live.map((item) => item.modified), [false, true]);
 
 // A changed engine must not apply counters to an old, same-numbered row.
 connections.connectionData.event_namespace = "old";
@@ -95,6 +96,10 @@ assert.deepEqual(requests.splice(0), ["feed:a-2-2-0", "feed:"]);
 assert.equal(connections.connectionData.event_namespace, "new");
 assert.equal(connections.detailDisclosures.size, 0);
 assert.equal(connections.expandedConnectionIds.size, 0);
+assert.equal(connections.rates.get(2).upload, 100);
+feeds = [feed({ event_namespace: "new", reset: true, live: [{ ...full(2), upload_bytes: 2 }] })];
+await connections.refreshConnections();
+assert.equal(connections.rates.get(2).upload, 200, "a reset starts a fresh speed sample");
 assert.deepEqual(ids(), []);
 
 // reset discards everything held.

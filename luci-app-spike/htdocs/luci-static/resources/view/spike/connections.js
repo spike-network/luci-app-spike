@@ -101,25 +101,29 @@ function averageRate(upload, download, milliseconds) {
 	return { upload: Math.round((Number(upload) || 0) / seconds), download: Math.round((Number(download) || 0) / seconds) };
 }
 
-// Live connection speeds from the byte counts of successive snapshots. A
-// connection first seen in a snapshot is credited with its average since it opened.
+// Prefer elapsed time from the router. The browser monotonic clock is only
+// used between samples from old runtimes without per-connection durations.
 function trackRates(tracker, live, now) {
-	const elapsed = tracker.sampledAt == null ? 0 : (now - tracker.sampledAt) / 1000;
-	if (tracker.sampledAt != null && elapsed <= 0)
-		return tracker.rates;
 	const rates = new Map();
 	const totals = new Map();
 	for (const row of live) {
 		const upload = Number(row.upload_bytes) || 0;
 		const download = Number(row.download_bytes) || 0;
+		const duration = Number.isFinite(row.duration_ms) && row.duration_ms >= 0 ? row.duration_ms : null;
 		const previous = tracker.totals?.get(row.id);
-		const rate = previous && elapsed > 0
-			? { upload: Math.round(Math.max(0, upload - previous.upload) / elapsed),
-				download: Math.round(Math.max(0, download - previous.download) / elapsed) }
-			: averageRate(upload, download, Math.max(0, now - Number(row.started_unix_ms)));
+		let rate;
+		if (!previous || upload < previous.upload || download < previous.download ||
+			(duration != null && previous.duration != null && duration < previous.duration)) {
+			rate = averageRate(upload, download, duration);
+		} else {
+			const elapsed = duration != null && previous.duration != null
+				? duration - previous.duration : now - tracker.sampledAt;
+			rate = elapsed > 0 ? averageRate(upload - previous.upload, download - previous.download, elapsed)
+				: tracker.rates?.get(row.id);
+		}
 		if (rate)
 			rates.set(row.id, rate);
-		totals.set(row.id, { upload, download });
+		totals.set(row.id, { upload, download, duration });
 	}
 	Object.assign(tracker, { totals, rates, sampledAt: now });
 	return rates;
@@ -166,9 +170,7 @@ function applyConnectionChanges(previous, changes) {
 		const row = live.get(stat.id);
 		if (!row)
 			return null;
-		live.set(stat.id, Object.assign({}, row, {
-			upload_bytes: stat.upload_bytes, download_bytes: stat.download_bytes, duration_ms: stat.duration_ms
-		}));
+		live.set(stat.id, Object.assign({}, row, stat));
 	}
 	const known = new Map();
 	for (const row of [...(changes.recent || []), ...(reset ? [] : previous.recent || [])])
@@ -286,7 +288,7 @@ return view.extend({
 		const requestedClient = new URLSearchParams(window.location.search).get('client') || '';
 		this.connectionData = data || { live: [], recent: [] };
 		this.rateTracker = {};
-		this.rates = trackRates(this.rateTracker, this.connectionData.live || [], Date.now());
+		this.rates = trackRates(this.rateTracker, this.connectionData.live || [], performance.now());
 		this.filters = { query: '', state: 'all', policy: '', client: requestedClient };
 
 		const box = E('div', { 'class': 'cbi-map' }, [
@@ -436,7 +438,7 @@ return view.extend({
 			}
 			this.connectionData = result;
 			this.rateTracker ||= {};
-			this.rates = trackRates(this.rateTracker, result.live || [], Date.now());
+			this.rates = trackRates(this.rateTracker, result.live || [], performance.now());
 			this.updateFilterOptions();
 			this.renderConnections();
 			this.refreshFailed = false;

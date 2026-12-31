@@ -32,16 +32,24 @@ assert.equal(view.averageRate(1000, 4000, 0), null);
 assert.deepEqual(view.averageRate(1000, 4000, 2000), { upload: 500, download: 2000 });
 
 const tracker = {};
-const opened = [{ id: 1, started_unix_ms: 0, upload_bytes: 2000, download_bytes: 8000 }];
+const opened = [{ id: 1, started_unix_ms: 0, duration_ms: 4000, upload_bytes: 2000, download_bytes: 8000 }];
 assert.deepEqual(view.trackRates(tracker, opened, 4000).get(1), { upload: 500, download: 2000 },
   'a newly seen connection is credited with its average since it opened');
-const next = [{ id: 1, started_unix_ms: 0, upload_bytes: 3000, download_bytes: 8000 },
-  { id: 2, started_unix_ms: 4000, upload_bytes: 100, download_bytes: 100 }];
+const next = [{ id: 1, started_unix_ms: 0, duration_ms: 6000, upload_bytes: 3000, download_bytes: 8000 },
+  { id: 2, started_unix_ms: 4000, duration_ms: 2000, upload_bytes: 100, download_bytes: 100 }];
 const rates = view.trackRates(tracker, next, 6000);
 assert.deepEqual(rates.get(1), { upload: 500, download: 0 }, 'live speed is the delta between snapshots');
 assert.deepEqual(rates.get(2), { upload: 50, download: 50 });
-assert.equal(view.trackRates(tracker, next, 6000), rates, 'a repeated snapshot keeps the shown speeds');
+assert.deepEqual(view.trackRates(tracker, next, 6000), rates, 'a repeated snapshot keeps the shown speeds');
 assert.equal(view.trackRates(tracker, [], 7000).size, 0);
+
+const skewed = { id: 1, started_unix_ms: 0, upload_bytes: 8192, duration_ms: 1000 };
+assert.equal(view.trackRates(tracker, [skewed], 60000).get(1).upload, 8192);
+assert.equal(view.trackRates(tracker, [{ ...skewed, duration_ms: 1500, upload_bytes: 9216 }], 61000).get(1).upload, 2048);
+assert.equal(view.trackRates(tracker, [{ ...skewed, duration_ms: 250, upload_bytes: 512 }], 62000).get(1).upload, 2048);
+const legacy = { id: 2, started_unix_ms: 0, upload_bytes: 1000 };
+assert.equal(view.trackRates(tracker, [legacy], 63000).get(2), undefined);
+assert.equal(view.trackRates(tracker, [{ ...legacy, upload_bytes: 2000 }], 64000).get(2).upload, 1000);
 
 const row = { id: 7, host: 'example.test', port: 443, peer: '192.0.2.1:4000', policy: 'Mock Policy', kind: 'tcp', ok: true,
   started_unix_ms: 0, duration_ms: 2000, upload_bytes: 4096, download_bytes: 8192 };
