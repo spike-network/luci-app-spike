@@ -196,9 +196,18 @@ try {
   assert.equal(recovering.taskRefs[0].id, 42, 'failure never discards the task reference');
   assert.doesNotMatch(JSON.stringify(recovering.taskBox), /mock-secret/);
   const startsBeforeRetry = starts.length;
-  core.providerRefreshTask = async () => ({ id: 42, task_namespace: 'mock-core', status: 'succeeded', provider_results: [] });
+  const statusQueries = [];
+  core.providerRefreshTask = async id => {
+    statusQueries.push(id);
+    return { id, task_namespace: 'mock-core', status: statusQueries.length === 1 ? 'running' : 'succeeded', provider_results: [] };
+  };
   await recovering.retryTask(42);
+  assert.equal(recovering.tasks[0].status, 'running');
+  assert.deepEqual(recovering.observationIds(), [42], 'recovered running tasks must resume polling');
+  await recovering.pollTasks();
   assert.equal(recovering.tasks[0].status, 'succeeded');
+  assert.deepEqual(recovering.observationIds(), []);
+  assert.deepEqual(statusQueries, [42, 42]);
   assert.equal(recovering.taskIssues.size, 0);
   assert.equal(starts.length, startsBeforeRetry, 'status retry never starts another update');
 

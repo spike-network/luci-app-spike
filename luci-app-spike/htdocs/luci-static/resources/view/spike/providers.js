@@ -310,9 +310,8 @@ return view.extend({
 			});
 			updates.forEach((task) => {
 				byId.set(task.id, task);
-				if (task.status !== 'running') {
-					this.activeTaskIds.delete(task.id);
-				}
+				if (task.status === 'running') this.activeTaskIds.add(task.id);
+				else this.activeTaskIds.delete(task.id);
 			});
 			this.tasks = Array.from(byId.values());
 			this.taskRefs = taskState.persistProviderRefreshTasks([
