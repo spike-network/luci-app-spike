@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import socket
@@ -70,14 +71,15 @@ config_foreach() {
 config_list_foreach() {
     if [ "${INVALID_OVERRIDE:-0}" = 1 ]; then append_general_override invalid; fi
 }
-prepare_run_profile "$FIXTURE_ROOT/source.conf" mock-auth none "$1"
+prepare_run_profile "$2" mock-auth none "$1"
 '''
 
-    def render(self, name, rows, *, valid=True):
+    def render(self, name, rows, *, valid=True, source=None):
         destination = self.root / name / "candidate.conf"
         destination.parent.mkdir(exist_ok=True)
         (self.root / "rows").write_text("".join(f"{source}\t{policy}\n" for source, policy in rows))
-        result = subprocess.run(["sh", "-c", self.render_script, "render", str(destination)],
+        result = subprocess.run(["sh", "-c", self.render_script, "render", str(destination),
+                                 str(source or self.root / "source.conf")],
                                 env=dict(self.env, INVALID_OVERRIDE="0" if valid else "1"),
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode == 0, valid, result.stderr)
@@ -691,6 +693,62 @@ awk() {
         self.restore_archive(expected=1)
         self.assertTrue(effective.is_dir())
         self.assertFalse((self.etc / ".spike-publication/.pending-main").exists())
+
+    @unittest.skipUnless(os.environ.get("SPIKE_TEST_BIN"), "set SPIKE_TEST_BIN for the real Core gate")
+    def test_actual_core_checks_published_local_dependencies(self):
+        profiles = self.etc / "profiles"
+        parts = profiles / "parts"
+        parts.mkdir(parents=True)
+        source = profiles / "active.conf"
+        effective = profiles / ".spike-effective"
+
+        def check(path):
+            command = [os.environ["SPIKE_TEST_BIN"], "--cache-dir", self.root / "cache",
+                       "--state-dir", self.root / "state", "--runtime-dir", self.root / "runtime",
+                       "check", "-f", path, "--compat"]
+            result = subprocess.run(command, cwd=self.root, env=dict(self.env, HOME=str(self.root)),
+                                    text=True, capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertTrue(report["parsed"])
+            return report
+
+        def publish(text, stage):
+            source.write_text(text)
+            original = check(source)
+            candidate = self.render(stage, [], source=source)
+            self.activate(candidate)
+            self.assertEqual(source.read_text(), text)
+            self.assertEqual(effective.read_bytes(), candidate.read_bytes())
+            return original, check(effective)
+
+        (parts / "outer.conf").write_text("[Rule]\n#!include extra.conf\n")
+        (parts / "extra.conf").write_text("[Rule]\nDOMAIN,inner.example.test,DIRECT\n")
+        (profiles / "extra.conf").write_text("[Rule]\nDOMAIN-KEYWORD,shadow,REJECT\n")
+        (profiles / "mock.sgmodule").write_text("#!name=mock\n[Rule]\nDOMAIN-SUFFIX,example.test,DIRECT\n")
+        (self.etc / "mock.sgmodule").write_text("#!name=shadow\n[Rule]\nDOMAIN-KEYWORD,shadow,REJECT\n")
+        for report in publish("[Module]\nmock = mock.sgmodule\n[Rule]\n"
+                              "#!include parts/outer.conf\nFINAL,DIRECT\n", "ini"):
+            self.assertEqual(set(report["rule_types"]), {"DOMAIN", "DOMAIN-SUFFIX", "FINAL"})
+            self.assertEqual({item["subject"] for item in report["capabilities"]
+                              if item["category"] == "directive" and item["name"] == "#!include (local)"},
+                             {str(parts / "outer.conf"), str(parts / "extra.conf")})
+
+        nodes = "proxies:\n  - {name: mock-user, type: http, server: 192.0.2.1, port: 8080}\n"
+        (profiles / "nodes.yaml").write_text(nodes)
+        (self.etc / "nodes.yaml").write_text(nodes.replace("mock-user", "shadow"))
+        for report in publish("proxy-providers:\n  nodes: {type: file, path: nodes.yaml}\n"
+                              "proxy-groups:\n  - {name: mock, type: select, use: [nodes]}\n"
+                              "rules:\n  - MATCH,mock\n", "yaml"):
+            self.assertEqual([item["subject"] for item in report["capabilities"]
+                              if item["name"] == "policy-path" and item["status"] == "active"], ["nodes"])
+        # check reports policy-path declarations without loading their contents.
+        # Check the referenced file separately without starting a runtime.
+        paths = re.findall(r"\bpolicy-path\s*=\s*([^,\s]+)", effective.read_text())
+        self.assertEqual(paths, ["nodes.yaml"])
+        provider = check(effective.parent / paths[0])
+        self.assertEqual([item["subject"] for item in provider["capabilities"]
+                          if item["category"] == "proxy-type"], ["mock-user"])
 
     @unittest.skipUnless(os.environ.get("SPIKE_TEST_BIN"), "set SPIKE_TEST_BIN for the real Core gate")
     def test_actual_core_reload_and_rejected_candidate_preserve_rule_results(self):
