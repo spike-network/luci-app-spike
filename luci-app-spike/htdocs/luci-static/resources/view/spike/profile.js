@@ -18,6 +18,32 @@ function subscriptionTarget(sectionId, stem) {
 	return Array.from(bytes, byte => String.fromCharCode(byte).replace(/[^A-Za-z0-9._-]/, '_')).join('') + '.conf';
 }
 
+function checkNotes(result) {
+	const notes = [];
+	const append = (line, message) => notes.push(Number.isSafeInteger(line) && line > 0 ? _('Line %s · %s').format(line, message) : message);
+	if (result?.ok !== true || result.error)
+		append(result?.error_line, _('Profile validation failed'));
+	const warnings = Array.isArray(result?.validation_warnings) ? result.validation_warnings : [];
+	for (const item of warnings.slice(0, 64))
+		append(item?.line, item?.code === 'yaml_conversion'
+			? _('YAML conversion may change routing or reject a policy.')
+			: _('Profile validation warning'));
+	const capabilities = Array.isArray(result?.capabilities) ? result.capabilities : [];
+	const issues = capabilities.filter(item => ['partial', 'parse-only', 'unsupported'].includes(item?.status));
+	for (const item of issues.slice(0, 64))
+		append(item.line, item.status === 'partial' ? _('Only part of this feature is supported.')
+			: item.status === 'parse-only' ? _('This setting is parsed but has no runtime effect.')
+			: _('This feature is unsupported.'));
+	const summary = result?.summary;
+	const total = (summary?.partial || 0) + (summary?.parse_only || 0) + (summary?.unsupported || 0);
+	const omitted = Math.max(0, (result?.validation_warning_count || 0) - Math.min(64, warnings.length)) +
+		Math.max(0, total - Math.min(64, issues.length));
+	if (omitted) notes.push(_('%s additional warnings').format(omitted));
+	if (result?.ok && (result.legacy_check || !Array.isArray(result.validation_warnings)))
+		notes.push(_('This Core version may omit validation warnings.'));
+	return notes;
+}
+
 function notifyError(result, fallback) {
 	const err = spike.errorText(result, fallback);
 	if (err)
@@ -469,18 +495,12 @@ return view.extend({
 		out.hidden = false;
 		out.replaceChildren(E('p', _('Checking draft…')));
 		return spike.checkContent(textarea.value).then((result) => {
-			const ok = result?.ok === true;
-			const errorText = !ok || result?.error
-				? spike.errorText(result, _('Profile validation failed')) || _('Profile validation failed')
-				: '';
+			const notes = checkNotes(result);
+			const ok = notes.length === 0;
 			out.replaceChildren(
 				E('div', { 'class': 'alert-message ' + (ok ? 'success' : 'warning') }, [
 					E('strong', ok ? _('Draft is compatible') : _('Draft needs attention')),
-					errorText ? E('p', errorText) : ''
-				]),
-				E('details', {}, [
-					E('summary', _('Technical details')),
-					E('pre', { 'class': 'spike-output' }, JSON.stringify(result, null, 2))
+					notes.length ? E('ul', notes.map(note => E('li', note))) : ''
 				])
 			);
 			this.setEditorState(

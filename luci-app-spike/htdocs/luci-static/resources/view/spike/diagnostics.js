@@ -144,6 +144,7 @@ function renderDoctor(result) {
 
 function renderReload(result) {
   if (!result?.classification) return E("p", spike.errorText(result) || _("Request failed"));
+  const invalid = result.ok !== true || result.classification === "invalid" || !!result.errors?.length || !!result.error;
   const changes = [
     ...(result.hot_applied || []).map((change) => [
       change.field,
@@ -160,9 +161,11 @@ function renderReload(result) {
   ];
   return E("div", { class: "spike-diagnostic-result" }, [
     E("h4", _("Reload classification: %s").format(spike.stateLabel(result.classification))),
-    changes.length
-      ? table([_("Field"), _("Before"), _("After"), _("Action")], changes)
-      : E("p", _("No effective runtime changes.")),
+    invalid
+      ? E("p", { class: "alert-message warning", role: "alert" }, _("Reload preview failed. Check the candidate profile."))
+      : changes.length
+        ? table([_("Field"), _("Before"), _("After"), _("Action")], changes)
+        : result.classification === "no_change" ? E("p", _("No effective runtime changes.")) : "",
     (result.errors || []).length
       ? table(
           [_("Code"), _("Error")],

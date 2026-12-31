@@ -125,6 +125,8 @@ function stateLabel(value) {
 		apply: _('Apply configuration', 'spike'), restart: _('Restart service', 'spike'),
 		start: _('Start', 'spike'), stop: _('Stop', 'spike'), reload: _('Reload', 'spike'),
 		none: _('None', 'spike'), unchanged: _('Unchanged', 'spike'), hot_applied: _('Hot applied', 'spike'),
+		no_change: _('Unchanged', 'spike'), hot_apply: _('Hot reload', 'spike'), mixed: _('Mixed changes', 'spike'),
+		invalid: _('Invalid candidate', 'spike'),
 		restart_required: _('Restart required', 'spike'), invalid_candidate: _('Invalid candidate', 'spike'),
 		revision_exhausted: _('Revision exhausted', 'spike'), real: _('Real address', 'spike'),
 		'redir-host': _('Real address', 'spike'), 'fake-ip': _('Fake IP', 'spike'), fake: _('Fake IP', 'spike'),

@@ -71,6 +71,16 @@ function parse_json_output(raw, code) {
 	}
 }
 
+// Never return raw parser diagnostics, capability subjects, source paths or
+// arguments. Even successful checks may quote credentials in warnings.
+function check_line(value) {
+	return type(value) == 'int' && value > 0 && value <= MAX_PROFILE_BYTES ? value : null;
+}
+
+function check_count(value) {
+	return type(value) == 'int' && value > 0 ? value : 0;
+}
+
 function run_check_command(path) {
 	let stderr_path = null;
 	try {
@@ -79,31 +89,59 @@ function run_check_command(path) {
 		if (temp.code == 0 && match(candidate, /^\/tmp\/spike-check-stderr\.[A-Za-z0-9]+$/))
 			stderr_path = candidate;
 		let command = SPIKE_CTL + ' check -f ' + quote(path) + ' --compat';
-		if (stderr_path)
-			command += ' 2>' + quote(stderr_path);
+		command += stderr_path ? ' 2>' + quote(stderr_path) : ' 2>/dev/null';
 		const result = run(command);
+		const parsed = parse_json_output(result.stdout, result.code);
+		const structured = type(parsed.validation_warnings) == 'array';
 		let stderr_text = '';
 		if (stderr_path) {
-			if (result.code != 0)
+			if (!structured || result.code != 0)
 				stderr_text = trim(nonempty(readfile(stderr_path, 4096), ''));
 			unlink(stderr_path);
 			stderr_path = null;
 		}
-		const parsed = parse_json_output(result.stdout, result.code);
-		if (result.code != 0 && stderr_text != '') {
-			stderr_text = replace(stderr_text, /[[:cntrl:]]+/g, ' ');
-			parsed.stderr = stderr_text;
-			if (!parsed.error || match(sprintf('%s', parsed.error), /^command exited [0-9]+$/))
-				parsed.error = stderr_text;
+		const warnings = [];
+		if (structured) {
+			for (let i = 0; i < min(length(parsed.validation_warnings), 64); i++) {
+				const item = parsed.validation_warnings[i];
+				push(warnings, {
+					line: check_line(item?.line),
+					code: item?.code == 'yaml_conversion' ? 'yaml_conversion' : 'profile_warning'
+				});
+			}
 		}
-		parsed.exit_code = result.code;
-		parsed.ok = result.code == 0;
-		return parsed;
+		else if (match(stderr_text, /(^|\n|: )warning: /)) {
+			const location = match(stderr_text, /:([0-9]+): warning: /);
+			push(warnings, { line: location ? check_line(int(location[1])) : null, code: 'profile_warning' });
+		}
+		const capabilities = [];
+		if (type(parsed.capabilities) == 'array') {
+			for (let i = 0; i < length(parsed.capabilities) && length(capabilities) < 64; i++) {
+				const item = parsed.capabilities[i];
+				if (match(item?.status || '', /^(partial|parse-only|unsupported)$/))
+					push(capabilities, { line: check_line(item.line), status: item.status });
+			}
+		}
+		const error_location = match(stderr_text, /:([0-9]+): error: /);
+		return {
+			ok: result.code == 0 && parsed.parsed == true && !parsed.error,
+			exit_code: result.code,
+			error_line: error_location ? check_line(int(error_location[1])) : null,
+			validation_warning_count: max(length(warnings), check_count(parsed.validation_warning_count)),
+			validation_warnings: warnings,
+			legacy_check: !structured,
+			capabilities,
+			summary: {
+				partial: check_count(parsed.summary?.partial),
+				parse_only: check_count(parsed.summary?.parse_only),
+				unsupported: check_count(parsed.summary?.unsupported)
+			}
+		};
 	}
 	catch (e) {
 		if (stderr_path)
 			unlink(stderr_path);
-		return { ok: false, error: sprintf('%s', e) };
+		return { ok: false };
 	}
 }
 
