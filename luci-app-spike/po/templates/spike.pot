@@ -305,6 +305,18 @@ msgctxt "spike"
 msgid "Cancelled"
 msgstr ""
 
+msgid "Cannot prepare the draft. Check storage space and write permissions."
+msgstr ""
+
+msgid "Cannot reach the profile checker. Retry the check."
+msgstr ""
+
+msgid "Cannot read the profile. Check the syntax and included files."
+msgstr ""
+
+msgid "Cannot run the profile checker. Verify the Spike installation."
+msgstr ""
+
 msgid "Capture"
 msgstr ""
 
@@ -783,6 +795,9 @@ msgstr ""
 msgid "Draft needs attention"
 msgstr ""
 
+msgid "Duplicate policy name. Rename or remove the duplicate entry."
+msgstr ""
+
 msgid "Duration"
 msgstr ""
 
@@ -1212,7 +1227,13 @@ msgctxt "spike"
 msgid "Invalid candidate"
 msgstr ""
 
+msgid "Invalid proxy. Check the server, port and required parameters."
+msgstr ""
+
 msgid "Invalid route context. Check the input fields."
+msgstr ""
+
+msgid "Invalid rule. Check the rule type, arguments and target policy."
 msgstr ""
 
 #, javascript-format
@@ -2976,6 +2997,9 @@ msgctxt "spike"
 msgid "The domain name could not be resolved"
 msgstr ""
 
+msgid "The draft exceeds 2 MiB. Reduce its size before checking it."
+msgstr ""
+
 msgctxt "spike"
 msgid "The file included on line {line} is outside the profile directory"
 msgstr ""
@@ -3249,6 +3273,9 @@ msgstr ""
 
 msgctxt "spike"
 msgid "Unknown key {key} in [{section}] on line {line}"
+msgstr ""
+
+msgid "Unknown policy. Check the referenced name and its capitalization."
 msgstr ""
 
 msgctxt "spike"

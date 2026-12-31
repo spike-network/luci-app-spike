@@ -81,6 +81,26 @@ function check_count(value) {
 	return type(value) == 'int' && value > 0 ? value : 0;
 }
 
+// check --compat has structured warnings but reports errors on stderr.
+// Keep the first error's line and a fixed category, never its arguments.
+function check_error_code(exit_code, stderr_text, diagnostic) {
+	if (exit_code == 126 || exit_code == 127)
+		return 'checker_unavailable';
+	if (exit_code != 1)
+		return null;
+	if (!diagnostic)
+		return match(stderr_text, /^[^\n]+: parse error: /) ? 'parse_failed' : null;
+	if (match(diagnostic, /^(rule|proxy group `[^`]*`) references undefined policy `/))
+		return 'undefined_policy';
+	if (match(diagnostic, /^duplicate Proxy( Group)? name `/))
+		return 'duplicate_policy';
+	if (match(diagnostic, /^proxy `/))
+		return 'invalid_proxy';
+	if (match(diagnostic, /^(invalid rule: |rule `)/))
+		return 'invalid_rule';
+	return null;
+}
+
 function run_check_command(path) {
 	let stderr_path = null;
 	try {
@@ -122,11 +142,12 @@ function run_check_command(path) {
 					push(capabilities, { line: check_line(item.line), status: item.status });
 			}
 		}
-		const error_location = match(stderr_text, /:([0-9]+): error: /);
+		const diagnostic = match(stderr_text, /:([0-9]+): error: ([^\n]*)/);
 		return {
 			ok: result.code == 0 && parsed.parsed == true && !parsed.error,
 			exit_code: result.code,
-			error_line: error_location ? check_line(int(error_location[1])) : null,
+			error_line: diagnostic ? check_line(int(diagnostic[1])) : null,
+			error_code: check_error_code(result.code, stderr_text, diagnostic?.[2]),
 			validation_warning_count: max(length(warnings), check_count(parsed.validation_warning_count)),
 			validation_warnings: warnings,
 			legacy_check: !structured,
@@ -1882,17 +1903,17 @@ const methods = {
 		call: function (request) {
 			const content = req_args(request).content || '';
 			if (length(content) > MAX_PROFILE_BYTES)
-				return { ok: false, error: 'profile is too large' };
+				return { ok: false, error_code: 'draft_too_large', error: 'profile is too large' };
 
 			let path = null;
 			try {
 				const temporary = run('mktemp /etc/spike/profiles/.spike-check-XXXXXX');
 				path = trim(temporary.stdout);
 				if (temporary.code != 0 || !match(path, /^\/etc\/spike\/profiles\/\.spike-check-[A-Za-z0-9]+$/))
-					return { ok: false, error: 'failed to create temporary profile' };
+					return { ok: false, error_code: 'stage_failed', error: 'failed to create temporary profile' };
 				if (writefile(path, content) == null) {
 					unlink(path);
-					return { ok: false, error: 'failed to stage profile for validation' };
+					return { ok: false, error_code: 'stage_failed', error: 'failed to stage profile for validation' };
 				}
 
 				const parsed = run_check_command(path);
@@ -1903,7 +1924,7 @@ const methods = {
 			catch (e) {
 				if (path)
 					unlink(path);
-				return { ok: false, error: sprintf('%s', e) };
+				return { ok: false, error_code: 'stage_failed', error: 'failed to stage profile for validation' };
 			}
 		}
 	},

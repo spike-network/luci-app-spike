@@ -17,14 +17,14 @@ function check(report, stderr = "", code = 0) {
     type: value => Number.isInteger(value) ? "int" : Array.isArray(value) ? "array" : typeof value,
     MAX_PROFILE_BYTES: 2 ** 21, SPIKE_CTL: "/mock",
     run: command => command.startsWith("mktemp")
-      ? { code: 0, stdout: scratch } : { code, stdout: JSON.stringify(report) },
-    parse_json_output: JSON.parse, int: Number, trim: x => x.trim(), nonempty: x => x || "",
+      ? { code: 0, stdout: scratch } : { code, stdout: report ? JSON.stringify(report) : "" },
+    json: JSON.parse, int: Number, trim: x => x.trim(), nonempty: (x, fallback) => x || fallback,
     quote: x => x, length: x => x.length, min: Math.min, max: Math.max, push: (a, v) => a.push(v),
     match: (s, re) => s.match(re), readfile: (_, limit) => stderr.slice(0, limit),
     unlink: path => removed.push(path),
   };
   const runCheck = new Function(...Object.keys(bindings),
-    rpc.slice(rpc.indexOf("function check_line("), rpc.indexOf("function safe_profile_name("))
+    rpc.slice(rpc.indexOf("function parse_json_output("), rpc.indexOf("function safe_profile_name("))
     + "\nreturn run_check_command;"
   )(...Object.values(bindings));
   const result = runCheck("/mock/draft");
@@ -71,6 +71,35 @@ const legacy = await draft(check({ parsed: true }, "/mock-secret:7: warning: moc
 assert.match(legacy, /Line 7 · Profile validation warning/);
 assert.doesNotMatch(legacy, /Draft is compatible|mock-secret/);
 assert.match(await draft(check(report, "/mock-secret:6: error: mock-secret", 1)), /Line 6 · Profile validation failed/);
+
+for (const [message, category, advice] of [
+  ["rule references undefined policy `mock-secret`", "undefined_policy", "Unknown policy"],
+  ["proxy group `mock-secret` references undefined policy `mock-secret`", "undefined_policy", "Unknown policy"],
+  ["duplicate Proxy Group name `mock-secret`", "duplicate_policy", "Duplicate policy name"],
+  ["proxy `mock-secret`: invalid port", "invalid_proxy", "Invalid proxy"],
+  ["rule `DOMAIN` missing policy", "invalid_rule", "Invalid rule"],
+]) {
+  const result = check(report, "/mock-secret:2: warning: mock-secret\n/mock-secret:7: error: " + message +
+    "\n/mock-secret:8: error: mock-secret", 1);
+  assert.equal(result.error_code, category);
+  assert.ok((await draft(result)).includes("Line 7 · " + advice));
+}
+assert.match(await draft(check(null, "/mock-secret: parse error: load /mock-secret", 1)), /Check the syntax/);
+assert.match(await draft(check(null, "/mock-secret", 127)), /Verify the Spike installation/);
+const unknown = await draft({ ok: false, error: "mock-secret", error_code: "mock-secret" });
+assert.match(unknown, /Profile validation failed/);
+assert.doesNotMatch(unknown, /mock-secret/);
+const rejected = await render("profile.js", "handleCheck", { checkContent: async () => { throw new Error("mock-secret"); } });
+assert.match(rejected, /Retry the check/);
+assert.doesNotMatch(rejected, /mock-secret/);
+
+const stage = new Function("req_args", "length", "MAX_PROFILE_BYTES", "run",
+  "return ({" + rpc.slice(rpc.indexOf("\tcheck_content: {"), rpc.indexOf("\tlist_profiles: {")) +
+  "}).check_content.call;")(req => req, x => x.length, 16, () => { throw new Error("mock-secret"); });
+assert.match(await draft(stage({ content: "x".repeat(17) })), /exceeds 2 MiB/);
+const unavailable = stage({ content: "mock-secret" });
+assert.doesNotMatch(JSON.stringify(unavailable), /mock-secret/);
+assert.match(await draft(unavailable), /write permissions/);
 
 for (const result of [
   { ok: false, classification: "invalid", errors: [{ code: "invalid_candidate" }] },

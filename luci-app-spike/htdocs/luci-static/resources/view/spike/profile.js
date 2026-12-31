@@ -18,11 +18,25 @@ function subscriptionTarget(sectionId, stem) {
 	return Array.from(bytes, byte => String.fromCharCode(byte).replace(/[^A-Za-z0-9._-]/, '_')).join('') + '.conf';
 }
 
+function checkFailure(code) {
+	switch (code) {
+	case 'checker_unavailable': return _('Cannot run the profile checker. Verify the Spike installation.');
+	case 'draft_too_large': return _('The draft exceeds 2 MiB. Reduce its size before checking it.');
+	case 'stage_failed': return _('Cannot prepare the draft. Check storage space and write permissions.');
+	case 'parse_failed': return _('Cannot read the profile. Check the syntax and included files.');
+	case 'undefined_policy': return _('Unknown policy. Check the referenced name and its capitalization.');
+	case 'duplicate_policy': return _('Duplicate policy name. Rename or remove the duplicate entry.');
+	case 'invalid_proxy': return _('Invalid proxy. Check the server, port and required parameters.');
+	case 'invalid_rule': return _('Invalid rule. Check the rule type, arguments and target policy.');
+	default: return _('Profile validation failed');
+	}
+}
+
 function checkNotes(result) {
 	const notes = [];
 	const append = (line, message) => notes.push(Number.isSafeInteger(line) && line > 0 ? _('Line %s · %s').format(line, message) : message);
 	if (result?.ok !== true || result.error)
-		append(result?.error_line, _('Profile validation failed'));
+		append(result?.error_line, checkFailure(result?.error_code));
 	const warnings = Array.isArray(result?.validation_warnings) ? result.validation_warnings : [];
 	for (const item of warnings.slice(0, 64))
 		append(item?.line, item?.code === 'yaml_conversion'
@@ -524,8 +538,8 @@ return view.extend({
 				this.editorDirty ? _('Unsaved changes · draft checked') : _('Saved file checked'),
 				ok ? 'is-good' : 'is-warn'
 			);
-		}).catch((error) => {
-			out.replaceChildren(E('div', { 'class': 'alert-message warning' }, spike.messageText(error.message)));
+		}).catch(() => {
+			out.replaceChildren(E('div', { 'class': 'alert-message warning' }, _('Cannot reach the profile checker. Retry the check.')));
 			this.setEditorState(_('Draft check failed'), 'is-bad');
 		}).finally(() => this.setEditorBusy(false));
 	}

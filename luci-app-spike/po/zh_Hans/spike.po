@@ -312,6 +312,18 @@ msgctxt "spike"
 msgid "Cancelled"
 msgstr "已取消"
 
+msgid "Cannot prepare the draft. Check storage space and write permissions."
+msgstr "无法暂存草稿。请检查存储空间和写入权限。"
+
+msgid "Cannot reach the profile checker. Retry the check."
+msgstr "无法连接到配置校验服务，请重试。"
+
+msgid "Cannot read the profile. Check the syntax and included files."
+msgstr "无法读取配置。请检查语法和引用的文件。"
+
+msgid "Cannot run the profile checker. Verify the Spike installation."
+msgstr "无法运行配置校验程序。请检查 Spike 是否安装完整。"
+
 msgid "Capture"
 msgstr "接管"
 
@@ -790,6 +802,9 @@ msgstr "草稿兼容"
 msgid "Draft needs attention"
 msgstr "草稿需要处理"
 
+msgid "Duplicate policy name. Rename or remove the duplicate entry."
+msgstr "策略名称重复。请重命名或删除重复条目。"
+
 msgid "Duration"
 msgstr "时长"
 
@@ -1219,8 +1234,14 @@ msgctxt "spike"
 msgid "Invalid candidate"
 msgstr "候选配置无效"
 
+msgid "Invalid proxy. Check the server, port and required parameters."
+msgstr "代理配置无效。请检查服务器地址、端口和必填参数。"
+
 msgid "Invalid route context. Check the input fields."
 msgstr "路由上下文无效，请检查填写的字段。"
+
+msgid "Invalid rule. Check the rule type, arguments and target policy."
+msgstr "规则无效。请检查规则类型、参数和目标策略。"
 
 #, javascript-format
 msgid "Invalid target file %s."
@@ -2983,6 +3004,9 @@ msgctxt "spike"
 msgid "The domain name could not be resolved"
 msgstr "无法解析域名"
 
+msgid "The draft exceeds 2 MiB. Reduce its size before checking it."
+msgstr "草稿超过 2 MiB。请缩小草稿后重新校验。"
+
 msgctxt "spike"
 msgid "The file included on line {line} is outside the profile directory"
 msgstr "第 {line} 行引用的文件在配置文件目录之外"
@@ -3257,6 +3281,9 @@ msgstr "未知"
 msgctxt "spike"
 msgid "Unknown key {key} in [{section}] on line {line}"
 msgstr "[{section}] 第 {line} 行包含未知的键 {key}"
+
+msgid "Unknown policy. Check the referenced name and its capitalization."
+msgstr "找不到策略。请检查引用的名称和大小写。"
 
 msgctxt "spike"
 msgid "Unmanaged"
