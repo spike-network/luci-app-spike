@@ -605,10 +605,17 @@ start_service() {
 		fi
 	fi
 
+	# A first boot has no applied snapshot. Bind the effective file to this
+	# generation so diagnostics never have to consult pending settings.
+	local startup_hash=""
+	if [ "$STARTUP_CONFIG_SOURCE" = desired ]; then
+		startup_hash="$(sha256sum < "$run_file")" || return 1
+		startup_hash="${startup_hash%% *}"
+	fi
 	if [ "$capture" != "none" ] && [ "$gateway_enabled" = 1 ] && [ "$ensure_fwd" = 1 ]; then
 		ensure_forwarding 1
 	fi
-	runtime_generation="$(SPIKE_RUNTIME_DIR="$RUNTIME_DIR" runtime_context_publish \
+	runtime_generation="$(SPIKE_STARTUP_HASH="$startup_hash" SPIKE_RUNTIME_DIR="$RUNTIME_DIR" runtime_context_publish \
 		"$enabled" "$gateway_enabled" "$capture" "$tun_name" "$gateway_interface")" || {
 		log "failed to publish startup gateway context"
 		return 1

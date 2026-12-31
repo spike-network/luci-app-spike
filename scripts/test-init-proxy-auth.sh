@@ -50,7 +50,7 @@ procd_open_instance() { printf 'open %s\n' "$*" >>"$PROCD"; }
 procd_close_instance() { printf 'close\n' >>"$PROCD"; }
 procd_set_param() { printf 'set %s\n' "$*" >>"$PROCD"; }
 procd_append_param() { printf 'append %s\n' "$*" >>"$PROCD"; }
-touch "$TMP/profile.conf"
+touch "$TMP/profile.conf" "$TMP/effective.conf"
 
 FAKE_API_TCP=0
 FAKE_API_LISTEN=127.0.0.1

@@ -2,6 +2,7 @@
 """Execute gateway consumers with private runtime data and owned local processes."""
 
 import fcntl
+import hashlib
 import ipaddress
 import json
 import os
@@ -690,6 +691,7 @@ start_service
         context = json.loads((self.runtime / "service-context.json").read_text())
         self.assertEqual(context["capture"], "tproxy")
         self.assertEqual(context["gateway_interface"], "br-runtime")
+        self.assertEqual(context["startup_profile_sha256"], hashlib.sha256(b"").hexdigest())
         self.assertIn("command --gateway-interface br-runtime", self.trace.read_text())
         self.assertIn(f"command {FILES}/spike-gateway-guard second", self.trace.read_text())
         self.assertIn("command --api-client-config", self.trace.read_text())

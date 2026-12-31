@@ -157,6 +157,9 @@ runtime_context_publish_locked() (
 	json_add_string capture "$3"
 	json_add_string tun_name "$4"
 	json_add_string gateway_interface "$5"
+	if [ -n "${SPIKE_STARTUP_HASH:-}" ]; then
+		json_add_string startup_profile_sha256 "$SPIKE_STARTUP_HASH"
+	fi
 	(umask 077; json_dump > "$pending") || return 1
 	chmod 0600 "$pending" || return 1
 	runtime_context_load "$generation" "$pending" || return 1
