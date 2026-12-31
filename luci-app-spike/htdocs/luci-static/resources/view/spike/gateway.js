@@ -143,7 +143,14 @@ return view.extend({
 		cidr.depends('gateway_enabled', '1');
 		cidr.datatype = 'or(cidr4,cidr6)';
 		s.option(form.Flag, 'ensure_forwarding', _('Ensure IP forwarding')).depends('gateway_enabled', '1');
-		s.option(form.Flag, 'tun_auto_route', _('Install TUN policy routes')).depends('capture', 'tun');
+		const autoRoute = s.option(form.Flag, 'tun_auto_route', _('Install TUN policy routes'));
+		autoRoute.default = '1';
+		autoRoute.depends('capture', 'tun');
+		autoRoute.validate = function (sectionId, value) {
+			if (capture.formvalue(sectionId) === 'tun' && enabled.formvalue(sectionId) === '1' && value !== '1')
+				return _('Enable TUN policy routes to admit LAN clients.');
+			return true;
+		};
 		const tunName = s.option(form.Value, 'tun_name', _('TUN name'));
 		tunName.depends('capture', 'tun');
 		const tunMtu = s.option(form.Value, 'tun_mtu', _('TUN MTU'));
@@ -156,6 +163,12 @@ return view.extend({
 		tproxyMode.depends('capture', 'tproxy');
 		tproxyMode.value('managed', _('Managed by Spike'));
 		tproxyMode.value('manual', _('External owner'));
+		tproxyMode.default = 'managed';
+		tproxyPort.validate = function (sectionId, value) {
+			if (tproxyMode.formvalue(sectionId) === 'managed' && Number(value) === 5353)
+				return _('Managed TPROXY reserves port 5353 for DNS. Choose another port.');
+			return true;
+		};
 		const dnsMode = s.option(form.ListValue, 'dns_mode', _('DNS response mode'));
 		dnsMode.value('profile', _('Use Profile setting'));
 		dnsMode.value('fake-ip', _('Fake IP'));

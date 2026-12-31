@@ -122,7 +122,7 @@ cp "$TEST_ROOT/newer" "$SPIKE_CONFIG"
         commands = (self.root / "preflights").read_text().splitlines()
         self.assertIn("--compat-strict --compat-partial warn", commands[0])
         self.assertIn("tproxy-plan", commands[1])
-        self.assertIn("--port 7432", commands[1])
+        self.assertIn("--port 7432 --mode managed --dns-redirect-port 5353", commands[1])
         self.assertIn("--gateway-interface mock-lan", commands[1])
         self.assertIn("--gateway-client-cidr 192.0.2.0/24", commands[1])
         self.assertTrue(commands[2].endswith("--gateway"))
