@@ -24,6 +24,7 @@ runtime_context_load "${1:-}" || exit 1
 GENERATION="$RUNTIME_GENERATION"
 export SPIKE_RUNTIME_GENERATION="$GENERATION"
 PROBE_NAMESPACE=""
+PROBE_REVISION=""
 
 case "$POLL_INTERVAL" in
 *[!0-9]*|0|"") POLL_INTERVAL=1 ;;
@@ -56,6 +57,7 @@ runtime_ready() {
 	PROBE_NAMESPACE="$RUNTIME_NAMESPACE"
 	mkdir -p "$RUNTIME_DIR"
 	if SPIKE_RUNTIME_NAMESPACE="$PROBE_NAMESPACE" SPIKE_API_TIMEOUT=2 "$SPIKE_API" GET /spike/ready >"$response" 2>/dev/null; then
+		PROBE_REVISION="$(jsonfilter -i "$response" -e '@.revision' 2>/dev/null || true)"
 		status="$(jsonfilter -i "$response" -e '@.status' 2>/dev/null || true)"
 		ok="$(jsonfilter -i "$response" -e '@.ok' 2>/dev/null || true)"
 		rm -f "$response"
@@ -114,7 +116,7 @@ activate_gateway_locked() {
 	rm -f "$READY_FILE" || return 1
 	mkdir -p "$(dirname "$LOG_FILE")"
 	rotate_log
-	(umask 077; "$FIREWALL" apply >>"$LOG_FILE" 2>&1) || return 1
+	(umask 077; SPIKE_RUNTIME_NAMESPACE="$PROBE_NAMESPACE" "$FIREWALL" apply >>"$LOG_FILE" 2>&1) || return 1
 	mark_ready_locked
 }
 
@@ -154,6 +156,7 @@ recover_profile() {
 
 state=unknown
 active_namespace=""
+active_revision=""
 process_state=unknown
 last_state_error=""
 last_recovery_error=""
@@ -190,10 +193,12 @@ while [ "$shutdown" -eq 0 ]; do
 	elif runtime_ready; then
 		process_state=up
 		last_recovery_error=""
-		if [ "$state" != ready ] || [ "$active_namespace" != "$PROBE_NAMESPACE" ]; then
+		if [ "$state" != ready ] || [ "$active_namespace" != "$PROBE_NAMESPACE" ] \
+			|| [ "$active_revision" != "$PROBE_REVISION" ] || [ ! -f "$READY_FILE" ]; then
 			if with_runtime_context_lock activate_gateway_locked; then
 				state=ready
 				active_namespace="$PROBE_NAMESPACE"
+				active_revision="$PROBE_REVISION"
 				last_state_error=""
 				logger -t spike -p daemon.notice "gateway capture is ready"
 			else

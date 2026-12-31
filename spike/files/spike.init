@@ -796,8 +796,8 @@ refresh_gateway_locked() {
 	runtime_context_gateway_enabled || return 0
 	[ ! -L "$ready" ] && [ -f "$ready" ] || return 0
 	IFS=' ' read -r ready_gen ready_rest < "$ready" || [ -n "$ready_gen" ] || return 0
-	[ "$ready_gen" = "$RUNTIME_GENERATION" ] || return 0
-	SPIKE_RUNTIME_DIR="$RUNTIME_DIR" SPIKE_RUNTIME_GENERATION="$RUNTIME_GENERATION" \
+	[ "$ready_gen" = "$RUNTIME_GENERATION" ] && [ -n "$ready_rest" ] || return 0
+	SPIKE_RUNTIME_DIR="$RUNTIME_DIR" SPIKE_RUNTIME_GENERATION="$RUNTIME_GENERATION" SPIKE_RUNTIME_NAMESPACE="$ready_rest" \
 		"$SPIKE_ETC/scripts/firewall.include" apply
 }
 

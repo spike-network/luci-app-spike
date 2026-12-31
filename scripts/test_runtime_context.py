@@ -2,6 +2,7 @@
 """Execute gateway consumers with private runtime data and owned local processes."""
 
 import fcntl
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,13 @@ class RuntimeContextTests(unittest.TestCase):
             "TRACE": str(self.trace),
             "FIXTURE": str(self.root),
         }
+        if not Path(self.env.get("SPIKE_JSHN", "/usr/share/libubox/jshn.sh")).is_file():
+            self.env["SPIKE_JSHN"] = str(ROOT / "scripts/fixtures/gateway-jshn.sh")
+        self.gateway = {
+            "forwarding_enabled": True, "ipv6_forwarding_enabled": True,
+            "interfaces": ["br-test"], "client_cidrs": ["192.0.2.0/24", "2001:db8:1::/64"],
+        }
+        self.env["GATEWAY_STATUS"] = json.dumps({"ok": True, "gateway": self.gateway})
         self.script("uci", """
 case "$*" in
 *spike.main.*) echo 'desired UCI was read' >> "$TRACE"; exit 77 ;;
@@ -78,6 +86,11 @@ if [ "${BLOCK_API:-0}" = 1 ]; then
     while [ ! -f "$FIXTURE/release" ]; do sleep 0.02; done
 fi
 [ "${FAIL_API:-0}" != 1 ] || exit 1
+if [ "$2" = /spike/status ]; then
+    [ -n "$SPIKE_RUNTIME_GENERATION" ] && [ -n "$SPIKE_RUNTIME_NAMESPACE" ] || exit 1
+    echo "$GATEWAY_STATUS"
+    exit 0
+fi
 printf '{"ok":true,"status":"ready"}\n'
 """)
         self.script("logger", 'printf "%s\\n" "$*" >> "$FIXTURE/logger-calls"\n')
@@ -158,12 +171,19 @@ printf '{"ok":true,"status":"ready"}\n'
 
     def gated_api(self):
         self.script("api", '''
+if [ "$2" = /spike/status ]; then
+    [ -n "$SPIKE_RUNTIME_GENERATION" ] && [ -n "$SPIKE_RUNTIME_NAMESPACE" ] || exit 1
+    echo "$GATEWAY_STATUS"
+    exit 0
+fi
 count="$(cat "$FIXTURE/api-count" 2>/dev/null || echo 0)"
 count=$((count + 1))
 printf '%s' "$count" > "$FIXTURE/api-count"
 touch "$FIXTURE/api-entered.$count"
 while [ ! -f "$FIXTURE/release.$count" ]; do sleep 0.02; done
-printf '{"ok":true,"status":"ready"}\\n'
+revision=1
+if [ "${ADVANCE_REVISION:-0}" = 1 ]; then revision="$count"; fi
+printf '{"ok":true,"revision":%s,"status":"ready"}\\n' "$revision"
 ''')
 
     def test_firewall_uses_runtime_inputs_without_reading_desired_uci(self):
@@ -171,6 +191,91 @@ printf '{"ok":true,"status":"ready"}\\n'
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('iifname "br-test" fib daddr type local', self.trace.read_text())
         self.assertNotIn("desired UCI", self.trace.read_text())
+
+    def test_gateway_dns_scope_across_modes_families_and_transports(self):
+        # Keep both fw4 and UCI local for the successful TUN zone setup path.
+        self.script("fw4", "exit 0\n")
+        self.script("uci", """
+case "$*" in
+*spike.main.*) exit 77 ;;
+"-q get "*) exit 1 ;;
+*) exit 0 ;;
+esac
+""")
+        cases = [
+            (["192.0.2.0/24"], ["192.0.2.9"], ["198.51.100.2", "2001:db8::1"]),
+            (["2001:db8:1::/64"], ["2001:db8:1::5"], ["192.0.2.1", "2001:db8:2::5"]),
+            (self.gateway["client_cidrs"], ["192.0.2.9", "2001:db8:1::5"], ["192.0.3.9", "2001:db8:2::5"]),
+            # Empty user input resolves to the Profile LAN defaults or explicit full families.
+            (["10.0.0.0/8", "fc00::/7"], ["10.1.1.1", "fd00::1"], ["192.0.2.1", "2001:db8::1"]),
+            (["0.0.0.0/0", "::/0"], ["198.51.100.1", "2001:db8::1"], []),
+        ]
+        for mode in ("tun", "tproxy"):
+            self.context(capture=mode)
+            for cidrs, allowed, excluded in cases:
+                with self.subTest(mode=mode, cidrs=cidrs):
+                    self.trace.write_text("")
+                    plan = dict(self.gateway, client_cidrs=cidrs, ipv6_forwarding_enabled=any(":" in c for c in cidrs))
+                    result = self.firewall(GATEWAY_STATUS=json.dumps({"ok": True, "gateway": plan}))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    rules = [line for line in self.trace.read_text().splitlines() if "add rule" in line]
+                    self.assertEqual(len(rules), 2 * len(cidrs))
+                    for protocol in ("udp", "tcp"):
+                        sources = []
+                        for rule in rules:
+                            self.assertIn('iifname "br-test"', rule)
+                            self.assertEqual("fib daddr type local" in rule, mode == "tproxy")
+                            if f"{protocol} dport 53 redirect to :5353" not in rule:
+                                continue
+                            if "meta nfproto" in rule:
+                                sources.append("::/0" if "ipv6" in rule else "0.0.0.0/0")
+                            else:
+                                sources.append(rule.split(" saddr ")[1].split()[0])
+                                self.assertIn(" ip6 " if ":" in sources[-1] else " ip ", rule)
+                        self.assertCountEqual(sources, cidrs)
+                        for client in allowed + excluded:
+                            admitted = any(ipaddress.ip_address(client) in ipaddress.ip_network(c) for c in sources)
+                            self.assertEqual(admitted, client in allowed, client)
+
+    def test_untrusted_or_incomplete_gateway_plan_never_installs_rules(self):
+        invalid = [
+            {}, {"ok": False, "gateway": self.gateway}, {"ok": True, "gateway": None},
+            *({"ok": True, "gateway": dict(self.gateway, **changes)} for changes in (
+                {"forwarding_enabled": False}, {"interfaces": ["other"]}, {"interfaces": []},
+                {"interfaces": ["br-test", "new"]}, {"client_cidrs": []}, {"client_cidrs": None},
+                {"client_cidrs": "0.0.0.0/0"}, {"ipv6_forwarding_enabled": False},
+            )),
+            *({"ok": True, "gateway": dict(self.gateway, client_cidrs=["192.0.2.0/24", cidr])}
+              for cidr in ["198.51.100.1/33", "999.2.3.4/24", "2001::db8::1/64", "::/129",
+                           "0.0.0.0/0; accept", "192.0.2.0/24\n0.0.0.0/0", None]),
+        ]
+        for status in invalid:
+            with self.subTest(status=status):
+                result = self.firewall(GATEWAY_STATUS=json.dumps(status))
+                self.assertNotEqual(result.returncode, 0)
+        self.assertNotEqual(self.firewall(FAIL_API="1").returncode, 0)
+        self.assertNotIn("add rule", self.trace.read_text())
+
+    def test_failed_refresh_revokes_only_current_ready_rules(self):
+        ready = self.runtime / "gateway-guard.ready"
+        ready.write_text("first process-two\n")
+        self.assertNotEqual(self.firewall(FAIL_API="1").returncode, 0)
+        self.assertTrue(ready.exists())
+        self.assertEqual(self.trace.read_text(), "")
+        ready.write_text("first process-one\n")
+        self.assertNotEqual(self.firewall(FAIL_API="1").returncode, 0)
+        self.assertFalse(ready.exists())
+        self.assertEqual(self.trace.read_text(), "nft delete table inet spike_fw\n")
+
+    def test_dns_plan_is_bound_to_the_observed_engine(self):
+        self.assertNotEqual(self.firewall(SPIKE_RUNTIME_NAMESPACE="obsolete").returncode, 0)
+        process = self.start([str(FILES / "scripts/firewall.include")], BLOCK_API="1")
+        self.await_file("api-entered", process)
+        self.client("process-two")
+        (self.root / "release").touch()
+        process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(self.trace.read_text(), "")
 
     def test_refresh_gateway_requires_matching_ready_generation(self):
         etc_scripts = self.root / "etc/scripts"
@@ -200,6 +305,9 @@ refresh_gateway
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.trace.read_text(), "")
         # Matching generation: refresh_gateway applies nft rules.
+        ready.write_text("first obsolete\n")
+        self.run_shell(script)
+        self.assertEqual(self.trace.read_text(), "")
         ready.write_text("first process-one\n")
         result = self.run_shell(script)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -341,6 +449,20 @@ touch "$FIXTURE/clear-succeeded"
         self.await_file("api-entered.2", process)
         (self.root / "release.2").touch()
         self.await_ready("first process-two", process)
+        self.assertEqual(self.trace.read_text().count("nft add table inet spike_fw"), 2)
+
+    def test_live_guard_rechecks_dns_plan_after_profile_revision(self):
+        self.gated_api()
+        process = self.start(
+            [str(FILES / "spike-gateway-guard"), "first"], SPIKE_GATEWAY_GUARD_ONCE="0",
+            ADVANCE_REVISION="1",
+        )
+        self.await_file("api-entered.1", process)
+        (self.root / "release.1").touch()
+        self.await_ready("first process-one", process)
+        self.await_file("api-entered.2", process)
+        (self.root / "release.2").touch()
+        self.await_file("api-entered.3", process)
         self.assertEqual(self.trace.read_text().count("nft add table inet spike_fw"), 2)
 
     def test_rule_mutation_holds_generation_lock(self):

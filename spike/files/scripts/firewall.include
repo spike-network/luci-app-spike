@@ -7,6 +7,7 @@ set -e
 
 TABLE="inet spike_fw"
 DNS_HIJACK_PORT="5353"
+SPIKE_API="${SPIKE_API:-/usr/libexec/spike-api}"
 # shellcheck disable=SC1090
 . "${SPIKE_RUNTIME_CONTEXT:-/usr/libexec/spike-runtime-context}"
 
@@ -93,14 +94,111 @@ ensure_fw4_zone() {
 
 valid_interface_name() {
 	case "$1" in
-	""|*[!A-Za-z0-9_.:@+-]*) return 1 ;;
+	""|lo|-*|*[!A-Za-z0-9_.-]*) return 1 ;;
 	esac
 	[ "${#1}" -le 15 ]
 }
 
+# The effective plan includes Profile defaults and the normalized client networks.
+# Never infer unrestricted access from absent UCI entries or a missing IP family.
+dns_plan() (
+	local status gateway kind forwarding ipv6 keys key value iface actual="" wanted="" count=0
+	status="$(SPIKE_RUNTIME_GENERATION="$1" SPIKE_RUNTIME_NAMESPACE="$2" SPIKE_API_TIMEOUT=3 \
+		"$SPIKE_API" GET /spike/status)" || return 1
+	[ "$(printf '%s' "$status" | jsonfilter -e '@.ok')" = true ] || return 1
+	gateway="$(printf '%s' "$status" | jsonfilter -e '@.gateway')" || return 1
+	[ -n "$gateway" ] && [ "${#gateway}" -le 65536 ] || return 1
+	# Keep the rest of status, including provider metadata, out of jshn arguments.
+	# shellcheck disable=SC1090
+	. "${SPIKE_JSHN:-/usr/share/libubox/jshn.sh}" || return 1
+	json_load "$gateway" || return 1
+	json_get_type kind forwarding_enabled || return 1
+	[ "$kind" = boolean ] || return 1
+	json_get_var forwarding forwarding_enabled || return 1
+	[ "$forwarding" = 1 ] || return 1
+	json_get_type kind ipv6_forwarding_enabled || return 1
+	[ "$kind" = boolean ] || return 1
+	json_get_var ipv6 ipv6_forwarding_enabled || return 1
+	set -f
+	for iface in $RUNTIME_GATEWAY_INTERFACE; do
+		valid_interface_name "$iface" || return 1
+		wanted="$wanted $iface"
+	done
+	json_get_type kind interfaces || return 1
+	[ "$kind" = array ] && json_select interfaces || return 1
+	json_get_keys keys || return 1
+	for key in $keys; do
+		json_get_type kind "$key" || return 1
+		[ "$kind" = string ] || return 1
+		json_get_var value "$key" || return 1
+		valid_interface_name "$value" || return 1
+		case " $wanted " in *" $value "*) ;; *) return 1 ;; esac
+		actual="$actual $value"
+		count=$((count + 1))
+		[ "$count" -le 32 ] || return 1
+	done
+	[ -n "$actual" ] || return 1
+	for iface in $wanted; do
+		case " $actual " in *" $iface "*) ;; *) return 1 ;; esac
+	done
+	json_select .. || return 1
+	json_get_type kind client_cidrs || return 1
+	[ "$kind" = array ] && json_select client_cidrs || return 1
+	json_get_keys keys || return 1
+	count=0
+	for key in $keys; do
+		json_get_type kind "$key" || return 1
+		[ "$kind" = string ] || return 1
+		json_get_var value "$key" || return 1
+		case "$value" in
+		""|*[!0-9a-fA-F:./]*) return 1 ;;
+		*:*/*) [ "$ipv6" = 1 ] || return 1 ;;
+		esac
+		count=$((count + 1))
+		[ "$count" -le 256 ] && [ "${#value}" -le 49 ] || return 1
+		printf '%s\n' "$value"
+	done
+	[ "$count" -gt 0 ]
+)
+
+# Validate each prefix before it reaches the batch. Keep overlapping networks
+# in separate rules and use a family selector for a whole-family default.
+dns_sources() {
+	awk -F/ '
+	function ipv4(s, i, part) {
+		if (split(s, part, /[.]/) != 4) return 0
+		for (i=1; i<=4; i++)
+			if (part[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || part[i] > 255) return 0
+		return 1
+	}
+	function ipv6(s, n, i, part, compressed) {
+		if (s !~ /:/ || s ~ /:::|^:[^:]|[^:]:$/) return 0
+		if (s ~ /[.]/) {
+			n = split(s, part, ":")
+			if (!ipv4(part[n])) return 0
+			sub(/[^:]+$/, "0:0", s)
+		}
+		compressed = sub(/::/, ":x:", s)
+		if (s ~ /::/) return 0
+		sub(/^:/, "", s)
+		sub(/:$/, "", s)
+		n = split(s, part, ":")
+		if (compressed ? n > 8 : n != 8) return 0
+		for (i=1; i<=n; i++)
+			if (part[i] != "x" && (length(part[i]) > 4 || part[i] !~ /^[0-9a-fA-F]+$/)) return 0
+		return 1
+	}
+	NF != 2 || $2 !~ /^(0|[1-9][0-9]?[0-9]?)$/ { exit 1 }
+	$0 == "0.0.0.0/0" { print "meta nfproto ipv4"; next }
+	$0 == "::/0" { print "meta nfproto ipv6"; next }
+	$2 > 0 && $2 <= 32 && ipv4($1) { print "ip saddr " $0; next }
+	$2 > 0 && $2 <= 128 && ipv6($1) { print "ip6 saddr " $0; next }
+	{ exit 1 }'
+}
+
 apply_rules() {
-	local capture="$RUNTIME_CAPTURE" tun_name="$RUNTIME_TUN_NAME" iface
-	local lan_if="$RUNTIME_GATEWAY_INTERFACE" script iface_count=0
+	local capture="$RUNTIME_CAPTURE" tun_name="$RUNTIME_TUN_NAME" iface interfaces="" destination=""
+	local generation="$RUNTIME_GENERATION" plan sources source script
 	if ! runtime_context_gateway_enabled \
 		|| [ -f "${SPIKE_STOPPING_FILE:-${SPIKE_RUNTIME_DIR:-/run/spike}/service-stopping}" ]; then
 		clear_rules
@@ -108,48 +206,64 @@ apply_rules() {
 		return 0
 	fi
 
+	runtime_client_load "$generation" "${SPIKE_RUNTIME_NAMESPACE:-}" || return 1
+	dns_namespace="$RUNTIME_NAMESPACE"
+	plan="$(dns_plan "$generation" "$dns_namespace")" || return 1
+	sources="$(printf '%s\n' "$plan" | dns_sources)" || return 1
+	[ -n "$sources" ] || return 1
+	set -f
+	for iface in $RUNTIME_GATEWAY_INTERFACE; do
+		valid_interface_name "$iface" || return 1
+		interfaces="${interfaces:+$interfaces, }\"$iface\""
+	done
+	set +f
+	case "$interfaces" in "") return 1 ;; *,*) interfaces="{ $interfaces }" ;; esac
+	runtime_client_load "$generation" "$dns_namespace" || return 1
 	if [ "$capture" = "tun" ]; then
 		ensure_fw4_zone "$tun_name" || return 1
 	else
 		clear_fw4_zone || return 1
+		destination=" fib daddr type local"
 	fi
 
 	script="add table $TABLE
 flush table $TABLE
 add chain $TABLE dstnat { type nat hook prerouting priority dstnat; policy accept; }"
-	set -f
-	for iface in $lan_if; do
-		[ -n "$iface" ] || continue
-		if ! valid_interface_name "$iface"; then
-			set +f
-			echo "invalid gateway interface name: $iface" >&2
-			return 1
-		fi
-		iface_count=$((iface_count + 1))
-		if [ "$capture" = "tproxy" ]; then
-			script="$script
-add rule $TABLE dstnat iifname \"$iface\" fib daddr type local udp dport 53 redirect to :$DNS_HIJACK_PORT
-add rule $TABLE dstnat iifname \"$iface\" fib daddr type local tcp dport 53 redirect to :$DNS_HIJACK_PORT"
-		else
-			script="$script
-add rule $TABLE dstnat iifname \"$iface\" udp dport 53 redirect to :$DNS_HIJACK_PORT
-add rule $TABLE dstnat iifname \"$iface\" tcp dport 53 redirect to :$DNS_HIJACK_PORT"
-		fi
-	done
-	set +f
-	if [ "$iface_count" -eq 0 ]; then
-		echo "no valid gateway interface configured" >&2
+	while IFS= read -r source; do
+		script="$script
+add rule $TABLE dstnat iifname $interfaces$destination $source udp dport 53 redirect to :$DNS_HIJACK_PORT
+add rule $TABLE dstnat iifname $interfaces$destination $source tcp dport 53 redirect to :$DNS_HIJACK_PORT"
+	done <<EOF
+$sources
+EOF
+	runtime_client_load "$generation" "$dns_namespace" || return 1
+	printf '%s\n' "$script" | nft -f - || return 1
+	# The context lock still excludes other rule writers if the engine respawned.
+	if ! runtime_client_load "$generation" "$dns_namespace"; then
+		clear_rules
 		return 1
 	fi
-	printf '%s\n' "$script" | nft -f - || return 1
 }
 
 firewall_action() {
+	local dns_namespace="" marker="${SPIKE_GATEWAY_GUARD_READY:-${SPIKE_RUNTIME_DIR:-/run/spike}/gateway-guard.ready}"
 	if [ "$1" = apply ] || [ -n "${SPIKE_RUNTIME_GENERATION:-}" ]; then
 		runtime_context_load "${SPIKE_RUNTIME_GENERATION:-}" || return 1
 	fi
 	case "$1" in
-	apply) apply_rules ;;
+	apply)
+		if ! apply_rules; then
+			# Invalidate a previously active redirect on a failed fw4 refresh.
+			# A stale observer must never withdraw a replacement engine's rules.
+			if [ -n "$dns_namespace" ] && [ -f "$marker" ] && [ ! -L "$marker" ] \
+				&& [ "$(head -c 512 "$marker")" = "$RUNTIME_GENERATION $dns_namespace" ] \
+				&& runtime_client_load "$RUNTIME_GENERATION" "$dns_namespace"; then
+				clear_rules
+				rm -f "$marker"
+			fi
+			return 1
+		fi
+		;;
 	clear)
 		clear_rules
 		clear_fw4_zone

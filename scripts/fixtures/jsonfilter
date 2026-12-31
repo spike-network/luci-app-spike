@@ -20,6 +20,8 @@ def scalar(data, expression):
     value = data
     for component in field[1].split('.')[1:]:
         value = value[component]
+    if expression == "@.gateway" and isinstance(value, dict):
+        return json.dumps(value)
     if not isinstance(value, (str, int, float)):
         raise ValueError("unsupported fixture value")
     return value

@@ -10,6 +10,22 @@ mkdir -p "$TMP/bin" "$TMP/runtime"
 export SPIKE_TEST_ROOT="$ROOT"
 export SPIKE_RUNTIME_CONTEXT="$ROOT/scripts/fixtures/runtime-context"
 export SPIKE_RUNTIME_DIR="$TMP/runtime"
+export SPIKE_JSHN="$ROOT/scripts/fixtures/gateway-jshn.sh"
+export SPIKE_API="$TMP/bin/api"
+export FAKE_INTERFACES='["br-test"]'
+cat > "$SPIKE_API" <<'EOF'
+#!/bin/sh
+[ "$*" = "GET /spike/status" ] || exit 1
+[ "$SPIKE_RUNTIME_NAMESPACE" = process-one ] && [ -n "$SPIKE_RUNTIME_GENERATION" ] || exit 1
+printf '{"ok":true,"gateway":{"forwarding_enabled":true,"ipv6_forwarding_enabled":true,"interfaces":%s,"client_cidrs":["192.0.2.0/24","2001:db8:1::/64"]}}\n' "$FAKE_INTERFACES"
+EOF
+chmod 0755 "$SPIKE_API"
+runtime_client() {
+	printf '{"format":"spike-local-control-client","schema_version":1,"socket":"%s/control.sock","startup_generation":"%s","event_namespace":"process-one"}\n' \
+		"$TMP/runtime" "$1" > "$TMP/runtime/control.sock.client.json"
+	chmod 0600 "$TMP/runtime/control.sock.client.json"
+}
+runtime_client fixture-one
 export PATH="$TMP/bin:$ROOT/scripts/fixtures:$PATH"
 printf '%s\n' '{"version":1,"generation":"fixture-one","enabled":"1","gateway_enabled":"1","capture":"tproxy","tun_name":"spike0","gateway_interface":"br-test"}' > "$TMP/runtime/service-context.json"
 : > "$TMP/runtime/service-context.lock"
@@ -61,8 +77,8 @@ PATH="$TMP/bin:$PATH" "$ROOT/spike/files/scripts/firewall.include"
 
 grep -F 'add table inet spike_fw' "$FAKE_NFT_LOG" >/dev/null
 grep -F 'flush table inet spike_fw' "$FAKE_NFT_LOG" >/dev/null
-grep -F 'iifname "br-test" fib daddr type local udp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
-grep -F 'iifname "br-test" fib daddr type local tcp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
+grep -F 'iifname "br-test" fib daddr type local ip saddr 192.0.2.0/24 udp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
+grep -F 'iifname "br-test" fib daddr type local ip6 saddr 2001:db8:1::/64 tcp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
 
 : >"$FAKE_NFT_LOG"
 FAKE_CAPTURE=none
@@ -109,6 +125,7 @@ grep -Fx -- '-q revert firewall' "$FAKE_UCI_LOG" >/dev/null
 : >"$FAKE_NFT_LOG"
 : >"$FAKE_UCI_LOG"
 printf '%s\n' '{"version":1,"generation":"fixture-three","enabled":"1","gateway_enabled":"1","capture":"tun","tun_name":"spike0","gateway_interface":"br-test"}' > "$TMP/runtime/service-context.json"
+runtime_client fixture-three
 if FAKE_UCI_FAIL=commit PATH="$TMP/bin:$PATH" "$ROOT/spike/files/scripts/firewall.include" apply 2>/dev/null; then
 	echo 'tun apply unexpectedly succeeded when uci commit failed' >&2
 	exit 1
@@ -116,6 +133,7 @@ fi
 grep -Fx -- '-q revert firewall' "$FAKE_UCI_LOG" >/dev/null
 
 # Invalid or wildcard interface names are rejected before invoking nft; valid dotted names are quoted.
+runtime_client fixture-bad
 for bad_if in 'br*' 'br-quote"\\' 'toolonginterfacename'; do
 	: >"$FAKE_NFT_LOG"
 	python3 - "$TMP/runtime/service-context.json" "$bad_if" <<'PY'
@@ -135,8 +153,10 @@ done
 
 : >"$FAKE_NFT_LOG"
 printf '%s\n' '{"version":1,"generation":"fixture-multi","enabled":"1","gateway_enabled":"1","capture":"tproxy","tun_name":"spike0","gateway_interface":"br-test eth0.100"}' > "$TMP/runtime/service-context.json"
+runtime_client fixture-multi
+export FAKE_INTERFACES='["eth0.100","br-test"]'
 PATH="$TMP/bin:$PATH" "$ROOT/spike/files/scripts/firewall.include" apply
-grep -F 'iifname "br-test" fib daddr type local udp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
-grep -F 'iifname "eth0.100" fib daddr type local tcp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
+grep -F 'iifname { "br-test", "eth0.100" } fib daddr type local ip saddr 192.0.2.0/24 udp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
+grep -F 'iifname { "br-test", "eth0.100" } fib daddr type local ip6 saddr 2001:db8:1::/64 tcp dport 53 redirect to :5353' "$FAKE_NFT_LOG" >/dev/null
 
 echo 'firewall include tests passed'
