@@ -218,9 +218,9 @@ function subscription_record(section) {
 // pidof also matches the init script, which runs as "spike" under the shell, so
 // match on the executable instead. The path gains a suffix once the binary on
 // disk has been replaced.
-function spike_process_running(generation) {
+function spike_process_running(generation, pid) {
 	for (let name in lsdir('/proc') || []) {
-		if (!match(name, /^[0-9]+$/))
+		if (!match(name, /^[0-9]+$/) || (pid != null && int(name) != pid))
 			continue;
 		const exe = readlink('/proc/' + name + '/exe');
 		if (exe != SPIKE_BIN && exe != SPIKE_BIN + ' (deleted)')
@@ -350,7 +350,8 @@ function control_connection(expected_namespace) {
 		return null;
 	const gateway = control_text(context.enabled) == '1' && control_text(context.gateway_enabled) == '1' &&
 		context.capture != 'none';
-	return { socket: client.socket, namespace, generation, gateway, bearer: control_text(client.bearer) };
+	return { socket: client.socket, namespace, generation, gateway, pid: client.process_id,
+		bearer: control_text(client.bearer) };
 }
 
 function control_now_ms() {
@@ -650,7 +651,9 @@ function runtime_namespace() {
 
 function gateway_observation() {
 	const client = control_connection(null);
-	const current = client && spike_process_running(client.generation);
+	// A respawn may reuse its startup generation before publishing its own credentials.
+	const current = client && type(client.pid) == 'int' && client.pid > 0 &&
+		spike_process_running(client.generation, client.pid);
 	const running = current || is_running();
 	const marker = RUNTIME_DIR + '/gateway-guard.ready';
 	const info = lstat(marker);
