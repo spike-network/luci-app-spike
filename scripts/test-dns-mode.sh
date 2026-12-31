@@ -72,7 +72,7 @@ cp "$TMP/yaml.conf" "$TMP/yaml.before"
 prepare_run_profile "$TMP/yaml.conf" mock-auth none "$TMP/rendered.conf" >/dev/null
 cmp "$TMP/yaml.conf" "$TMP/yaml.before"
 grep -Fx 'FINAL,DIRECT' "$TMP/rendered.conf" >/dev/null
-printf '[General]\nhttp-listen = 192.0.2.1:80\n[Proxy]\nhttp-listen = direct\n[Rule]\nFINAL,http-listen\n' > "$TMP/ini.conf"
+printf '[ General ] # mock\r\nhttp-listen = 192.0.2.1:80\r\n[Proxy] ; mock\nhttp-listen = direct\n[Rule] // mock\nFINAL,http-listen\n' > "$TMP/ini.conf"
 prepare_run_profile "$TMP/ini.conf" mock-auth none "$TMP/rendered.conf" >/dev/null
 grep -Fx 'http-listen = direct' "$TMP/rendered.conf" >/dev/null
 ! grep -F '192.0.2.1:80' "$TMP/rendered.conf" >/dev/null || exit 1

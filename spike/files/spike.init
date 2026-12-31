@@ -355,10 +355,10 @@ prepare_run_profile() {
 				close(override_file)
 			}
 			in_general == 1 && tolower($0) ~ strip_re { next }
-			/^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
+			/^[[:space:]]*\[[^]]+\]([[:space:]]+([#;]|\/\/).*)?[[:space:]]*$/ {
 				if (in_general == 1)
 					emit_general()
-				if (tolower($0) ~ /^[[:space:]]*\[general\][[:space:]]*$/) {
+				if (tolower($0) ~ /^[[:space:]]*\[[[:space:]]*general[[:space:]]*\]/) {
 					print
 					in_general = 1
 					emit_general()
