@@ -128,6 +128,9 @@ function renderDoctor(result) {
         result.summary?.failures || 0,
       ),
     ),
+    result.configuration_source === "applied" ? E("p", _("Checked the running configuration."))
+      : result.configuration_source === "candidate" ? E("p", _("Service stopped. Checked the saved configuration."))
+      : "",
     table(
       [_("Check"), _("Category"), _("Status"), _("Summary"), _("Remediation")],
       result.checks.map((check) => [

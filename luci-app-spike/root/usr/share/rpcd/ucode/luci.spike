@@ -1771,13 +1771,7 @@ const methods = {
 	doctor: {
 		args: { gateway: false },
 		call: function (request) {
-			const uci = cursor();
-			uci.load('spike');
-			const profile = profile_path(uci.get('spike', 'main', 'profile') || 'example.conf');
-			uci.unload();
-			if (!profile || !stat(profile))
-				return { ok: false, error: 'profile not found' };
-			let command = SPIKE_CTL + ' doctor -f ' + quote(profile) + ' --json';
+			let command = SPIKE_APPLY + ' doctor';
 			if (req_args(request).gateway)
 				command += ' --gateway';
 			const result = run(command);
