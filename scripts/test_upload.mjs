@@ -43,6 +43,12 @@ try {
   assert.ok(revision);
   assert.doesNotMatch(recipeText, /beta\.1|^SPIKE_SHA256_\S+:=$/m);
   const workflow = readFileSync(join(root, '.github/workflows/openwrt-packages.yml'), 'utf8');
+  const releaseWorkflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+  for (const jobs of [workflow, releaseWorkflow]) {
+    const runners = [...jobs.matchAll(/^ +runs-on: (.+)$/gm)];
+    assert.ok(runners.length > 0);
+    for (const [, label] of runners) assert.equal(label, 'ubuntu-24.04');
+  }
   assert.match(workflow.split('      - name: Validate requested release')[0], /fetch-depth: 0/);
   assert.match(workflow, /ref: \$\{\{ steps.pin.outputs.revision \}\}/);
   assert.match(workflow, /rev-parse HEAD/);

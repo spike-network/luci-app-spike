@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: [self-hosted, Linux, X64, neo]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       tag: ${{ steps.build.outputs.tag }}
@@ -91,7 +91,7 @@ jobs:
 
   publish:
     needs: package
-    runs-on: [self-hosted, Linux, X64, neo]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write

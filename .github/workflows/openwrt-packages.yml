@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build:
     name: OpenWrt ${{ inputs.openwrt_version }} / ${{ matrix.package_arch }}
-    runs-on: [self-hosted, Linux, X64, neo]
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -81,14 +81,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          packages=(gawk libncurses-dev zstd binutils musl-tools qemu-user python3)
-          for package in "${packages[@]}"; do
-            if [[ "$(dpkg-query --show --showformat='${db:Status-Abbrev}' "$package" 2>/dev/null)" != 'ii '* ]]; then
-              sudo flock /var/lock/spike-openwrt-packages-apt.lock \
-                sh -c 'apt-get update && apt-get install --yes --no-install-recommends "$@"' sh "${packages[@]}"
-              break
-            fi
-          done
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential file gawk gettext libncurses-dev rsync unzip wget zstd \
+            binutils musl-tools qemu-user python3
 
       - name: Set up Node for the embedded dashboard
         uses: actions/setup-node@e51e5fe84fc33b4c73ebe40526b2694712b5b858 # v4
@@ -141,49 +137,7 @@ jobs:
             echo "apply-sha256=$(awk '$2 == "spike-apply" {print $1}' SHA256SUMS)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Locate prepared OpenWrt SDK
-        id: local-sdk
-        shell: bash
-        run: |
-          set -euo pipefail
-          cache_root="$HOME/.cache/spike/openwrt-sdk"
-          cache_path="$cache_root/${OPENWRT_VERSION}/${{ matrix.package_arch }}/v1"
-          mkdir -p "$cache_root"
-          cache_hit=false
-          exec 9>>"$cache_root/.sdk-cache.lock"
-          flock --exclusive 9
-          if [[ -f "$cache_path/.spike-sdk-ready" ]]; then
-            touch "$cache_path/.spike-sdk-ready"
-            cache_hit=true
-          fi
-
-          # Keep at most two OpenWrt versions for both supported architectures.
-          keep_count=3
-          if [[ "$cache_hit" == "true" ]]; then
-            keep_count=4
-          fi
-          mapfile -t prepared_sdks < <(
-            find "$cache_root" -mindepth 4 -maxdepth 4 -type f \
-              -name .spike-sdk-ready -printf '%T@ %h\n' |
-              sort -nr |
-              cut -d' ' -f2-
-          )
-          for ((index = keep_count; index < ${#prepared_sdks[@]}; index++)); do
-            rm -rf -- "${prepared_sdks[$index]}"
-          done
-          find "$cache_root" -mindepth 1 -type d -empty -delete
-
-          if [[ "$cache_hit" == "true" ]]; then
-            echo "Using prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
-          fi
-          flock --unlock 9
-          exec 9>&-
-
-          echo "cache-hit=$cache_hit" >> "$GITHUB_OUTPUT"
-          echo "cache-path=$cache_path" >> "$GITHUB_OUTPUT"
-
       - name: Cache OpenWrt SDK archive
-        if: steps.local-sdk.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: .cache/openwrt-sdk/${{ inputs.openwrt_version }}/${{ matrix.package_arch }}
@@ -192,78 +146,45 @@ jobs:
       - name: Prepare OpenWrt SDK
         id: sdk
         shell: bash
-        env:
-          CACHE_PATH: ${{ steps.local-sdk.outputs.cache-path }}
-          CACHE_HIT: ${{ steps.local-sdk.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          cache_root="$HOME/.cache/spike/openwrt-sdk"
-          cache_path="$CACHE_PATH"
-          mkdir -p "$cache_root"
-          if [[ "$CACHE_HIT" != "true" ]]; then
-            base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
-            curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
-            sdk_name="$(
-              sed -n 's/.*href="\([^"]*openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst\)".*/\1/p' sdk-index.html |
-                sort --unique
-            )"
-            if [[ -z "$sdk_name" || "$sdk_name" == *$'\n'* ]]; then
-              echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
-              exit 1
-            fi
-            archive_cache="$GITHUB_WORKSPACE/.cache/openwrt-sdk/${OPENWRT_VERSION}/${{ matrix.package_arch }}"
-            archive="$archive_cache/$sdk_name"
-            mkdir -p "$archive_cache"
-            curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
-            checksum="$(
-              awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
-            )"
-            if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
-              echo "Expected exactly one SDK checksum in the official manifest" >&2
-              exit 1
-            fi
-            if [[ ! -f "$archive" ]] || ! (
-              cd "$archive_cache"
-              printf '%s\n' "$checksum" | sha256sum --check --strict -
-            ); then
-              rm -f "$archive"
-              curl --fail --silent --show-error --location \
-                "$base_url/$sdk_name" --output "$archive"
-              (
-                cd "$archive_cache"
-                printf '%s\n' "$checksum" | sha256sum --check --strict -
-              )
-            fi
-
-            exec 9>>"$cache_root/.sdk-cache.lock"
-            flock --exclusive 9
-            if [[ ! -f "$cache_path/.spike-sdk-ready" ]]; then
-              cache_parent="$(dirname "$cache_path")"
-              mkdir -p "$cache_parent"
-              temporary_sdk="$(mktemp -d "$cache_parent/.sdk.XXXXXX")"
-              trap 'rm -rf -- "$temporary_sdk"' EXIT
-              tar --use-compress-program=unzstd --extract --file "$archive" \
-                --directory "$temporary_sdk" --strip-components=1
-              printf '%s\n' "$sdk_name" > "$temporary_sdk/.spike-sdk-ready"
-              rm -rf -- "$cache_path"
-              mv "$temporary_sdk" "$cache_path"
-              trap - EXIT
-              echo "Prepared SDK cache: $(du -sh "$cache_path" | cut -f1)"
-            fi
-            flock --unlock 9
-            exec 9>&-
-          fi
-
-          exec 9>>"$cache_root/.sdk-cache.lock"
-          flock --shared 9
-          if [[ ! -f "$cache_path/.spike-sdk-ready" ]]; then
-            echo "Prepared SDK cache is incomplete: $cache_path" >&2
+          base_url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}"
+          curl --fail --silent --show-error --location "$base_url/" --output sdk-index.html
+          sdk_name="$(
+            sed -n 's/.*href="\([^"]*openwrt-sdk-[^"]*Linux-x86_64\.tar\.zst\)".*/\1/p' sdk-index.html |
+              sort --unique
+          )"
+          if [[ -z "$sdk_name" || "$sdk_name" == *$'\n'* ]]; then
+            echo "Expected exactly one x86_64-hosted SDK at $base_url" >&2
             exit 1
           fi
-          rm -rf openwrt-sdk
-          cp -a --reflink=auto "$cache_path" openwrt-sdk
-          flock --unlock 9
-          exec 9>&-
+          archive_cache="$GITHUB_WORKSPACE/.cache/openwrt-sdk/${OPENWRT_VERSION}/${{ matrix.package_arch }}"
+          archive="$archive_cache/$sdk_name"
+          mkdir -p "$archive_cache"
+          curl --fail --silent --show-error --location "$base_url/sha256sums" --output openwrt-sha256sums
+          checksum="$(
+            awk -v name="$sdk_name" '$2 == name || $2 == "*" name { print }' openwrt-sha256sums
+          )"
+          if [[ -z "$checksum" || "$checksum" == *$'\n'* ]]; then
+            echo "Expected exactly one SDK checksum in the official manifest" >&2
+            exit 1
+          fi
+          if [[ ! -f "$archive" ]] || ! (
+            cd "$archive_cache"
+            printf '%s\n' "$checksum" | sha256sum --check --strict -
+          ); then
+            rm -f "$archive"
+            curl --fail --silent --show-error --location \
+              "$base_url/$sdk_name" --output "$archive"
+            (
+              cd "$archive_cache"
+              printf '%s\n' "$checksum" | sha256sum --check --strict -
+            )
+          fi
+
+          mkdir openwrt-sdk
+          tar --use-compress-program=unzstd --extract --file "$archive" \
+            --directory openwrt-sdk --strip-components=1
           echo "path=$GITHUB_WORKSPACE/openwrt-sdk" >> "$GITHUB_OUTPUT"
 
       - name: Cache LuCI feed
@@ -505,15 +426,3 @@ jobs:
           path: artifacts/luci/all/
           if-no-files-found: error
           retention-days: 14
-
-      - name: Clean transient build data
-        if: always()
-        shell: bash
-        run: |
-          rm -rf -- \
-            openwrt-sdk \
-            spike-source \
-            core-build \
-            artifacts \
-            sdk-index.html \
-            openwrt-sha256sums

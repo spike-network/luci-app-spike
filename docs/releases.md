@@ -10,6 +10,8 @@ SDK 和开发上传都会把 Spike 脚本和样式的内容摘要写入菜单。
 加载新资源。手工暂存文件时需使用 `python3 luci-app-spike/release.py menu` 的输出
 作为菜单，并一起安装 `view/spike/entry.js`。
 
+两个工作流都使用 GitHub 托管的 Ubuntu 24.04 运行器。APK 构建通过 Actions 缓存 SDK 压缩包，每次都先核对官方 SHA-256，再解压到本次任务的工作目录。
+
 ## 三种通道
 
 基础版本由 `luci-app-spike/VERSION` 管理，与 Core 独立。升版时先修改这个文件并提交。
