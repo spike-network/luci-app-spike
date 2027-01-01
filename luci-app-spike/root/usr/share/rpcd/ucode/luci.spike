@@ -689,6 +689,13 @@ function gateway_observation() {
 	};
 }
 
+// The request carries the namespace, so a stale runtime rejects it itself.
+// Only a readable, different namespace proves the runtime was replaced; a
+// failed follow-up read leaves the request's own result authoritative.
+function runtime_replaced(after, expected) {
+	return after != null && after != expected;
+}
+
 function panel_request(method, path, body, namespace) {
 	const current = runtime_namespace();
 	const expected = namespace || current;
@@ -711,13 +718,6 @@ function observed_api_request(method, path, body, namespace) {
 		return { ok: false, code: 'runtime_changed', http_status: 412 };
 	result.event_namespace = expected;
 	return result;
-}
-
-// The request carries the namespace, so a stale runtime rejects it itself.
-// Only a readable, different namespace proves the runtime was replaced; a
-// failed follow-up read leaves the request's own result authoritative.
-function runtime_replaced(after, expected) {
-	return after != null && after != expected;
 }
 
 function throughput_task_id(id) {
@@ -911,25 +911,6 @@ function gateway_preflight(sections) {
 	return report;
 }
 
-function configuration_diff() {
-	const temporary = run('mktemp -d /tmp/spike-applied.XXXXXX');
-	const applied_dir = trim(temporary.stdout);
-	if (temporary.code != 0 || !match(applied_dir, /^\/tmp\/spike-applied\.[A-Za-z0-9]+$/))
-		return { ok: false, error: 'unable to stage the applied configuration' };
-	let result;
-	try {
-		const copied = run(SPIKE_APPLY + ' snapshot-read ' + quote(applied_dir));
-		result = copied.code == 0
-			? configuration_diff_snapshot(applied_dir)
-			: { ok: false, error: 'unable to read the applied configuration' };
-	}
-	catch (err) {
-		result = { ok: false, error: 'unable to inspect the applied configuration' };
-	}
-	run('rm -rf ' + quote(applied_dir));
-	return result;
-}
-
 function configuration_diff_snapshot(applied_dir) {
 	const fields = [
 		{ key: 'enabled' },
@@ -1045,6 +1026,25 @@ function configuration_diff_snapshot(applied_dir) {
 		changes,
 		runtime_preview: runtime_preview()
 	};
+}
+
+function configuration_diff() {
+	const temporary = run('mktemp -d /tmp/spike-applied.XXXXXX');
+	const applied_dir = trim(temporary.stdout);
+	if (temporary.code != 0 || !match(applied_dir, /^\/tmp\/spike-applied\.[A-Za-z0-9]+$/))
+		return { ok: false, error: 'unable to stage the applied configuration' };
+	let result;
+	try {
+		const copied = run(SPIKE_APPLY + ' snapshot-read ' + quote(applied_dir));
+		result = copied.code == 0
+			? configuration_diff_snapshot(applied_dir)
+			: { ok: false, error: 'unable to read the applied configuration' };
+	}
+	catch (err) {
+		result = { ok: false, error: 'unable to inspect the applied configuration' };
+	}
+	run('rm -rf ' + quote(applied_dir));
+	return result;
 }
 
 // Provider URLs can carry subscription tokens in their userinfo, path or

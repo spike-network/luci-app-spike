@@ -14,7 +14,7 @@ const callApi = (method, path, body, includeStatus, expected) => {
     { policy: 'Mock 0', ok: true, latency_ms: 0 }, { policy: 'Mock 1', ok: false, error: 'mock-secret' }
   ], http_status: 200 };
 };
-const observed = new Function('call_api', 'runtime_namespace', source.slice(source.indexOf('function observed_api_request('), source.indexOf('\nfunction throughput_task_id(')) + '\nreturn observed_api_request;')(callApi, () => namespace);
+const observed = new Function('call_api', 'runtime_namespace', source.slice(source.indexOf('function runtime_replaced('), source.indexOf('\nfunction throughput_task_id(')) + '\nreturn observed_api_request;')(callApi, () => namespace);
 const handlers = {};
 for (const name of ['policy_probe_context', 'policy_probe']) {
   const block = source.match(new RegExp('\\t' + name + ': \\{[\\s\\S]*?\\n\\t\\},'))[0].replace('for (let name in args.policy_names)', 'for (const name of args.policy_names)');

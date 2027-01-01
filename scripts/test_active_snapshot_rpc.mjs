@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../luci-app-spike/root/usr/share/rpcd/ucode/luci.spike", import.meta.url), "utf8");
 const start = source.indexOf("function configuration_diff() {");
-const end = source.indexOf("\nfunction configuration_diff_snapshot(", start);
+const end = source.indexOf("\n// Provider URLs", start);
 assert.ok(start >= 0 && end > start);
 // Execute the RPC wrapper's JavaScript-compatible subset, not a model of it.
 // Ucode compilation and rpcd authorization remain separate target-platform gates.
@@ -42,7 +42,7 @@ console.log("applied snapshot RPC staging/error cleanup passed; Ucode/rpcd gate 
 const helperStart = source.indexOf("function config_value(");
 const helperEnd = source.indexOf("\nfunction runtime_preview(", helperStart);
 const snapStart = source.indexOf("function configuration_diff_snapshot(");
-const snapEnd = source.indexOf("\n// Provider URLs", snapStart);
+const snapEnd = start;
 assert.ok(helperStart >= 0 && helperEnd > helperStart && snapStart >= 0 && snapEnd > snapStart);
 const snapSource = (source.slice(helperStart, helperEnd) + "\n" + source.slice(snapStart, snapEnd))
   .replace(/for \(let (\w+) in /g, "for (let $1 of ");

@@ -63,7 +63,7 @@ const observed = new Function(
   "call_api",
   "runtime_namespace",
   rpcSource.slice(
-    rpcSource.indexOf("function observed_api_request("),
+    rpcSource.indexOf("function runtime_replaced("),
     rpcSource.indexOf("\nfunction throughput_task_id("),
   ) + "\nreturn observed_api_request;",
 )(callApi, () => namespace);

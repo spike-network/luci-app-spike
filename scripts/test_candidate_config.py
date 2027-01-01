@@ -106,7 +106,7 @@ test "$(uci -q get spike.main.capture)" = tun
 """)
         rpc = (ROOT / "luci-app-spike/root/usr/share/rpcd/ucode/luci.spike").read_text()
         helpers = rpc[rpc.index("function nonempty("):rpc.index("function parse_json_output(")]
-        functions = rpc[rpc.index("function preflight_package("):rpc.index("function configuration_diff()")]
+        functions = rpc[rpc.index("function preflight_package("):rpc.index("function configuration_diff_snapshot(")]
         program = """
 import { popen, writefile, unlink } from 'fs';
 const SPIKE_APPLY = getenv('SPIKE_APPLY_TEST_BIN');

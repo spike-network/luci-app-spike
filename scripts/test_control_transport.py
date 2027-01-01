@@ -72,6 +72,10 @@ class Handler(socketserver.BaseRequestHandler):
         if path == "/spike/status":
             payload = json.dumps({"ok": True, "profile": "mock"}).encode()
             send(response(200, payload, {"Content-Length": len(payload)}))
+        elif path == "/spike/ready":
+            send(response(200, b'{"ok":true,"status":"ready","checks":[]}'))
+        elif path == "/spike/panels":
+            send(response(200, b'{"ok":true,"panels":[]}'))
         elif path == "/spike/echo":
             payload = json.dumps(self.server.requests[-1]).encode()
             send(response(200, payload, {"Content-Length": len(payload)}))
@@ -131,7 +135,8 @@ class ControlTransportTests(unittest.TestCase):
         self.stub = self.root / "stub"
         self.stub.mkdir()
         (self.stub / "uci.uc").write_text(
-            "export function cursor() { return { load: () => true, unload: () => true, get: () => null }; };\n")
+            "export function cursor() { return { load: () => true, unload: () => true, "
+            "get: () => null, foreach: () => true }; };\n")
         self.logged = self.root / "logged"
         logger = self.stub / "logger"
         logger.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{self.logged}'\n")
@@ -168,6 +173,8 @@ class ControlTransportTests(unittest.TestCase):
             ("const PROC_SELF = '/proc/self';", f"const PROC_SELF = '{self.root}';"),
             ("const CONTROL_TIMEOUT_MS = 15000;", "const CONTROL_TIMEOUT_MS = 1000;"),
             ("const SPIKE_API = '/usr/libexec/spike-api';", f"const SPIKE_API = '{spike_api or self.stub / 'spike-api'}';"),
+            ("const SPIKE_APPLY = '/usr/libexec/spike-apply';", f"const SPIKE_APPLY = '{self.stub / 'spike-apply'}';"),
+            ("const APPLY_CURRENT_FILE = '/run/spike/apply/current';", f"const APPLY_CURRENT_FILE = '{self.runtime / 'current'}';"),
             ("[ 'logger', ", f"[ '{self.stub / 'logger'}', "),
             ("return { 'luci.spike': methods };",
              "return { 'luci.spike': methods, call_api, control_transport };"),
@@ -226,6 +233,33 @@ class ControlTransportTests(unittest.TestCase):
         self.assertEqual(self.call("/spike/close"), {"ok": True, "delimited": "close"})
         self.assertEqual(self.call("/spike/continue"), {"ok": True, "continued": True})
         self.assertEqual(self.call("/spike/status", include_status=True)["http_status"], 200)
+
+    def test_rpc_wrappers_resolve_helpers_in_ucode(self):
+        ready, status, panels = self.run_cases([
+            {"rpc": "ready"}, {"rpc": "status"}, {"rpc": "panels"},
+        ])["results"]
+        for result in (ready, status, panels):
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["event_namespace"], NAMESPACE)
+        self.assertEqual(ready["status"], "ready")
+        self.assertEqual(ready["http_status"], 200)
+        self.assertEqual(status["profile"], "mock")
+        self.assertEqual(panels["panels"], [])
+
+    def test_configuration_diff_reads_snapshot_in_ucode(self):
+        apply = self.stub / "spike-apply"
+        apply.write_text("""#!/bin/sh
+case "$1" in
+snapshot-read) echo mock-digest > "$2/active.source.fingerprint" ;;
+source-fingerprint) echo mock-digest ;;
+*) exit 1 ;;
+esac
+""")
+        apply.chmod(0o755)
+        diff, = self.run_cases([{"rpc": "configuration_diff"}])["results"]
+        self.assertTrue(diff["ok"], diff)
+        self.assertTrue(diff["in_sync"])
+        self.assertEqual(diff["changes"], [])
 
     def test_error_mapping_matches_curl_path(self):
         self.assertEqual(self.call("/spike/not-found", include_status=True),

@@ -133,7 +133,7 @@ assert.ok(start >= 0 && end > start);
 let namespace = "engine-a";
 const transport = (method, path, body, status, expected) => ({ method, path, status, expected });
 const observed = new Function("call_api", "runtime_namespace",
-  rpc.slice(rpc.indexOf("function observed_api_request("), rpc.indexOf("function throughput_task_id(")) +
+  rpc.slice(rpc.indexOf("function runtime_replaced("), rpc.indexOf("function throughput_task_id(")) +
   "return observed_api_request;")(transport, () => namespace);
 const rpcHandler = (name) => new Function("call_api", "observed_api_request", "req_args", "sprintf", "match",
   "length", "type", "index", "chr", "throughput_task_id",
