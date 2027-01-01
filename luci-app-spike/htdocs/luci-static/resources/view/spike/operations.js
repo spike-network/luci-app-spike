@@ -136,7 +136,7 @@ return view.extend({
 				[
 					spike.signal(statusError ? _('Unavailable') : transitioning ? spike.stateLabel(current.phase) : _('Idle'), _('Transaction'), statusError || transitioning ? 'is-warn' : 'is-good'),
 					spike.signal(spike.stateLabel(readiness?.status), _('Readiness'), readiness?.ok ? 'is-good' : 'is-warn'),
-					spike.signal(diff?.in_sync ? _('In sync') : _('Pending'), _('Configuration'), diff?.in_sync ? 'is-good' : 'is-warn')
+					spike.configurationSignal(diff)
 				]
 			),
 			E('div', { 'class': 'cbi-section spike-operation-card' }, [

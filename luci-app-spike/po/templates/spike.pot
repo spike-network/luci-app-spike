@@ -2408,9 +2408,6 @@ msgstr ""
 msgid "Peer"
 msgstr ""
 
-msgid "Pending"
-msgstr ""
-
 msgctxt "spike"
 msgid "Pending"
 msgstr ""

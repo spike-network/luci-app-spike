@@ -222,9 +222,12 @@ const E = (tag, attrs = {}, children) => {
     children = attrs;
     attrs = {};
   }
+  if (attrs.class === "spike-action-row") serviceActions = children;
   return new MockNode(tag, attrs, children);
 };
 let rendered;
+let configurationLabel;
+let serviceActions;
 const documentMock = {
   createTextNode: String, getElementById: () => null,
   querySelector: () => ({ parentNode: { replaceChild: node => { rendered = node; } } }),
@@ -235,6 +238,7 @@ let readiness = { ok: true, status: "ready", checks: [], event_namespace: "mock-
 const eventCalls = [];
 let eventRows = [], failedSeverity;
 const liveApi = {
+  ...presentation,
   ...spike, gatewayStatus: async () => gateway, ready: async () => readiness,
   version: async () => ({ version: "mock", running: true }), settingsSummary: async () => ({ enabled: true }),
   runtimeStatus: async () => null, configurationDiff: async () => null, policies: async () => null,
@@ -246,7 +250,11 @@ const liveApi = {
     if (failedSeverity === severity) return { ok: false };
     return { ok: true, event_namespace: gateway.event_namespace, events: eventRows };
   },
-  eventSummary: event => event.summary, formatBytes: String, pageHeader: () => E("div"), signal: () => E("span"),
+  eventSummary: event => event.summary, formatBytes: String, pageHeader: () => E("div"),
+  signal(value, label) {
+    if (label === "Configuration") configurationLabel = value;
+    return E("span");
+  },
 };
 const actual = new Function("view", "spike", "E", "_", "ui", "L", "poll", "Node", "document", source)(
   { extend: value => value }, liveApi, E, value => value, { createHandlerFn: () => () => {} },
@@ -294,3 +302,31 @@ assert.doesNotMatch(JSON.stringify(rendered), /btn-stop/);
 assert.match(JSON.stringify(rendered), /btn-start/);
 assert.match(actual.healthNode.textContent, /Gateway guard Inactive/);
 console.log("process, readiness, runtime checks, guard, saved setting and lifecycle controls refresh independently");
+
+const data = await actual.load();
+for (const profile of [false, true]) {
+  for (const configuration of [false, true]) {
+    data[7] = { result: "idle", profile_recovery_pending: profile, configuration_recovery_pending: configuration };
+    serviceActions = undefined;
+    actual.render(data);
+    // LuCI stringifies non-node array entries, including absent recovery buttons.
+    assert.ok(serviceActions.every(child => child instanceof MockNode));
+    const ids = serviceActions.map(child => child.attrs.id);
+    assert.equal(ids.includes("btn-profile-recover"), profile);
+    assert.equal(ids.includes("btn-configuration-recover"), configuration);
+  }
+}
+data[7] = { result: "idle" };
+for (const [diff, label] of [
+  [null, "Unavailable"],
+  [{ ok: false, error: "mock-error" }, "Unavailable"],
+  [{ ok: true, in_sync: false, source_error: "mock-error" }, "Unavailable"],
+  [{ ok: true, in_sync: true, changes: [] }, "In sync"],
+  [{ ok: true, in_sync: false, changes: [{ field: "profile_source", before: "applied", after: "modified" }] }, "Apply required"],
+]) {
+  data[8] = diff;
+  configurationLabel = undefined;
+  actual.render(data);
+  assert.equal(configurationLabel, label);
+}
+assert.match(JSON.stringify(actual.alertsNode), /Review Profile/);

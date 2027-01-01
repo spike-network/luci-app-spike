@@ -440,17 +440,9 @@ return view.extend({
             running ? "is-good" : "is-warn",
           ),
           spike.signal(capture === "none" ? _("None", "spike") : capture.toUpperCase(), _("Capture"), capture === "none" ? "" : "is-good"),
-          spike.signal(
-            transitioning
-              ? spike.stateLabel(operation.phase)
-              : configDiff?.in_sync === true
-                ? _("In sync")
-                : configDiff
-                  ? _("Pending")
-                  : _("Unknown"),
-            _("Configuration"),
-            transitioning || !configDiff?.in_sync ? "is-warn" : "is-good",
-          ),
+          transitioning
+            ? spike.signal(spike.stateLabel(operation.phase), _("Configuration"), "is-warn")
+            : spike.configurationSignal(configDiff),
         ],
       ),
     );
@@ -522,7 +514,7 @@ return view.extend({
                   "handleRecoverConfiguration", "cbi-button-negative", transitioning)
               : null,
             navLink("troubleshooting/operations", _("Activity"), "btn cbi-button-neutral"),
-          ]),
+          ].filter(Boolean)),
           E(
             "p",
             { class: "spike-control-note" },

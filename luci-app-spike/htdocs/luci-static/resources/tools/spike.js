@@ -786,6 +786,12 @@ return baseclass.extend({
 		]);
 	},
 
+	configurationSignal: function (diff) {
+		const synced = diff?.ok === true && !diff.source_error ? diff.in_sync : null;
+		const label = synced === true ? _('In sync') : synced === false ? _('Apply required') : _('Unavailable');
+		return this.signal(label, _('Configuration'), synced === true ? 'is-good' : 'is-warn');
+	},
+
 	status: async function () {
 		try {
 			const result = await callRunning();

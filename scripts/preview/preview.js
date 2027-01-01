@@ -171,7 +171,7 @@ async function main() {
             { event_namespace: "mock-runtime", mode: "rule" },
             { event_namespace: "mock-runtime", policies: [{ name: "Automatic" }, { name: "DIRECT" }] },
             { phase: "idle" },
-            { in_sync: true },
+            { ok: true, in_sync: true, changes: [] },
             { ok: true, event_namespace: "mock-runtime", status: "ready", checks: [] },
             ["warning", "error"].map(() => ({ ok: true, event_namespace: "mock-runtime", events: [] })),
           ];
