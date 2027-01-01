@@ -130,6 +130,7 @@ class ReleaseTest(unittest.TestCase):
             for file in base.rglob("*"):
                 if file.is_file():
                     expected[f"{target}/{file.relative_to(base).as_posix()}"] = file.read_bytes()
+        expected["usr/share/luci/menu.d/luci-app-spike.json"] = (self.release("menu") + "\n").encode()
         with tarfile.open(archive) as bundle:
             self.assertCountEqual(bundle.getnames(), [f"{prefix}/{name}" for name in expected])
             for entry in bundle:
@@ -137,6 +138,31 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual(entry.mode, 0o644)
                 self.assertEqual(bundle.extractfile(entry).read(), expected[entry.name.split("/", 1)[1]])
         return checksum
+
+    def test_menu_invalidates_cached_views_and_shared_resources(self):
+        original = json.loads((self.app / "root/usr/share/luci/menu.d/luci-app-spike.json").read_text())
+
+        def revision():
+            nodes = json.loads(self.release("menu"))
+            revisions = set()
+            for key, node in nodes.items():
+                action = node.get("action", {})
+                if action.get("type") == "view":
+                    self.assertEqual(action["path"], "spike/entry")
+                    revisions.add(action.pop("spike_revision"))
+                    action["path"] = action.pop("spike_view")
+            self.assertEqual(nodes, original)
+            self.assertEqual(len(revisions), 1)
+            return revisions.pop()
+
+        previous = revision()
+        self.assertEqual(previous, revision())
+        for name in ("view/spike/status.js", "tools/spike.js", "spike.css", "design-tokens.css"):
+            with (self.app / "htdocs/luci-static/resources" / name).open("a") as asset:
+                asset.write("\n/* mock-update */\n")
+            current = revision()
+            self.assertNotEqual(previous, current, name)
+            previous = current
 
     def test_stable_beta_and_reproducibility(self):
         for index, version in enumerate((self.base, self.base + "-beta.10")):

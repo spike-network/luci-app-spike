@@ -741,11 +741,14 @@ return baseclass.extend({
 
 	ensureDesign: function () {
 		if (!document.getElementById('spike-design')) {
-			const link = document.createElement('link');
-			link.id = 'spike-design';
-			link.rel = 'stylesheet';
-			link.href = L.resource('spike.css') + '?v=' + encodeURIComponent(L.env.resource_version || 'spike');
-			document.head.appendChild(link);
+			const revision = L.env.nodespec?.action?.spike_revision || L.env.resource_version || 'spike';
+			for (const [id, file] of [['spike-tokens', 'design-tokens.css'], ['spike-design', 'spike.css']]) {
+				const link = document.createElement('link');
+				link.id = id;
+				link.rel = 'stylesheet';
+				link.href = L.resource(file) + '?v=' + encodeURIComponent(revision);
+				document.head.appendChild(link);
+			}
 		}
 
 		watchTheme();

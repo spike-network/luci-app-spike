@@ -23,10 +23,10 @@ ZONE = datetime.timezone(datetime.timedelta(hours=8))
 RESOURCE = re.compile(
     r"(?:design-tokens|spike)\.css|tools/spike(?:_[a-z0-9_]+)?\.js|view/spike/[a-z0-9_]+\.js"
 )
+MENU = "usr/share/luci/menu.d/luci-app-spike.json"
 FILES = (
     "usr/share/rpcd/ucode/luci.spike",
     "usr/share/rpcd/acl.d/luci-app-spike.json",
-    "usr/share/luci/menu.d/luci-app-spike.json",
     "usr/share/ucitrack/luci-app-spike.json",
 )
 
@@ -65,16 +65,9 @@ def local_version():
         return f"{BASE}-local"
 
 
-def files(version):
-    yield "usr/share/spike/luci-version", f"{version}\n".encode()
-    for name in FILES:
-        path = APP / "root" / name
-        data = source(path)
-        if name.endswith(".json"):
-            json.loads(data)
-        yield name, data
+def resources():
     root = APP / "htdocs/luci-static/resources"
-    required = {"tools/spike.js", "view/spike/core.js", "spike.css", "design-tokens.css"}
+    required = {"tools/spike.js", "view/spike/entry.js", "view/spike/core.js", "spike.css", "design-tokens.css"}
     for path in sorted(root.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Unexpected link: {path}")
@@ -84,9 +77,39 @@ def files(version):
         if not RESOURCE.fullmatch(name):
             raise ValueError(f"Unexpected LuCI resource: {name}")
         required.discard(name)
-        yield f"www/luci-static/resources/{name}", source(path)
+        yield name, source(path)
     if required:
         raise ValueError(f"Missing LuCI resources: {sorted(required)}")
+
+
+def menu(assets):
+    # LuCI's default browser cache key only changes on system package updates.
+    digest = hashlib.sha256()
+    for name, data in assets.items():
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    revision = digest.hexdigest()[:16]
+    nodes = json.loads(source(APP / "root" / MENU))
+    for node in nodes.values():
+        action = node.get("action", {})
+        if action.get("type") == "view":
+            view = action["path"]
+            if view == "spike/entry" or f"view/{view}.js" not in assets:
+                raise ValueError(f"Invalid Spike view: {view}")
+            action.update(path="spike/entry", spike_view=view, spike_revision=revision)
+    return json.dumps(nodes, indent="\t") + "\n"
+
+
+def files(version):
+    yield "usr/share/spike/luci-version", f"{version}\n".encode()
+    for name in FILES:
+        data = source(APP / "root" / name)
+        if name.endswith(".json"):
+            json.loads(data)
+        yield name, data
+    assets = dict(resources())
+    yield MENU, menu(assets).encode()
+    for name, data in assets.items():
+        yield f"www/luci-static/resources/{name}", data
     with tempfile.TemporaryDirectory() as work:
         lmo = Path(work) / "spike.zh-cn.lmo"
         subprocess.run([os.environ.get("PO2LMO", "po2lmo"), APP / "po/zh_Hans/spike.po", lmo], check=True)
@@ -135,6 +158,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("version", help="version for an SDK or upload build")
+    commands.add_parser("menu", help="render the menu with the current assets' cache key")
     build = commands.add_parser("package", help="create a new release directory")
     build.add_argument("output", type=Path)
     channel = build.add_mutually_exclusive_group(required=True)
@@ -143,6 +167,8 @@ def main():
     args = parser.parse_args()
     if args.command == "version":
         print(local_version())
+    elif args.command == "menu":
+        print(menu(dict(resources())), end="")
     else:
         package(args.output, args.tag)
 

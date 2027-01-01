@@ -1,5 +1,3 @@
-@import url("design-tokens.css");
-
 .spike-information-panel { border-left: 3px solid var(--sd-muted); margin-top: 12px; padding: 12px; }
 .spike-information-panel.is-good { border-left-color: var(--sd-success); }
 .spike-information-panel.is-alert { border-left-color: var(--sd-warning); }

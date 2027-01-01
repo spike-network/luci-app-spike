@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "luci-app-spike/htdocs/luci-static/resources"
 css = (ASSETS / "spike.css").read_text()
-assert '@import url("design-tokens.css")' in css
+assert 'design-tokens.css' not in css  # Both stylesheets use the resource revision in ensureDesign().
 tokens = (ASSETS / "design-tokens.css").read_text()
 assert '--sd-text-small: 13px' in tokens
 assert ':root.spike-theme-dark' in tokens

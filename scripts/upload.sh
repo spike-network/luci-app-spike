@@ -129,7 +129,7 @@ cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/tools/"*.js "$STAGE/www/lu
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/spike.css" "$STAGE/www/luci-static/resources/"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/design-tokens.css" "$STAGE/www/luci-static/resources/"
 cp "$ROOT/luci-app-spike/htdocs/luci-static/resources/view/spike/"*.js "$STAGE/www/luci-static/resources/view/spike/"
-cp "$ROOT/luci-app-spike/root/usr/share/luci/menu.d/luci-app-spike.json" "$STAGE/usr/share/luci/menu.d/"
+python3 "$ROOT/luci-app-spike/release.py" menu > "$STAGE/usr/share/luci/menu.d/luci-app-spike.json"
 cp "$ROOT/luci-app-spike/root/usr/share/rpcd/acl.d/luci-app-spike.json" "$STAGE/usr/share/rpcd/acl.d/"
 cp "$ROOT/luci-app-spike/root/usr/share/rpcd/ucode/luci.spike" "$STAGE/usr/share/rpcd/ucode/"
 cp "$ROOT/luci-app-spike/root/usr/share/ucitrack/luci-app-spike.json" "$STAGE/usr/share/ucitrack/"

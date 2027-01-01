@@ -5,6 +5,11 @@
 界面版本保存在 `/usr/share/spike/luci-version`。在线更新不会更改 APK 数据库。
 以后重新安装 APK 会把界面恢复到包内版本。
 
+LuCI 默认用系统包数据库的修改时间区分浏览器缓存。为使单独更新也能生效，在线更新包、
+SDK 和开发上传都会把 Spike 脚本和样式的内容摘要写入菜单。更新后重新打开页面即可
+加载新资源。手工暂存文件时需使用 `python3 luci-app-spike/release.py menu` 的输出
+作为菜单，并一起安装 `view/spike/entry.js`。
+
 ## 三种通道
 
 基础版本由 `luci-app-spike/VERSION` 管理，与 Core 独立。升版时先修改这个文件并提交。

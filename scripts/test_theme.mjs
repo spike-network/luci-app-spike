@@ -36,7 +36,13 @@ let bodyColor = "rgb(255, 255, 255)",
 let observerCount = 0,
   observerCallback,
   mediaCallback;
-const document = { documentElement: root, body, getElementById: () => ({}) };
+const styles = [];
+const document = {
+  documentElement: root, body,
+  getElementById: id => styles.find(link => link.id === id),
+  createElement: () => ({}),
+  head: { appendChild: link => styles.push(link) },
+};
 const window = {
   getComputedStyle: (node) => ({
     backgroundColor: node === body ? bodyColor : rootColor,
@@ -61,6 +67,7 @@ const load = new Function(
   "document",
   "window",
   "MutationObserver",
+  "L",
   readFileSync(path.join(assets, "tools/spike.js"), "utf8"),
 );
 const spike = load(
@@ -69,8 +76,10 @@ const spike = load(
   document,
   window,
   Observer,
+  { env: { resource_version: "mock-luci", nodespec: { action: { spike_revision: "mock-bundle" } } }, resource: String },
 );
 spike.ensureDesign();
+assert.deepEqual(styles.map(link => link.href), ["design-tokens.css?v=mock-bundle", "spike.css?v=mock-bundle"]);
 assert.equal(
   classes.has("spike-theme-dark"),
   false,
@@ -112,6 +121,7 @@ assert.equal(classes.has("spike-theme-dark"), false);
 const before = mutations;
 observerCallback();
 spike.ensureDesign();
+assert.equal(styles.length, 2);
 assert.equal(
   mutations,
   before,

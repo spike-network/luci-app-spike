@@ -195,6 +195,8 @@ fixture-luci-prepare:
   const localVersion = readFileSync(join(sdk, 'root', marker), 'utf8');
   assert.equal(localVersion, readFileSync(join(project, 'luci-app-spike/VERSION'), 'utf8').trim() + '-local\n');
   write(join(packaged, marker), localVersion);
+  const menu = 'usr/share/luci/menu.d/luci-app-spike.json';
+  cpSync(join(sdk, 'root', menu), join(packaged, menu));
   // luci.mk compiles the PO catalog during package builds.
   write(join(packaged, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo'), 'mock-language-pack');
   assert.equal(statSync(join(stage, 'usr/lib/lua/luci/i18n/spike.zh-cn.lmo')).mode & 0o777, 0o644);
@@ -219,6 +221,22 @@ fixture-luci-prepare:
     }
   }
   const resources = join(stage, 'www/luci-static/resources');
+  const { action } = JSON.parse(readFileSync(join(stage, menu)))['admin/services/spike/status'];
+  assert.equal(action.path, 'spike/entry');
+  assert.match(action.spike_revision, /^[0-9a-f]{16}$/);
+  const L = { env: { resource_version: 'mock-luci', nodespec: { action } } };
+  const ui = { async instantiateView(path) {
+    assert.equal(path, 'spike/status');
+    await Promise.resolve();
+    assert.equal(L.env.resource_version, 'mock-luci-spike-' + action.spike_revision);
+  } };
+  const viewEntry = new Function('L', 'view', 'ui', readFileSync(join(resources, 'view/spike/entry.js'), 'utf8'))(
+    L, { extend: value => value }, ui);
+  await viewEntry.__init__();
+  assert.equal(L.env.resource_version, 'mock-luci');
+  ui.instantiateView = async () => { throw new Error('mock-error'); };
+  await assert.rejects(viewEntry.__init__(), /mock-error/);
+  assert.equal(L.env.resource_version, 'mock-luci');
   for (const path of files(resources).filter(path => path.endsWith('.js'))) {
     const source = readFileSync(join(resources, path), 'utf8');
     for (const match of source.matchAll(/['"]require\s+((?:tools|view)\.spike[\w.]*)\b/g)) {
